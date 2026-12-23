@@ -1,0 +1,149 @@
+import { z } from 'zod';
+
+export const VERSION = '0.1.0';
+
+export type ProviderId = string;
+export type StepCode = 'think' | 'fs' | 'web' | 'cpu' | 'brw' | 'shot' | 'sh';
+export type StepStatus = 'running' | 'waiting' | 'done' | 'denied' | 'error';
+export type Appearance = 'system' | 'light' | 'dark';
+
+export interface Attachment {
+  kind: 'file' | 'image' | 'pdf' | 'shot';
+  path: string;
+  name: string;
+}
+
+export interface AuditEntry {
+  ts: number;
+  sessionId?: string;
+  provider: ProviderId;
+  tool: string;
+  summary: string;
+  decision: 'allow' | 'deny';
+  source: 'auto' | 'hard-rule' | 'high-risk-user' | 'high-risk-timeout';
+}
+
+export interface ProviderDetect {
+  id: ProviderId;
+  displayName: string;
+  installed: boolean;
+  version?: string;
+  path?: string;
+  loggedIn?: boolean;
+}
+
+export interface StepView {
+  id: string;
+  code: StepCode;
+  title: string;
+  meta: string;
+  detail?: string;
+  status: StepStatus;
+}
+
+export interface SessionSummary {
+  id: string;
+  provider: ProviderId;
+  title: string;
+  running: boolean;
+  createdAt: number;
+}
+
+export interface ApprovalRequest {
+  id: string;
+  sessionId: string;
+  provider: ProviderId;
+  tool: string;
+  title: string;
+  target: string;
+  detail?: string;
+  createdAt: number;
+}
+
+export interface Config {
+  appearance: Appearance;
+  defaultProvider: ProviderId;
+  providers?: Record<string, { model?: string; args?: string[] }>;
+  hotkey?: string;
+}
+
+/** 统一事件模型：各 provider 输出流归一化后的结果 */
+export type AgentEvent =
+  | { type: 'step.start'; id: string; code: StepCode; title: string; meta: string; detail?: string }
+  | { type: 'step.update'; id: string; status: StepStatus; meta?: string }
+  | { type: 'text.delta'; text: string }
+  | { type: 'text.done'; html: string }
+  | { type: 'run.end'; ok: boolean; error?: string };
+
+/* ---------- client → daemon ---------- */
+
+const AttachmentSchema = z.object({
+  kind: z.enum(['file', 'image', 'pdf', 'shot']),
+  path: z.string(),
+  name: z.string(),
+});
+
+export const ClientMsgSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('hello'), token: z.string() }),
+  z.object({
+    type: z.literal('chat.send'),
+    sessionId: z.string().optional(),
+    provider: z.string().optional(),
+    model: z.string().optional(),
+    text: z.string(),
+    attachments: z.array(AttachmentSchema).optional(),
+  }),
+  z.object({ type: z.literal('run.cancel'), sessionId: z.string() }),
+  z.object({ type: z.literal('approval.respond'), id: z.string(), action: z.enum(['allow', 'deny']) }),
+  z.object({ type: z.literal('session.list') }),
+  z.object({ type: z.literal('session.create'), provider: z.string().optional() }),
+  z.object({ type: z.literal('session.resume'), id: z.string() }),
+  z.object({ type: z.literal('session.delete'), id: z.string() }),
+  z.object({ type: z.literal('providers.list') }),
+  z.object({ type: z.literal('config.get') }),
+  z.object({
+    type: z.literal('config.set'),
+    patch: z
+      .object({
+        appearance: z.enum(['system', 'light', 'dark']).optional(),
+        defaultProvider: z.string().optional(),
+      })
+      .strict(),
+  }),
+]);
+
+export type ClientMsg = z.infer<typeof ClientMsgSchema>;
+
+/* ---------- daemon → client ---------- */
+
+export type ServerMsg =
+  | { type: 'hello.ok'; version: string; providers: ProviderDetect[] }
+  | { type: 'error'; code: string; message: string }
+  | { type: 'session.state'; sessionId: string; provider: ProviderId; title: string; running: boolean }
+  | { type: 'run.start'; sessionId: string; provider: ProviderId }
+  | { type: 'run.end'; sessionId: string; ok: boolean; durationMs: number; steps: number; error?: string }
+  | { type: 'step.start'; id: string; code: StepCode; title: string; meta: string; detail?: string }
+  | { type: 'step.update'; id: string; status: StepStatus; meta?: string }
+  | { type: 'step.end'; id: string; status: StepStatus; meta?: string }
+  | { type: 'text.delta'; text: string }
+  | { type: 'text.done'; html: string }
+  | { type: 'approval.request'; id: string; sessionId: string; provider: ProviderId; tool: string; title: string; target: string; detail?: string; createdAt: number }
+  | { type: 'approval.resolved'; id: string; action: 'allow' | 'deny' | 'timeout' | 'cancelled' }
+  | { type: 'notify'; kind: 'done' | 'approval' | 'error'; sessionId?: string; approvalId?: string; title: string; body: string }
+  | { type: 'live.frame'; kind: 'browser' | 'screen'; dataUrl: string; caption: string }
+  | { type: 'config.state'; config: Config };
+
+export function parseClientMsg(raw: string): ClientMsg | null {
+  let obj: unknown;
+  try {
+    obj = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const res = ClientMsgSchema.safeParse(obj);
+  return res.success ? (res.data as ClientMsg) : null;
+}
+
+export function encodeServerMsg(msg: ServerMsg): string {
+  return JSON.stringify(msg);
+}
