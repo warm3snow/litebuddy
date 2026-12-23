@@ -7,6 +7,7 @@ import { Notifier } from './notify';
 import { SessionStore } from './session-store';
 import { SessionManager } from './sessions';
 import { Workspace } from './workspace';
+import { MemoryStore } from './memory';
 import { loadConfig, saveConfig } from './config';
 import { appendAudit } from './store';
 import { writeMcpConfig } from './mcp-config';
@@ -35,6 +36,7 @@ const guard = new PolicyGuard({ extraDeny });
 const notifier = new Notifier(broadcast);
 const approvals = new ApprovalQueue({ notifier, broadcast });
 const store = new SessionStore();
+const memory = new MemoryStore();
 
 const hookServer = startHookServer({
   token,
@@ -42,6 +44,7 @@ const hookServer = startHookServer({
   approvals,
   audit: appendAudit,
   getProvider,
+  memory,
   broadcast,
 });
 const hookUrl = hookServer.url;
@@ -72,6 +75,7 @@ const sessions = new SessionManager({
       return '';
     }
   },
+  memoryContext: () => memory.contextForPrompt(),
   audit: appendAudit,
 });
 
@@ -134,6 +138,49 @@ server = startServer({
         sessions.cancel(msg.id);
         store.delete(msg.id);
         server?.send(ws, { type: 'sessions.state', sessions: sessionSummaries() });
+        break;
+      case 'session.delete_all':
+        for (const s of store.list()) sessions.cancel(s.id);
+        store.deleteAll();
+        broadcast({ type: 'sessions.state', sessions: sessionSummaries() });
+        break;
+      case 'memory.get':
+        server?.send(ws, { type: 'memory.state', ...memory.state() });
+        break;
+      case 'memory.add':
+        try {
+          memory.add(memory.normalizeCategory(msg.category), msg.text);
+          broadcast({ type: 'memory.state', ...memory.state() });
+        } catch (err) {
+          server?.send(ws, { type: 'error', code: 'memory_failed', message: err instanceof Error ? err.message : String(err) });
+        }
+        break;
+      case 'memory.update':
+        try {
+          memory.update(msg.id, {
+            ...(msg.category ? { category: memory.normalizeCategory(msg.category) } : {}),
+            ...(msg.text !== undefined ? { text: msg.text } : {}),
+          });
+          broadcast({ type: 'memory.state', ...memory.state() });
+        } catch (err) {
+          server?.send(ws, { type: 'error', code: 'memory_failed', message: err instanceof Error ? err.message : String(err) });
+        }
+        break;
+      case 'memory.delete':
+        try {
+          memory.remove(msg.id);
+          broadcast({ type: 'memory.state', ...memory.state() });
+        } catch (err) {
+          server?.send(ws, { type: 'error', code: 'memory_failed', message: err instanceof Error ? err.message : String(err) });
+        }
+        break;
+      case 'memory.soul.set':
+        try {
+          memory.setSoul(msg.text);
+          broadcast({ type: 'memory.state', ...memory.state() });
+        } catch (err) {
+          server?.send(ws, { type: 'error', code: 'memory_failed', message: err instanceof Error ? err.message : String(err) });
+        }
         break;
       case 'providers.list':
         refreshProviders()

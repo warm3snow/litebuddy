@@ -19,6 +19,8 @@ export function ensureDir(dir: string): string {
 export const paths = {
   dataDir,
   configFile: () => join(dataDir(), 'config.json'),
+  soulFile: () => join(dataDir(), 'SOUL.md'),
+  memoryFile: () => join(dataDir(), 'MEMORY.md'),
   sessionsDb: () => join(dataDir(), 'sessions.db'),
   auditFile: () => join(dataDir(), 'audit.jsonl'),
   workspaceDir: () => ensureDir(join(dataDir(), 'workspace')),

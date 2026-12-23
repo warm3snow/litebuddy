@@ -203,19 +203,20 @@ export function createAgentMessage(chat, { model = '' } = {}) {
 }
 
 export function createApprovalCard(req, onRespond) {
+  const isMemory = req.kind === 'memory';
   const wrap = document.createElement('div');
-  wrap.innerHTML = `<div class="perm">
+  wrap.innerHTML = `<div class="perm ${isMemory ? 'memory' : ''}">
     <div class="perm-top">
-      <span class="perm-ico">!</span>
-      <span class="perm-heading">高风险操作 · 需要你的确认</span>
-      <span class="perm-tool">${esc(req.tool)}</span>
+      <span class="perm-ico">${isMemory ? 'M' : '!'}</span>
+      <span class="perm-heading">${isMemory ? '长期记忆 · 需要你的确认' : '高风险操作 · 需要你的确认'}</span>
+      <span class="perm-tool">${esc(isMemory ? 'memory' : req.tool)}</span>
     </div>
     <div class="perm-title">${esc(req.title)}</div>
     <div class="perm-target">${esc(req.target)}</div>
     ${req.detail ? `<div class="toast-body" style="margin-top:7px">${esc(req.detail)}</div>` : ''}
     <div class="perm-actions">
-      <button class="pbtn primary" type="button" data-act="allow">允许执行</button>
-      <button class="pbtn ghost" type="button" data-act="deny">拒绝</button>
+      <button class="pbtn primary" type="button" data-act="allow">${isMemory ? '同意写入' : '允许执行'}</button>
+      <button class="pbtn ghost" type="button" data-act="deny">${isMemory ? '忽略' : '拒绝'}</button>
     </div>
   </div>`;
   const card = wrap.firstElementChild;
@@ -230,9 +231,22 @@ export function createApprovalCard(req, onRespond) {
 
 export function resolveApprovalCard(card, action) {
   const allow = action === 'allow';
+  const isMemory = card.__req?.kind === 'memory';
   const resolved = document.createElement('div');
   resolved.className = 'perm-resolved' + (allow ? '' : ' deny');
-  const label = allow ? '已允许' : action === 'timeout' ? '确认超时已拒绝' : action === 'cancelled' ? '已取消' : '已拒绝';
+  const label = allow
+    ? isMemory
+      ? '已确认写入记忆'
+      : '已允许'
+    : action === 'timeout'
+      ? isMemory
+        ? '确认超时，未修改记忆'
+        : '确认超时已拒绝'
+      : action === 'cancelled'
+        ? '已取消'
+        : isMemory
+          ? '已忽略，未修改记忆'
+          : '已拒绝';
   resolved.innerHTML = `<span>${allow ? '✓' : '✕'}</span>${label}：${esc(card.__req?.title ?? '')}`;
   card.replaceWith(resolved);
 }

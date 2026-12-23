@@ -11,6 +11,26 @@
 </head>
 <body>
   <div class="stage" id="stage">
+    <div class="launcher" id="launcher">
+      <div class="launcher-bar">
+        <span class="launcher-ico" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
+        </span>
+        <input id="launcherInput" type="text" placeholder="需要 LiteBuddy 做什么？" autocomplete="off" spellcheck="false">
+        <button class="launcher-btn" id="launcherShot" type="button" title="截取屏幕">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2M9 9h6v6H9z"/></svg>
+        </button>
+        <button class="launcher-btn" id="launcherFile" type="button" title="添加文件">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.5 8.5a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5"/></svg>
+        </button>
+        <button class="launcher-btn" id="launcherExpand" type="button" title="展开完整面板">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
+        </button>
+        <button class="launcher-btn" id="launcherClose" type="button" title="关闭 (Esc)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+    </div>
     <div class="panel" id="panel">
       <header class="topbar" data-tauri-drag-region>
         <div class="logo" aria-hidden="true" data-tauri-drag-region>
@@ -22,6 +42,10 @@
         <button class="chip" id="providerChip" type="button" title="选择 Agent · 点击切换">
           <span class="live-dot" id="providerDot"></span><span id="providerChipLabel">codebuddy</span>
         </button>
+        <button class="icon-btn mem-btn" id="memoryBtn" type="button" title="长期记忆" aria-haspopup="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0-1 5.8V15a4 4 0 0 0 5 3.9V21h2v-2.1A4 4 0 0 0 19 15v-1.2A3 3 0 0 0 18 8V7a4 4 0 0 0-4-4z"/><path d="M12 7v10M9 10h3M12 14h3"/></svg>
+          <span class="mem-count" id="memoryCount" hidden>0</span>
+        </button>
         <button class="icon-btn" id="hotkeyBtn" type="button" title="唤起快捷键" aria-haspopup="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
         </button>
@@ -30,6 +54,9 @@
         </button>
         <button class="icon-btn" id="expandBtn" type="button" title="展开为完整窗口">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
+        </button>
+        <button class="icon-btn close-btn" id="closeBtn" type="button" title="关闭 (Esc)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
 
         <div class="appearance-pop" id="appearancePop" role="menu" aria-label="外观">
@@ -63,6 +90,31 @@
         </div>
 
         <div class="provider-pop" id="providerPop" role="menu" aria-label="Agent"></div>
+
+        <div class="memory-pop" id="memoryPop" role="dialog" aria-label="长期记忆">
+          <div class="mp-head">
+            <span class="mp-title">长期记忆</span>
+            <button class="mp-close" id="memoryClose" type="button" title="关闭">×</button>
+          </div>
+          <div class="mp-hint">只有你确认过的内容才会进入记忆；也可以直接说「记住…」「忘掉…」。</div>
+          <div class="mp-err" id="memoryError" hidden></div>
+          <div class="mp-list" id="memoryList"></div>
+          <div class="mp-add">
+            <select id="memoryCategory" title="记忆类别">
+              <option value="profile">画像</option>
+              <option value="preference">偏好</option>
+              <option value="decision">决策</option>
+              <option value="workflow">工作流</option>
+            </select>
+            <input id="memoryText" type="text" placeholder="添加一条记忆…" maxlength="280" autocomplete="off">
+            <button class="pbtn primary" id="memoryAddBtn" type="button">添加</button>
+          </div>
+          <details class="mp-soul" id="memorySoulBox">
+            <summary>工作原则（SOUL.md）</summary>
+            <textarea id="memorySoul" rows="7" spellcheck="false"></textarea>
+            <div class="mp-soul-actions"><button class="pbtn primary" id="memorySoulSave" type="button">保存原则</button></div>
+          </details>
+        </div>
       </header>
 
       <div class="panel-body">
@@ -71,7 +123,10 @@
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             新对话 <kbd>⌘N</kbd>
           </button>
-          <div class="sb-label">会话</div>
+          <div class="sb-head">
+            <div class="sb-label">会话</div>
+            <button class="sb-clear" id="clearSessions" type="button" title="删除全部会话">清空</button>
+          </div>
           <div class="session-list" id="sessionList"></div>
           <div class="sb-foot">
             <div class="sb-quota" id="providerHint">连接中…</div>

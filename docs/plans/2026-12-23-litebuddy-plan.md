@@ -738,3 +738,11 @@ Expected: 生成 `app/src-tauri/target/release/bundle/dmg/litebuddy_*.dmg` 与 `
 | 隐式放行导致误操作外部文件 | Task 3 / Task 12 Step 6 | 外部写入/删除与系统级命令归为高风险 `confirm`，必须用户允许；硬规则拒绝列表在 `policy.ts` 集中维护；`config.json` 预留 `policy.extraDeny`（不对用户暴露 UI）；审计日志可回溯 |
 | 高风险确认时 CLI 进程/hook 长时间挂起 | Task 5 Step 4 | hook 脚本 `--max-time 600` 与 daemon 侧 10 分钟超时对齐；超时自动拒绝并通知；`run.cancel` 立即清理挂起项 |
 | macOS 系统通知未授权/被勿扰拦截、通知点击无法定位 | Task 13 Step 2 | 应用内右上角 toast 始终兜底；通知点击 payload 带 `sessionId`/`approvalId`，未点击时 toast 仍可定位 |
+
+## 增量任务（2026-12-23，已完成）
+
+- **长期记忆**：`daemon/src/memory.ts`（`MemoryStore`：SOUL.md/MEMORY.md 解析与原子写、分类、去重、60 条上限、id、prompt 上下文）、`system-prompt.ts`（基础提示 + 记忆规则 + 注入）、MCP `memory_propose` 与 daemon `/memory/propose` 经 `ApprovalQueue(kind:'memory')` 用户确认、`memory.*` WS 协议、`PolicyGuard` 禁止直接改写记忆文件、`test/memory.test.ts` 覆盖存储/确认/拒绝/更新/忘记/SOUL/策略。
+- **前端记忆面板**：顶栏脑图标 + 条数角标，弹出面板按类别列出记忆、删除、手动添加、编辑 SOUL；记忆确认卡片/提醒使用「同意写入 / 忽略」文案；e2e 覆盖面板增删与对话同意/忽略。
+- **会话管理**：`session.delete_all` 协议与 `SessionStore.deleteAll()`；侧栏单项 `×` 删除、`清空` 二次确认；当前会话被删后回到欢迎页；e2e 覆盖。
+- **轻量唤起与关闭**：Rust `WindowMode` + `apply_window_mode`（launcher `720×76` 置顶居中 / panel `680×760` / expanded `1040×720`）、`set_window_mode/get_window_mode/hide_window` 命令、快捷键打开改走 launcher、托盘直接 panel、`window-mode` 事件；前端 `launcher.js` 单输入条（截屏/文件/展开/关闭）、顶栏 `×`、`Esc`/`⌘W` 隐藏；e2e 覆盖 launcher 回车展开、关闭按钮。
+- **文档**：README、设计文档 §12 同步更新。

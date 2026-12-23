@@ -46,12 +46,14 @@ export class ApprovalQueue {
       const msg: ServerMsg = { type: 'approval.request', ...req };
       this.opts.broadcast?.(msg);
       for (const fn of this.requestListeners) fn(msg);
+      const isMemory = req.kind === 'memory';
       this.opts.notifier?.notify({
         kind: 'approval',
         sessionId: req.sessionId,
         approvalId: id,
-        title: '需要你确认一项高风险操作',
-        body: [req.title, req.target].filter(Boolean).join('\n'),
+        approvalKind: req.kind ?? 'risk',
+        title: isMemory ? req.title || '需要你确认一条长期记忆' : '需要你确认一项高风险操作',
+        body: isMemory ? [req.target, req.detail].filter(Boolean).join('\n') : [req.title, req.target].filter(Boolean).join('\n'),
       });
     });
   }
@@ -83,8 +85,8 @@ export class ApprovalQueue {
         kind: 'error',
         sessionId: entry.req.sessionId,
         approvalId: id,
-        title: '高风险操作确认超时',
-        body: '超过 10 分钟未确认，已自动拒绝。',
+        title: entry.req.kind === 'memory' ? '记忆确认超时' : '高风险操作确认超时',
+        body: entry.req.kind === 'memory' ? '超过 10 分钟未确认，未修改记忆。' : '超过 10 分钟未确认，已自动拒绝。',
       });
     }
     try {

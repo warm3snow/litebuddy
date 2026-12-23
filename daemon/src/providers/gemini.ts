@@ -60,7 +60,8 @@ class GeminiProvider implements AgentProvider {
   }
 
   buildTurn(t: TurnContext): { cmd: string[]; env?: Record<string, string>; stdin?: string } {
-    const args = ['-p', t.text, '--output-format', 'stream-json', '--approval-mode', 'default'];
+    const prompt = t.systemPrompt ? `${t.systemPrompt}\n\n---\n\n${t.text}` : t.text;
+    const args = ['-p', prompt, '--output-format', 'stream-json', '--approval-mode', 'default'];
     if (t.model) args.push('--model', t.model);
     if (t.round > 0) args.push(...this.resumeArg(t.sessionId));
     if (t.extraArgs?.length) args.push(...t.extraArgs);

@@ -31,16 +31,16 @@ export function createNotifier({ onRespond, onOpenSession, onOpenApproval }) {
     }
   }
 
-  function pushToast({ kind = 'done', title, body = '', actions = [], autoDismiss = 0, mainClick = null, key = null }) {
+  function pushToast({ kind = 'done', title, body = '', actions = [], autoDismiss = 0, mainClick = null, key = null, kindText = null }) {
     if (key && approvalToasts.has(key)) return approvalToasts.get(key);
     const node = document.createElement('div');
     node.className = 'toast ' + kind;
-    const kindText = kind === 'approve' ? '需要确认' : kind === 'error' ? '出错' : '已完成';
+    const label = kindText || (kind === 'approve' ? '需要确认' : kind === 'error' ? '出错' : '已完成');
     node.innerHTML = `
       <div class="toast-head">
         <span class="toast-logo">${SPARK_SMALL}</span>
         <span class="toast-app">LiteBuddy</span>
-        <span class="toast-kind">${kindText}</span>
+        <span class="toast-kind">${label}</span>
       </div>
       ${kind === 'approve' ? '<button class="toast-x" type="button" title="收起">×</button>' : ''}
       <div class="toast-main">
@@ -94,18 +94,20 @@ export function createNotifier({ onRespond, onOpenSession, onOpenApproval }) {
     return handle;
   }
 
-  function approvalToast({ approvalId, title, body, sessionId }) {
+  function approvalToast({ approvalId, title, body, sessionId, approvalKind = 'risk' }) {
     if (!approvalId) {
       return pushToast({ kind: 'error', title: title || '需要确认', body, autoDismiss: 10000 });
     }
+    const isMemory = approvalKind === 'memory';
     return pushToast({
       kind: 'approve',
       key: approvalId,
-      title: title || '需要你确认一项高风险操作',
+      kindText: isMemory ? '长期记忆' : '需要确认',
+      title: title || (isMemory ? '需要你确认一条长期记忆' : '需要你确认一项高风险操作'),
       body,
       actions: [
-        { label: '允许执行', primary: true, onClick: () => onRespond(approvalId, 'allow') },
-        { label: '拒绝', ghost: true, onClick: () => onRespond(approvalId, 'deny') },
+        { label: isMemory ? '同意写入' : '允许执行', primary: true, onClick: () => onRespond(approvalId, 'allow') },
+        { label: isMemory ? '忽略' : '拒绝', ghost: true, onClick: () => onRespond(approvalId, 'deny') },
       ],
       mainClick: () => onOpenApproval(approvalId),
     });
@@ -123,7 +125,7 @@ export function createNotifier({ onRespond, onOpenSession, onOpenApproval }) {
       });
       if (document.hidden) maybeSystemNotify(msg.title || '任务完成', msg.body || '');
     } else if (msg.kind === 'approval') {
-      approvalToast({ approvalId: msg.approvalId, title: msg.title, body: msg.body, sessionId: msg.sessionId });
+      approvalToast({ approvalId: msg.approvalId, title: msg.title, body: msg.body, sessionId: msg.sessionId, approvalKind: msg.approvalKind });
       if (document.hidden) maybeSystemNotify(msg.title || '需要你确认', msg.body || '');
     } else if (msg.kind === 'error') {
       pushToast({

@@ -1,5 +1,6 @@
 import type { AgentProvider } from './providers/types';
 import { augmentedEnv } from './bin-path';
+import { buildSystemPrompt } from './system-prompt';
 import type { Attachment, AuditEntry, ServerMsg } from './protocol';
 import type { ApprovalQueue } from './approvals';
 import type { Notifier } from './notify';
@@ -16,6 +17,7 @@ export interface SessionManagerOptions {
   defaultProvider: () => string;
   mcpConfigFor: (opts: { sessionId: string; provider: string }) => string;
   settingsFor: (opts: { sessionId: string; provider: string }) => string;
+  memoryContext?: () => string;
   audit?: (entry: AuditEntry) => void;
 }
 
@@ -158,6 +160,7 @@ export class SessionManager {
         text: req.text,
         attachments,
         model: req.model,
+        systemPrompt: buildSystemPrompt(this.opts.memoryContext?.()),
         mcpConfigPath: this.opts.mcpConfigFor({ sessionId: sid, provider: providerId }),
         settingsPath: this.opts.settingsFor({ sessionId: sid, provider: providerId }),
       });
@@ -230,25 +233,30 @@ export class SessionManager {
         ? '已取消'
         : resultError || (ok ? undefined : exitCode !== 0 ? stderrTail.trim() || `进程退出码 ${exitCode}` : '运行失败');
 
+      const sessionExists = Boolean(this.opts.store.get(sid));
       broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: Date.now() - t0, steps: stepCount, error });
-      this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '');
-      broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
+      if (sessionExists) {
+        this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '');
+        broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
 
-      if (!aborted) {
-        this.opts.notifier.notify({
-          kind: ok ? 'done' : 'error',
-          sessionId: sid,
-          title: ok ? '任务完成' : '任务出错',
-          body: ok ? `已完成 ${stepCount} 个步骤` : (error || '运行失败').slice(0, 200),
-        });
+        if (!aborted) {
+          this.opts.notifier.notify({
+            kind: ok ? 'done' : 'error',
+            sessionId: sid,
+            title: ok ? '任务完成' : '任务出错',
+            body: ok ? `已完成 ${stepCount} 个步骤` : (error || '运行失败').slice(0, 200),
+          });
+        }
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       aborted = true;
       broadcast({ type: 'run.end', sessionId: sid, ok: false, durationMs: Date.now() - t0, steps: stepCount, error: message });
-      broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
-      this.opts.store.addMessage(sid, 'assistant', message);
-      this.opts.notifier.notify({ kind: 'error', sessionId: sid, title: '任务出错', body: message.slice(0, 200) });
+      if (this.opts.store.get(sid)) {
+        broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
+        this.opts.store.addMessage(sid, 'assistant', message);
+        this.opts.notifier.notify({ kind: 'error', sessionId: sid, title: '任务出错', body: message.slice(0, 200) });
+      }
     } finally {
       this.running.delete(sid);
     }

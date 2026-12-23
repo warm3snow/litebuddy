@@ -6,6 +6,14 @@ export type ProviderId = string;
 export type StepCode = 'think' | 'fs' | 'web' | 'cpu' | 'brw' | 'shot' | 'sh';
 export type StepStatus = 'running' | 'waiting' | 'done' | 'denied' | 'error';
 export type Appearance = 'system' | 'light' | 'dark';
+export type MemoryCategory = 'profile' | 'preference' | 'decision' | 'workflow';
+
+export interface MemoryEntry {
+  id: string;
+  category: MemoryCategory;
+  text: string;
+  date: string;
+}
 
 export interface Attachment {
   kind: 'file' | 'image' | 'pdf' | 'shot';
@@ -53,6 +61,7 @@ export interface ApprovalRequest {
   id: string;
   sessionId: string;
   provider: ProviderId;
+  kind?: 'risk' | 'memory';
   tool: string;
   title: string;
   target: string;
@@ -84,6 +93,8 @@ const AttachmentSchema = z.object({
   name: z.string(),
 });
 
+const MemoryCategorySchema = z.enum(['profile', 'preference', 'decision', 'workflow']);
+
 export const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello'), token: z.string() }),
   z.object({
@@ -100,6 +111,17 @@ export const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session.create'), provider: z.string().optional() }),
   z.object({ type: z.literal('session.resume'), id: z.string() }),
   z.object({ type: z.literal('session.delete'), id: z.string() }),
+  z.object({ type: z.literal('session.delete_all') }),
+  z.object({ type: z.literal('memory.get') }),
+  z.object({ type: z.literal('memory.add'), category: MemoryCategorySchema, text: z.string().min(1).max(500) }),
+  z.object({
+    type: z.literal('memory.update'),
+    id: z.string().min(1),
+    category: MemoryCategorySchema.optional(),
+    text: z.string().min(1).max(500).optional(),
+  }),
+  z.object({ type: z.literal('memory.delete'), id: z.string().min(1) }),
+  z.object({ type: z.literal('memory.soul.set'), text: z.string().min(1).max(20000) }),
   z.object({ type: z.literal('providers.list') }),
   z.object({ type: z.literal('config.get') }),
   z.object({
@@ -129,12 +151,13 @@ export type ServerMsg =
   | { type: 'step.end'; id: string; status: StepStatus; meta?: string }
   | { type: 'text.delta'; text: string }
   | { type: 'text.done'; html: string }
-  | { type: 'approval.request'; id: string; sessionId: string; provider: ProviderId; tool: string; title: string; target: string; detail?: string; createdAt: number }
+  | { type: 'approval.request'; id: string; sessionId: string; provider: ProviderId; kind?: 'risk' | 'memory'; tool: string; title: string; target: string; detail?: string; createdAt: number }
   | { type: 'approval.resolved'; id: string; action: 'allow' | 'deny' | 'timeout' | 'cancelled' }
-  | { type: 'notify'; kind: 'done' | 'approval' | 'error'; sessionId?: string; approvalId?: string; title: string; body: string }
+  | { type: 'notify'; kind: 'done' | 'approval' | 'error'; sessionId?: string; approvalId?: string; approvalKind?: 'risk' | 'memory'; title: string; body: string }
   | { type: 'live.frame'; kind: 'browser' | 'screen'; dataUrl: string; caption: string }
   | { type: 'providers.state'; providers: ProviderDetect[] }
   | { type: 'sessions.state'; sessions: SessionSummary[] }
+  | { type: 'memory.state'; soul: string; entries: MemoryEntry[] }
   | { type: 'config.state'; config: Config };
 
 export function parseClientMsg(raw: string): ClientMsg | null {

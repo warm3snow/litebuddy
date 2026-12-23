@@ -113,12 +113,13 @@ describe('codex provider', () => {
     expect(first.cmd.some((a) => a.startsWith('mcp_servers.litebuddy.command='))).toBe(true);
     expect(first.cmd.some((a) => a.startsWith('mcp_servers.litebuddy.args=['))).toBe(true);
     expect(first.cmd.some((a) => a.startsWith('mcp_servers.litebuddy.env={'))).toBe(true);
-    expect(first.cmd.at(-1)).toBe('hello');
+    expect(first.cmd.at(-1)).toContain('hello');
+    expect(first.cmd.at(-1)).toContain('sys');
 
     const second = codexProvider.buildTurn(ctx({ round: 1, sessionId: 'thread-1', text: 'again' }));
     expect(second.cmd.slice(0, 4)).toEqual([first.cmd[0], 'exec', 'resume', '--json']);
     expect(second.cmd).toContain('thread-1');
-    expect(second.cmd.at(-1)).toBe('again');
+    expect(second.cmd.at(-1)).toContain('again');
   });
 
   test('解析真实 codex fixture（plain 与工具调用）', () => {
@@ -154,7 +155,9 @@ describe('gemini provider', () => {
   test('buildTurn 使用 stream-json、审批模式与隔离 GEMINI_CLI_HOME', () => {
     const first = geminiProvider.buildTurn(ctx({ settingsPath: '/tmp/lb/gemini-sid', model: 'gemini-2.5-pro' }));
     expect(first.cmd[0]).toMatch(/gemini$/);
-    expect(first.cmd.slice(1, 3)).toEqual(['-p', 'hello']);
+    expect(first.cmd[1]).toBe('-p');
+    expect(first.cmd[2]).toContain('hello');
+    expect(first.cmd[2]).toContain('sys');
     expect(first.cmd).toEqual(expect.arrayContaining(['--output-format', 'stream-json', '--approval-mode', 'default', '--model', 'gemini-2.5-pro']));
     expect(first.env).toEqual({ GEMINI_CLI_HOME: '/tmp/lb/gemini-sid' });
     const second = geminiProvider.buildTurn(ctx({ round: 1, sessionId: 'gem-native-1' }));

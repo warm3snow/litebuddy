@@ -191,6 +191,10 @@ export class PolicyGuard {
       { re: /\b(curl|wget)\b[^|]*\|\s*(sh|bash|zsh)\b/i, reason: '命令会从网络下载并直接执行脚本' },
       { re: />\s*(\/etc|\/System|\/usr|\$?HOME\/\.ssh|\$\{HOME\}\/\.ssh|\$?HOME\/\.codebuddy|\$\{HOME\}\/\.codebuddy)\b/i, reason: '命令会写入系统或凭据目录' },
       { re: /\b(chmod|chown)\b[^\n]*\s\/(etc|System|usr)\b/i, reason: '命令会修改系统目录权限' },
+      {
+        re: /(?:>|\b(?:tee|sed\s+-i|cp|mv|rm|truncate)\b)[^\n]*(?:SOUL|MEMORY)\.md/i,
+        reason: '长期记忆只能通过确认流程或记忆面板修改，不能直接用命令改写',
+      },
     ];
     for (const r of rules) {
       if (r.re.test(command)) return r.reason;
@@ -208,6 +212,9 @@ export class PolicyGuard {
     if (isInside(abs, cbDir)) return '不能写入 CodeBuddy 凭据目录（~/.codebuddy）';
     const hooksDir = join(this.lbHome, 'agent-hooks');
     if (isInside(abs, hooksDir)) return '不能修改 litebuddy 内部 hook 配置';
+    if (abs === join(this.lbHome, 'SOUL.md') || abs === join(this.lbHome, 'MEMORY.md')) {
+      return '长期记忆只能通过确认流程或记忆面板修改，不能直接写 SOUL.md / MEMORY.md';
+    }
     return null;
   }
 

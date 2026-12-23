@@ -41,7 +41,7 @@ function makeFakeProvider(turns: TurnContext[], script: string): AgentProvider {
   };
 }
 
-function setup(script = OK_SCRIPT, opts: { timeoutMs?: number } = {}) {
+function setup(script = OK_SCRIPT, opts: { timeoutMs?: number; memoryContext?: () => string } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'lb-sess-'));
   process.env.LITEBUDDY_HOME = home;
   const msgs: ServerMsg[] = [];
@@ -62,6 +62,7 @@ function setup(script = OK_SCRIPT, opts: { timeoutMs?: number } = {}) {
     defaultProvider: () => 'fake',
     mcpConfigFor: () => join(home, 'mcp.json'),
     settingsFor: () => join(home, 'settings.json'),
+    memoryContext: opts.memoryContext,
   });
   return { home, msgs, store, workspace, turns, manager, notifier, approvals };
 }
@@ -144,5 +145,18 @@ describe('SessionManager', () => {
     const { manager, msgs } = setup();
     await manager.send({ text: 'x', provider: 'missing' });
     expect(msgs.some((m) => m.type === 'error' && m.code === 'provider_unavailable')).toBe(true);
+  });
+
+  test('系统提示包含长期记忆上下文（SOUL + MEMORY）', async () => {
+    const memDir = mkdtempSync(join(tmpdir(), 'lb-sess-mem-'));
+    const { MemoryStore } = await import('../src/memory');
+    const mem = new MemoryStore({ memoryFile: join(memDir, 'MEMORY.md'), soulFile: join(memDir, 'SOUL.md') });
+    mem.add('workflow', '每次发布前先跑 e2e');
+    const { turns, manager } = setup(OK_SCRIPT, { memoryContext: () => mem.contextForPrompt() });
+    await manager.send({ text: 'hello', provider: 'fake' });
+    expect(turns[0].systemPrompt).toContain('长期记忆规则');
+    expect(turns[0].systemPrompt).toContain('你是 litebuddy');
+    expect(turns[0].systemPrompt).toContain('每次发布前先跑 e2e');
+    expect(turns[0].systemPrompt).toContain('工作原则（SOUL.md）');
   });
 });

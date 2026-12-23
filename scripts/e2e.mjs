@@ -138,6 +138,86 @@ await page.click('#providerPop .pv-item[data-id="claude"]');
 assert((await page.locator('#providerChipLabel').innerText()) === 'claude', 'provider chip updates');
 assert((await page.locator('.empty-state').count()) === 1, 'switching provider starts new chat');
 
+// 长期记忆：面板手动添加/删除 + 对话中记忆确认（同意与忽略）
+await page.click('#memoryBtn');
+await page.waitForSelector('#memoryPop.open');
+await page.selectOption('#memoryCategory', 'preference');
+await page.fill('#memoryText', '用户偏好简洁的回答');
+await page.click('#memoryAddBtn');
+await page.waitForSelector('.mp-item:has-text("用户偏好简洁的回答")');
+assert((await page.locator('#memoryCount').innerText()) === '1', 'memory count badge updates after add');
+await page.screenshot({ path: '/tmp/lb-e2e-memory.png' });
+await page.click('#memoryClose');
+assert((await page.locator('#memoryPop.open').count()) === 0, 'memory popover closes');
+
+await page.click('#expandBtn');
+await page.waitForFunction(() => document.body.dataset.mode === 'expanded');
+await page.click('#newChat');
+await page.fill('#input', '记住：周报用分段文字，不要表格');
+await page.click('#sendBtn');
+await page.waitForSelector('.perm.memory');
+await page.waitForSelector('.toast.approve');
+assert((await page.locator('.toast.approve').innerText()).includes('长期记忆'), 'memory approval toast uses memory kind');
+await page.click('.perm.memory [data-act="allow"]');
+await page.waitForSelector('.perm-resolved:not(.deny)');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.answer')).some((el) => el.textContent?.includes('已记住')));
+await page.waitForFunction(() => document.getElementById('memoryCount')?.textContent === '2');
+await page.click('#memoryBtn');
+await page.waitForSelector('.mp-item:has-text("周报用分段文字")');
+await page.click('.mp-item:has-text("周报用分段文字") .mp-del');
+await page.waitForFunction(() => document.getElementById('memoryCount')?.textContent === '1');
+await page.click('#memoryClose');
+
+await page.click('#newChat');
+await page.fill('#input', '记住：这条不要写入记忆');
+await page.click('#sendBtn');
+await page.waitForSelector('.perm.memory');
+await page.click('.perm.memory [data-act="deny"]');
+await page.waitForSelector('.perm-resolved.deny');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.answer')).some((el) => el.textContent?.includes('不写入记忆')));
+assert((await page.locator('#memoryCount').innerText()) === '1', 'denied memory is not stored');
+
+// 会话删除：单个删除与全量删除
+await page.click('#newChat');
+await page.fill('#input', '会话一');
+await page.click('#sendBtn');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.answer')).length >= 1);
+await page.click('#newChat');
+await page.fill('#input', '会话二');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.getElementById('sessionList')?.textContent?.includes('会话二'));
+await page.waitForFunction(() => document.querySelectorAll('#sessionList .session').length >= 2);
+const beforeSessions = await page.locator('#sessionList .session').count();
+await page.locator('#sessionList .session .s-del').first().click();
+await page.waitForFunction((n) => document.querySelectorAll('#sessionList .session').length === n - 1, beforeSessions);
+assert((await page.locator('#sessionList .session').count()) === beforeSessions - 1, 'single session deleted');
+
+await page.click('#clearSessions');
+assert((await page.locator('#clearSessions').innerText()) === '确认清空？', 'clear requires inline second click');
+await page.click('#clearSessions');
+await page.waitForFunction(() => document.querySelectorAll('#sessionList .session').length === 0);
+assert((await page.locator('#sessionList').innerText()).includes('暂无会话'), 'all sessions cleared');
+
+// 快捷键打开的紧凑单输入框（launcher）：回车后展开为完整面板并发送；支持关闭
+const launcherPage = await context.newPage();
+launcherPage.on('pageerror', (e) => pageErrors.push(e.message));
+await launcherPage.goto(`${url}&mode=launcher`);
+await launcherPage.waitForSelector('#launcher');
+assert(await launcherPage.locator('#launcher').isVisible(), 'launcher visible in launcher mode');
+assert((await launcherPage.locator('#launcherInput').count()) === 1, 'launcher has a single input');
+assert(await launcherPage.locator('#panel').isHidden(), 'full panel hidden in launcher mode');
+await launcherPage.screenshot({ path: '/tmp/lb-e2e-launcher.png' });
+await launcherPage.fill('#launcherInput', '快捷输入测试任务');
+await launcherPage.press('#launcherInput', 'Enter');
+await launcherPage.waitForFunction(() => document.body.dataset.mode === 'panel');
+await launcherPage.waitForSelector('.msg.user');
+assert((await launcherPage.locator('.msg.user').innerText()).includes('快捷输入测试任务'), 'launcher send switches to panel and sends');
+await launcherPage.waitForSelector('.run-ok');
+await launcherPage.waitForSelector('#closeBtn');
+await launcherPage.click('#closeBtn');
+assert(await launcherPage.evaluate(() => document.getElementById('stage').classList.contains('hidden')), 'close button hides window');
+await launcherPage.close();
+
 // 深色系统 context 下默认解析为 dark
 const darkCtx = await browser.newContext({ viewport: { width: 900, height: 700 }, colorScheme: 'dark' });
 const darkPage = await darkCtx.newPage();

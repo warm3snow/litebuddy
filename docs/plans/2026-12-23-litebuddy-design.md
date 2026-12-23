@@ -345,3 +345,31 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 | **M4 电脑控制** | Swift helper + `litebuddy-mcp` + `computer_*` 工具 | “打开备忘录写一条待办”在任意已装 provider 下端到端成功（敏感 App 触发确认） |
 | **M5 浏览器与调研** | Playwright MCP 工具 + live 预览 | “打开某页面提取要点并总结”成功，实时预览可见（支付/删除类操作触发确认） |
 | **M6 打磨交付** | 托盘、自启动、系统通知、外观设置（system/light/dark）、偏好设置、错误引导、打包 `.app`/`.dmg` | 验收场景在一台干净机器上通过；浅色/深色/跟随系统三种外观均正常 |
+
+## 12. 增量更新（2026-12-23）：长期记忆 / 会话管理 / 轻量唤起
+
+### 12.1 长期记忆（参考 Orca bot 的 SOUL.md + MEMORY.md）
+
+- 存储（人类可读、可直接检查）：
+  - `~/.litebuddy/SOUL.md`：LiteBuddy 身份、工作方式、记忆原则（进化不是腐化）与使用记忆的方法论。首次启动写入默认内容。
+  - `~/.litebuddy/MEMORY.md`：用户确认过的长期事实，按 `用户画像 profile / 偏好 preference / 决策 decision / 工作流 workflow` 分组，每条一行：`- [YYYY-MM-DD] 文本 <!-- id=xxx -->`；上限 60 条，重复（忽略空白/大小写）拒绝，支持更新/删除。
+- 注入：`SessionManager` 每轮调用 `buildSystemPrompt(memory.contextForPrompt())`，把 SOUL + MEMORY（含 id）与记忆使用规则拼入系统提示；CodeBuddy / Claude 走 `--append-system-prompt`，Codex / Gemini 拼到本轮 prompt 前。
+- **只有用户主动授权才能写入**：
+  - 模型使用 MCP 工具 `memory_propose(action: add|update|forget|set_soul, category, text, id?, reason?)` → daemon `POST /memory/propose` → 参数预校验（重复/上限/不存在等直接拒绝，不打扰用户）→ `ApprovalQueue.ask({kind:'memory'})` 挂起 → WS 推送 `approval.request(kind:'memory')` + `notify(approvalKind:'memory')` → 前端对话卡片与右上角提醒显示「长期记忆 · 需要你的确认」，按钮为「同意写入 / 忽略」→ 同意后才写文件并广播 `memory.state`；拒绝/超时/取消不写入。
+  - 策略硬规则拒绝任何直接写 `SOUL.md`/`MEMORY.md` 的文件工具或 shell 改写（`>`、`tee`、`sed -i`、`cp/mv/rm` 等），防止绕过确认。
+- 对话修改：用户说「记住…／忘掉…／以后都…／更新原则…」→ 模型调用 `memory_propose` → 用户确认；用户也可在顶栏记忆面板查看、手动添加、逐条删除、编辑保存 SOUL（UI 操作为用户主动授权，直接生效）。
+- 学习到的内容聚焦用户决策、偏好、可复用工作流与画像；系统提示要求模型先参考记忆减少重复询问、优先 update 而非堆叠、定期建议合并/删除过时条目、主动建议沉淀重复流程，让用户越来越省心（同时避免腐化）。
+- 新 WS 消息：`memory.get` / `memory.add` / `memory.update` / `memory.delete` / `memory.soul.set`；服务端 `memory.state {soul, entries[]}`；`memory_failed` 错误。
+
+### 12.2 会话删除
+
+- 单会话删除：完整窗口侧栏会话条目悬停/激活显示 `×`，点击即删除（运行中的会话会先取消）；删除当前会话后回到欢迎页。
+- 全量删除：侧栏「清空」按钮，第一次点击变为「确认清空？」（3 秒内再次点击生效），发送 `session.delete_all`；daemon 取消所有运行中会话并清空 `sessions`/`messages` 表后广播 `sessions.state`。
+- 不删除 `~/.litebuddy/uploads`/`outputs` 下的文件，避免误删用户产物。
+
+### 12.3 轻量唤起（launcher）与窗口关闭
+
+- 快捷键（含全局唤起）打开时窗口切为紧凑模式：`720×76`、不可缩放、贴屏幕上中部居中；界面只显示一个 Spotlight 风格的圆角输入条（图标 + 输入框 + 截屏/文件/展开/关闭圆按钮），隐藏完整面板。
+- 输入框回车：切换到完整面板（`680×760` 居中）并作为新对话发送；点展开/文件/截屏同样切回完整面板继续使用。拖拽文件到 launcher 自动切到完整面板并加入附件队列。
+- 托盘点击/「显示 litebuddy」直接打开完整面板（`680×760`）；展开按钮切到 `1040×720`（`window-mode: launcher|panel|expanded` 由 Rust 维护并 emit `window-mode` 事件同步前端，前端 `set_window_mode` 命令触发变更）。
+- 窗口关闭：顶栏 `×`、launcher 关闭按钮、`Esc`（无弹层时）、`⌘W` 以及原生关闭请求都隐藏窗口（托盘与 daemon 常驻，不退出应用）；再次用快捷键唤起时回到 launcher 单输入框。

@@ -2,7 +2,9 @@ import type { AgentProvider } from './providers/types';
 import { describeTool } from './describe';
 import type { ApprovalQueue } from './approvals';
 import type { PolicyGuard } from './policy';
-import type { AuditEntry, ServerMsg } from './protocol';
+import type { MemoryStore } from './memory';
+import { MEMORY_CATEGORY_LABELS } from './memory';
+import type { AuditEntry, MemoryCategory, ServerMsg } from './protocol';
 
 export interface HookToolEvent {
   provider: string;
@@ -19,6 +21,7 @@ export interface HookServerOptions {
   approvals: ApprovalQueue;
   audit: (entry: AuditEntry) => void;
   getProvider?: (id: string) => AgentProvider | undefined;
+  memory?: MemoryStore;
   onToolEvent?: (event: HookToolEvent) => void;
   broadcast?: (msg: ServerMsg) => void;
   port?: number;
@@ -154,6 +157,98 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
         const input = body.input && typeof body.input === 'object' ? (body.input as Record<string, unknown>) : {};
         const { final, reason } = await judge(providerId, tool, input, sessionId);
         return json(final === 'allow' ? { allow: true } : { allow: false, reason });
+      }
+
+      if (url.pathname === '/memory/propose') {
+        if (!opts.memory) return json({ ok: false, reason: '记忆系统未启用' }, 503);
+        const mem = opts.memory;
+        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        const providerId = typeof body.provider === 'string' && body.provider ? body.provider : 'unknown';
+        const sessionId = typeof body.sessionId === 'string' && body.sessionId ? body.sessionId : 'unknown';
+        const action = typeof body.action === 'string' ? body.action.trim().toLowerCase() : '';
+        const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
+
+        type Plan =
+          | { kind: 'add'; category: MemoryCategory; text: string }
+          | { kind: 'update'; id: string; category: MemoryCategory; text: string; oldText: string }
+          | { kind: 'forget'; id: string; oldText: string }
+          | { kind: 'set_soul'; text: string };
+
+        let plan: Plan;
+        let title = '';
+        let target = '';
+        let detail = '';
+        try {
+          if (action === 'add') {
+            const category = mem.normalizeCategory(body.category);
+            const text = mem.normalizeText(body.text);
+            mem.checkAdd(category, text);
+            plan = { kind: 'add', category, text };
+            title = '加入长期记忆';
+            target = `[${MEMORY_CATEGORY_LABELS[category]}] ${text}`;
+            detail = reason ? `理由：${reason}` : '确认后写入 ~/.litebuddy/MEMORY.md，后续对话会参考';
+          } else if (action === 'update') {
+            const existing = mem.resolve(body.id, body.text);
+            if (!existing) throw new Error('找不到要更新的记忆，请提供正确的 id');
+            const category = body.category !== undefined ? mem.normalizeCategory(body.category) : existing.category;
+            const text = body.text !== undefined ? mem.normalizeText(body.text) : existing.text;
+            mem.checkAdd(category, text, existing.id);
+            plan = { kind: 'update', id: existing.id, category, text, oldText: existing.text };
+            title = '更新长期记忆';
+            target = `[${MEMORY_CATEGORY_LABELS[category]}] ${text}`;
+            detail = `原记忆：${existing.text}${reason ? `\n理由：${reason}` : ''}`;
+          } else if (action === 'forget' || action === 'delete') {
+            const existing = mem.resolve(body.id, body.text);
+            if (!existing) throw new Error('找不到要忘记的记忆，请提供正确的 id 或原文');
+            plan = { kind: 'forget', id: existing.id, oldText: existing.text };
+            title = '忘记一条长期记忆';
+            target = existing.text;
+            detail = reason ? `理由：${reason}` : '确认后从 ~/.litebuddy/MEMORY.md 中删除';
+          } else if (action === 'set_soul' || action === 'soul') {
+            const text = String(body.text ?? '').trim();
+            if (!text) throw new Error('SOUL 内容不能为空');
+            if (text.length > 12000) throw new Error('SOUL 内容过长（最多 12000 字）');
+            plan = { kind: 'set_soul', text };
+            title = '更新工作原则（SOUL.md）';
+            target = text.length > 400 ? text.slice(0, 400) + '…' : text;
+            detail = reason ? `理由：${reason}` : '确认后替换 ~/.litebuddy/SOUL.md';
+          } else {
+            return json({ ok: false, reason: 'action 必须是 add / update / forget / set_soul' }, 400);
+          }
+        } catch (err) {
+          return json({ ok: false, reason: err instanceof Error ? err.message : String(err) }, 400);
+        }
+
+        const decision = await opts.approvals.ask({
+          kind: 'memory',
+          sessionId,
+          provider: providerId,
+          tool: 'memory_propose',
+          title,
+          target,
+          detail,
+        });
+        if (decision !== 'allow') {
+          const why =
+            decision === 'timeout'
+              ? '确认超时，未修改长期记忆'
+              : decision === 'cancelled'
+                ? '任务已取消，未修改长期记忆'
+                : '用户未同意，未修改长期记忆';
+          return json({ ok: false, reason: why });
+        }
+        try {
+          let entry;
+          let removed;
+          if (plan.kind === 'add') entry = mem.add(plan.category, plan.text);
+          else if (plan.kind === 'update') entry = mem.update(plan.id, { category: plan.category, text: plan.text });
+          else if (plan.kind === 'forget') removed = mem.remove(plan.id);
+          else mem.setSoul(plan.text);
+          opts.broadcast?.({ type: 'memory.state', ...mem.state() });
+          return json({ ok: true, ...(entry ? { entry } : {}), ...(removed ? { removed } : {}) });
+        } catch (err) {
+          return json({ ok: false, reason: err instanceof Error ? err.message : String(err) }, 400);
+        }
       }
 
       if (url.pathname === '/live/frame') {

@@ -94,6 +94,11 @@ export function describeTool(tool: string, input: Record<string, unknown> = {}):
   if (t === 'browser_press' || t === 'browser_scroll' || t === 'browser_tabs') {
     return { title: `浏览器操作 ${raw}`, target: asString(input.key ?? input.action ?? ''), label: '浏览器' };
   }
+  if (t === 'memory_propose' || t === 'memory') {
+    const action = asString(input.action ?? '');
+    const label = action === 'forget' || action === 'delete' ? '忘记一条记忆' : action === 'update' ? '更新一条记忆' : action === 'set_soul' ? '更新工作原则' : '写入长期记忆';
+    return { title: `提议${label}`, target: truncate(asString(input.text ?? input.id ?? '')), label: '长期记忆' };
+  }
 
   let target = '';
   try {

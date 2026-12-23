@@ -68,6 +68,7 @@ export class SessionStore {
   }
 
   addMessage(sessionId: string, role: 'user' | 'assistant', content: string): void {
+    if (!this.get(sessionId)) return;
     this.db.query('INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)').run(sessionId, role, content, Date.now());
   }
 
@@ -80,6 +81,10 @@ export class SessionStore {
   delete(id: string): void {
     this.db.query('DELETE FROM messages WHERE session_id = ?').run(id);
     this.db.query('DELETE FROM sessions WHERE id = ?').run(id);
+  }
+
+  deleteAll(): void {
+    this.db.exec('DELETE FROM messages; DELETE FROM sessions;');
   }
 
   close(): void {

@@ -1,6 +1,7 @@
 import { HelperClient } from './tools/helper';
 import { buildComputerTools } from './tools/computer';
 import { BrowserSession, buildBrowserTools } from './tools/browser';
+import { buildMemoryTools } from './tools/memory';
 import { authorizeConfigFromEnv, authorizeTool, type AuthorizeResult } from './tools/authorize';
 import type { ToolDef } from './tools/types';
 
@@ -96,7 +97,7 @@ if (import.meta.main) {
       }).catch(() => {});
     },
   });
-  const tools = [...buildComputerTools(helper), ...buildBrowserTools(browser)];
+  const tools = [...buildComputerTools(helper), ...buildBrowserTools(browser), ...buildMemoryTools(cfg)];
   const server = createMcpServer({
     tools,
     authorize: (tool, input) => authorizeTool(tool, input, cfg),

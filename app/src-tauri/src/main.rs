@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, RunEvent, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
@@ -27,6 +27,14 @@ struct DaemonChild(Mutex<Option<Child>>);
 #[derive(Default)]
 struct HotkeyState(Mutex<Option<String>>);
 
+struct WindowMode(Mutex<String>);
+
+impl Default for WindowMode {
+    fn default() -> Self {
+        Self(Mutex::new("panel".to_string()))
+    }
+}
+
 fn random_token() -> String {
     let mut buf = [0u8; 24];
     if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
@@ -39,21 +47,71 @@ fn random_token() -> String {
     buf.iter().map(|b| format!("{:02x}", b)).collect()
 }
 
+fn apply_window_mode(app: &AppHandle, mode: &str) -> Result<(), String> {
+    let win = app.get_webview_window("main").ok_or_else(|| "窗口不存在".to_string())?;
+    let normalized = match mode {
+        "launcher" | "expanded" => mode,
+        _ => "panel",
+    };
+    let (w, h, resizable) = match normalized {
+        "launcher" => (720.0, 76.0, false),
+        "expanded" => (1040.0, 720.0, true),
+        _ => (680.0, 760.0, true),
+    };
+    if let Ok(mut guard) = app.state::<WindowMode>().0.lock() {
+        *guard = normalized.to_string();
+    }
+    let _ = win.set_resizable(resizable);
+    win.set_size(LogicalSize::new(w, h)).map_err(|e| e.to_string())?;
+    if normalized == "launcher" {
+        // 居中贴近屏幕上方（类似 Spotlight / 聚焦搜索的单输入框）
+        let monitor = win
+            .current_monitor()
+            .ok()
+            .flatten()
+            .or_else(|| win.primary_monitor().ok().flatten());
+        if let Some(mon) = monitor {
+            let scale = mon.scale_factor();
+            let phys_w = (w * scale).round() as i32;
+            let x = mon.position().x + ((mon.size().width as i32 - phys_w) / 2).max(0);
+            let y = mon.position().y + (140.0 * scale).round() as i32;
+            let _ = win.set_position(PhysicalPosition::new(x, y));
+        }
+    } else {
+        let _ = win.center();
+    }
+    Ok(())
+}
+
+fn toggle_launcher(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        if win.is_visible().unwrap_or(false) {
+            let _ = win.hide();
+        } else {
+            let _ = apply_window_mode(app, "launcher");
+            let _ = win.show();
+            let _ = win.set_focus();
+            let _ = app.emit("window-mode", "launcher");
+        }
+    }
+}
+
 fn toggle_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         if win.is_visible().unwrap_or(false) {
             let _ = win.hide();
         } else {
-            let _ = win.show();
-            let _ = win.set_focus();
+            show_window(app);
         }
     }
 }
 
 fn show_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
+        let _ = apply_window_mode(app, "panel");
         let _ = win.show();
         let _ = win.set_focus();
+        let _ = app.emit("window-mode", "panel");
     }
 }
 
@@ -225,6 +283,30 @@ async fn set_hotkey(app: AppHandle, shortcut: String) -> Result<String, String> 
 }
 
 #[tauri::command]
+fn set_window_mode(app: AppHandle, mode: String) -> Result<String, String> {
+    apply_window_mode(&app, &mode)?;
+    Ok(mode)
+}
+
+#[tauri::command]
+fn get_window_mode(state: State<'_, WindowMode>) -> String {
+    state
+        .0
+        .lock()
+        .ok()
+        .and_then(|g| Some(g.clone()))
+        .unwrap_or_else(|| "panel".to_string())
+}
+
+#[tauri::command]
+fn hide_window(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        win.hide().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn capture_screen(app: AppHandle, mode: String) -> Result<String, String> {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.hide();
@@ -315,7 +397,7 @@ fn main() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        toggle_window(app);
+                        toggle_launcher(app);
                     }
                 })
                 .build(),
@@ -326,6 +408,7 @@ fn main() {
         .manage(DaemonInfo::default())
         .manage(DaemonChild::default())
         .manage(HotkeyState::default())
+        .manage(WindowMode::default())
         .invoke_handler(tauri::generate_handler![
             daemon_info,
             capture_screen,
@@ -334,7 +417,10 @@ fn main() {
             open_privacy_settings,
             check_permissions,
             get_hotkey,
-            set_hotkey
+            set_hotkey,
+            set_window_mode,
+            get_window_mode,
+            hide_window
         ])
         .setup(|app| {
             // 全局快捷键：读取 config.json 的 hotkey，默认 ⌥⇧Space（冲突时自动回退）

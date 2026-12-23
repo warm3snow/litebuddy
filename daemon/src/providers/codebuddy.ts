@@ -6,16 +6,11 @@ import { findExecutable, readVersion } from '../bin-path';
 import { describeTool } from '../describe';
 import { textToHtml } from '../html';
 import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
+import { BASE_SYSTEM_PROMPT } from '../system-prompt';
 import type { AgentEvent, ProviderDetect, StepCode } from '../protocol';
 import type { AgentProvider, TurnContext } from './types';
 
-const SYSTEM_PROMPT = [
-  '你是 litebuddy，一个运行在 macOS 桌面上的个人智能体。',
-  '工作目录是 ~/.litebuddy/workspace；生成的文件请写入 ~/.litebuddy/outputs/<session>/，用户上传的文件在 ~/.litebuddy/uploads/<session>/。',
-  '需要操作本机 App 时使用计算机工具（computer_open_app / computer_ui_tree / computer_click / computer_type / computer_key / computer_screenshot 等），关键动作后先截图确认。',
-  '需要操作网页时使用浏览器工具（browser_open / browser_snapshot / browser_click 等）。',
-  '不要尝试绕过 litebuddy 的策略限制；被拒绝的操作请向用户说明原因。',
-].join('\n');
+const SYSTEM_PROMPT = BASE_SYSTEM_PROMPT;
 
 function argValue(v: unknown, n = 80): string {
   if (typeof v === 'string') return v.length > n ? v.slice(0, n - 1) + '…' : v;

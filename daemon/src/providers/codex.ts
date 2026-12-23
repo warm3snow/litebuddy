@@ -114,7 +114,8 @@ class CodexProvider implements AgentProvider {
         t.attachments.map((a) => `- [${a.kind}] ${a.name} → ${a.path}`).join('\n') +
         '\n</attachments>\n（以上为本地文件绝对路径；需要时读取；生成的产物请写入 ~/.litebuddy/outputs/）'
       : '';
-    return t.text + atts;
+    const sys = t.systemPrompt ? `${t.systemPrompt}\n\n---\n\n` : '';
+    return sys + t.text + atts;
   }
 
   parseLine(line: string): AgentEvent[] {

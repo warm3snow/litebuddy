@@ -4,9 +4,12 @@
 
 - **多 Agent 接入**：直接驱动本机已登录的 CodeBuddy / Claude Code / Codex / Gemini CLI（不使用各家 SDK，沿用现有登录与订阅）
 - **权限模型**：没有权限侧栏或开关；常规操作自动放行，硬规则静默拒绝，高风险操作在对话内弹确认卡片并在右上角提醒
+- **长期记忆**：`~/.litebuddy/SOUL.md`（工作原则）+ `~/.litebuddy/MEMORY.md`（用户画像 / 偏好 / 决策 / 工作流）；只有用户确认过的内容才会写入，可在对话里说「记住…」「忘掉…」或打开记忆面板编辑
+- **轻量唤起**：快捷键打开时只显示一个 Spotlight 风格的输入框，回车后展开为完整面板；顶栏、`Esc`、`⌘W` 均可关闭窗口
+- **会话管理**：完整窗口侧栏支持单个删除（悬停 ×）与一键清空（二次确认）
 - **右上角提醒**：任务完成 / 需要确认 / 出错；面板隐藏时仍可见并尝试发 macOS 系统通知
 - **外观**：`跟随系统` / `浅色` / `深色`，默认跟随系统
-- **数据目录**：`~/.litebuddy`（`workspace/`、`uploads/<会话>/`、`outputs/<会话>/`、`sessions.db`、`audit.jsonl` 等）
+- **数据目录**：`~/.litebuddy`（`workspace/`、`uploads/<会话>/`、`outputs/<会话>/`、`sessions.db`、`SOUL.md`、`MEMORY.md`、`audit.jsonl` 等）
 
 ## 目录
 
@@ -65,7 +68,7 @@ bun run scripts/build.sh
 
 ## 首次使用与系统授权
 
-1. 安装并打开 litebuddy，按默认快捷键 `⌥⇧Space` 唤起/收起悬浮面板；顶部栏可切换 Agent、设置唤起快捷键、切换外观、展开为完整窗口。
+1. 安装并打开 litebuddy，按默认快捷键 `⌥⇧Space` 唤起：先用紧凑的单输入框快速提问，回车后展开完整对话面板；再次按快捷键或 `Esc` 收起。顶部栏可切换 Agent、查看/编辑长期记忆、设置唤起快捷键、切换外观、展开为完整窗口、关闭窗口。
 2. 面板顶部出现授权横幅时，按提示到「系统设置 → 隐私与安全性」为 litebuddy 开启：
    - **辅助功能**：读取界面结构与点击/输入（`computer_*`）
    - **屏幕录制**：截屏（`computer_screenshot` 与面板截图按钮）
@@ -78,6 +81,14 @@ bun run scripts/build.sh
 - **硬规则静默拒绝**（不打扰用户，原因返回给模型）：`sudo`、`rm -rf /` / `rm -rf ~`、`curl|sh`、写系统目录、`~/.ssh`、`~/.codebuddy`、`~/.litebuddy/agent-hooks`、内置 `ComputerUse`、非 http(s) URL。
 - **高风险需要确认**（对话内卡片 + 右上角常驻提醒，任一处选择允许/拒绝）：删除/覆盖 `~/.litebuddy` 之外的文件、`brew`/全局安装卸载、`kill`/`launchctl`/`chmod`/`chown`/`defaults write`/`git reset --hard`、操作系统设置/终端/钥匙串、支付/下单/删除/发布类浏览器操作。10 分钟未处理自动拒绝。
 - 所有判定写入 `~/.litebuddy/audit.jsonl`（内部日志）；可在 `config.json` 的 `policy.extraDeny` 追加拒绝正则。
+
+## 长期记忆
+
+- 存储：`~/.litebuddy/SOUL.md`（LiteBuddy 的身份与工作原则/记忆方法论）与 `~/.litebuddy/MEMORY.md`（用户画像 `profile` / 偏好 `preference` / 决策 `decision` / 工作流 `workflow`，每条一行、带日期与 id）。两文件会注入每次会话的系统提示。
+- 授权原则（进化不是腐化）：**只有用户明确授权的内容才能进入记忆**。模型通过 `memory_propose` 工具提出新增/更新/忘记/修改 SOUL，daemon 会挂起并在对话卡片与右上角提醒中请用户确认（“同意写入 / 忽略”）；拒绝或超时不会写入。直接改写这两个文件（Write/Edit/Bash 重定向）会被策略静默拒绝。
+- 对话修改：直接说「记住：周报用分段文字」「忘掉关于表格的记忆」「把偏好改成…」，确认卡片点同意即可；也可以说「更新你的工作原则…」修改 SOUL。
+- 记忆面板：顶栏脑图标可查看全部记忆（按类别分组，显示条数）、手动添加、逐条删除，以及编辑保存 SOUL.md；上限 60 条，重复内容会被拒绝。
+- 自动学习：对话中发现值得跨会话保留的偏好/决策/工作流时，模型会主动提出建议并等待确认；完成后可能建议把重复流程记下来，用户确认后才会调用工具。
 
 ## 支持的 Provider 与接入门槛
 
@@ -94,12 +105,12 @@ bun run scripts/build.sh
 
 ## 快捷键
 
-- **默认 `⌥⇧Space`（Alt+Shift+Space）**：唤起 / 收起悬浮面板（全局生效）。不占用 Spotlight（`⌘Space`）、输入法切换（`⌃Space`）和 Alfred / Raycast 常用的 `⌥Space`，也不影响字母输入。
+- **默认 `⌥⇧Space`（Alt+Shift+Space）**：唤起 / 收起。唤起时只显示一个紧凑的输入框（可截屏、选文件、展开或关闭），回车后展开为完整面板；托盘点击「显示 litebuddy」直接打开完整面板。不占用 Spotlight（`⌘Space`）、输入法切换（`⌃Space`）和 Alfred / Raycast 常用的 `⌥Space`，也不影响字母输入。
 - 顶栏键盘图标 → 可「重新录制」或「恢复默认」；自定义快捷键保存在 `~/.litebuddy/config.json` 的 `hotkey`（例如 `Alt+Shift+L`、`Cmd+Shift+Space`）。
 - 录制规则：至少一个修饰键 + 一个主键；与系统或其他应用冲突时应用会恢复原快捷键并提示。**不建议只用 `Shift+字母`**（如 `Shift+L`）：全局生效后会占用正常输入大写字母（界面会给出警告，但仍可保存）。
 - 应用启动时若配置的快捷键不可用，会自动回退：`Alt+Space` → `Ctrl+Alt+Space`。
-- `Esc`：关闭快捷键/外观/Provider 菜单；取消录制；收起面板
-- `⏎` 发送 · `⇧⏎` 换行
+- `Esc`：关闭快捷键/外观/Provider/记忆菜单；取消录制；收起或关闭窗口
+- `⌘W` 或顶栏 ×：关闭（隐藏）窗口，托盘常驻；`⏎` 发送 · `⇧⏎` 换行
 - 托盘菜单：显示 litebuddy / 开机自启（切换）/ 退出
 
 ## `~/.litebuddy` 目录
@@ -107,7 +118,9 @@ bun run scripts/build.sh
 ```
 ~/.litebuddy/
 ├── config.json          # appearance(system|light|dark, 默认 system), hotkey(默认 Alt+Shift+Space), defaultProvider, policy.extraDeny
-├── sessions.db          # SQLite：会话与消息
+├── SOUL.md              # LiteBuddy 的工作原则与记忆方法论（经确认后修改）
+├── MEMORY.md            # 用户确认过的长期记忆（画像/偏好/决策/工作流，每条带 id）
+├── sessions.db          # SQLite：会话与消息（支持单个/全量删除）
 ├── audit.jsonl          # 策略判定日志（内部）
 ├── workspace/           # Agent CLI 默认 cwd（临时脚本、中间文件）
 ├── uploads/<sessionId>/ # 用户拖拽/选择/截图的附件副本（不改动原文件）

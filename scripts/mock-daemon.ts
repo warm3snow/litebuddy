@@ -1,5 +1,5 @@
 import { startServer, type ClientSocket } from '../daemon/src/server';
-import type { ClientMsg, Config, ProviderDetect, SessionSummary } from '../daemon/src/protocol';
+import type { ClientMsg, Config, MemoryCategory, MemoryEntry, ProviderDetect, SessionSummary } from '../daemon/src/protocol';
 
 const token = 'mocktoken';
 const providers: ProviderDetect[] = [
@@ -9,8 +9,22 @@ const providers: ProviderDetect[] = [
 
 let config: Config = { appearance: 'system', defaultProvider: 'codebuddy' };
 const sessions: SessionSummary[] = [];
+let memorySoul = '# LiteBuddy\n\n我是 LiteBuddy，先理解目标，再直接动手把事情做完。\n';
+let memoryEntries: MemoryEntry[] = [];
 const pending = new Map<string, (action: 'allow' | 'deny') => void>();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function memoryState() {
+  return { type: 'memory.state' as const, soul: memorySoul, entries: memoryEntries };
+}
+
+function addMemory(category: MemoryCategory, text: string): MemoryEntry | null {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean || memoryEntries.some((e) => e.text === clean)) return null;
+  const entry: MemoryEntry = { id: `m-${Date.now()}-${memoryEntries.length}`, category, text: clean, date: '2026-12-23' };
+  memoryEntries = [entry, ...memoryEntries];
+  return entry;
+}
 
 const srv = startServer({
   token,
@@ -22,6 +36,47 @@ const srv = startServer({
         break;
       case 'session.list':
         srv.send(ws, { type: 'sessions.state', sessions });
+        break;
+      case 'session.delete': {
+        const i = sessions.findIndex((s) => s.id === msg.id);
+        if (i >= 0) sessions.splice(i, 1);
+        srv.broadcast({ type: 'sessions.state', sessions });
+        break;
+      }
+      case 'session.delete_all':
+        sessions.length = 0;
+        srv.broadcast({ type: 'sessions.state', sessions });
+        break;
+      case 'memory.get':
+        srv.send(ws, memoryState());
+        break;
+      case 'memory.add': {
+        const entry = addMemory(msg.category, msg.text);
+        if (entry) srv.broadcast(memoryState());
+        else srv.send(ws, { type: 'error', code: 'memory_failed', message: '这条记忆已经存在，无需重复添加' });
+        break;
+      }
+      case 'memory.update': {
+        const i = memoryEntries.findIndex((e) => e.id === msg.id);
+        if (i >= 0) {
+          memoryEntries[i] = {
+            ...memoryEntries[i],
+            ...(msg.category ? { category: msg.category } : {}),
+            ...(msg.text ? { text: msg.text.trim() } : {}),
+          };
+          srv.broadcast(memoryState());
+        } else {
+          srv.send(ws, { type: 'error', code: 'memory_failed', message: '记忆不存在' });
+        }
+        break;
+      }
+      case 'memory.delete':
+        memoryEntries = memoryEntries.filter((e) => e.id !== msg.id);
+        srv.broadcast(memoryState());
+        break;
+      case 'memory.soul.set':
+        memorySoul = msg.text.trim();
+        srv.broadcast(memoryState());
         break;
       case 'config.get':
         srv.send(ws, { type: 'config.state', config });
@@ -62,6 +117,48 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
   }
   const provider = msg.provider ?? sessions.find((s) => s.id === sid)?.provider ?? 'codebuddy';
   srv.broadcast({ type: 'run.start', sessionId: sid, provider });
+
+  if (/记住/.test(msg.text)) {
+    const fact = msg.text.replace(/^.*?记住[：:，,\s]*/, '').trim() || msg.text;
+    srv.broadcast({ type: 'step.start', id: `m1-${sid}`, code: 'think', title: '提议写入长期记忆', meta: 'memory_propose', detail: fact });
+    await sleep(100);
+    const id = `ap-mem-${Date.now()}`;
+    const request = {
+      type: 'approval.request' as const,
+      id,
+      sessionId: sid,
+      provider,
+      kind: 'memory' as const,
+      tool: 'memory_propose',
+      title: '加入长期记忆',
+      target: `[偏好] ${fact}`,
+      detail: '理由：以后回答可以直接按这个偏好来',
+      createdAt: Date.now(),
+    };
+    srv.broadcast(request);
+    srv.broadcast({
+      type: 'notify',
+      kind: 'approval',
+      sessionId: sid,
+      approvalId: id,
+      approvalKind: 'memory' as const,
+      title: '加入长期记忆',
+      body: `[偏好] ${fact}`,
+    });
+    const action = await new Promise<'allow' | 'deny'>((resolve) => pending.set(id, resolve));
+    srv.broadcast({ type: 'approval.resolved', id, action });
+    if (action === 'allow') {
+      const entry = addMemory('preference', fact);
+      srv.broadcast(memoryState());
+      srv.broadcast({ type: 'step.update', id: `m1-${sid}`, status: 'done', meta: entry ? '已写入 MEMORY.md' : '已存在' });
+      srv.broadcast({ type: 'text.done', html: `<p>已记住：<strong>${fact}</strong>。以后我会按这个偏好来。</p>` });
+    } else {
+      srv.broadcast({ type: 'step.update', id: `m1-${sid}`, status: 'denied', meta: '未写入' });
+      srv.broadcast({ type: 'text.done', html: '<p>好的，这次不写入记忆。</p>' });
+    }
+    finish(ws, sid, 1);
+    return;
+  }
 
   if (/删除/.test(msg.text)) {
     srv.broadcast({ type: 'step.start', id: `s1-${sid}`, code: 'sh', title: '执行终端命令', meta: 'Bash', detail: 'rm -rf ~/Downloads/old.dmg' });

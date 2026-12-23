@@ -16,6 +16,8 @@ import { initAppearance } from './appearance.js';
 import { initHotkey } from './hotkey.js';
 import { initProviders } from './providers.js';
 import { initComposer } from './composer.js';
+import { initMemory } from './memory.js';
+import { initLauncher } from './launcher.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const chat = $('#chat');
@@ -27,6 +29,8 @@ const transport = createTransport();
 let currentAgent = null;
 let activeSessionId = null;
 let selectedProvider = null;
+let launcher = null;
+let mode = 'panel';
 const pendingApprovals = new Map();
 
 const appearance = initAppearance({
@@ -62,10 +66,12 @@ const notifier = createNotifier({
   onRespond: (approvalId, action) => transport.send({ type: 'approval.respond', id: approvalId, action }),
   onOpenSession: () => {
     stage.classList.remove('hidden');
+    if (mode === 'launcher') void setMode('panel');
     scrollBottom(chat, false);
   },
   onOpenApproval: (approvalId) => {
     stage.classList.remove('hidden');
+    if (mode === 'launcher') void setMode('panel');
     const card = pendingApprovals.get(approvalId);
     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
   },
@@ -76,6 +82,81 @@ const composer = initComposer({
   onShot: () => captureScreen('region'),
   onPick: () => pickFiles(),
 });
+
+const memoryUI = initMemory({
+  send: (msg) => transport.send(msg),
+});
+
+launcher = initLauncher({
+  onSend: (text) => sendFromLauncher(text),
+  onShot: async () => {
+    await setMode('panel');
+    await captureScreen('region');
+    composer.focus();
+  },
+  onFile: async () => {
+    await setMode('panel');
+    await pickFiles();
+    composer.focus();
+  },
+  onExpand: () => {
+    void setMode('panel');
+    composer.focus();
+  },
+  onClose: () => hideWindow(),
+});
+
+function applyLocalMode(next) {
+  mode = next;
+  document.body.dataset.mode = mode;
+  stage.classList.toggle('launcher', mode === 'launcher');
+  stage.classList.remove('hidden');
+  panel.classList.toggle('expanded', mode === 'expanded');
+  const expandBtn = $('#expandBtn');
+  if (expandBtn) {
+    expandBtn.classList.toggle('active', mode === 'expanded');
+    expandBtn.title = mode === 'expanded' ? '收起为悬浮面板' : '展开为完整窗口';
+  }
+  if (mode === 'launcher') {
+    launcher?.clear();
+    setTimeout(() => launcher?.focus(), 20);
+  } else if (mode === 'panel') {
+    setTimeout(() => composer.focus(), 20);
+  }
+}
+
+async function setMode(next) {
+  applyLocalMode(next);
+  const tauri = window.__TAURI__;
+  if (tauri?.core?.invoke) {
+    try {
+      await tauri.core.invoke('set_window_mode', { mode: next });
+    } catch {
+      /* 浏览器调试环境或窗口命令不可用时仅切换 CSS */
+    }
+  }
+}
+
+async function hideWindow() {
+  const tauri = window.__TAURI__;
+  if (tauri?.core?.invoke) {
+    try {
+      await tauri.core.invoke('hide_window');
+      return;
+    } catch {
+      /* fallback below */
+    }
+  }
+  stage.classList.add('hidden');
+}
+
+function sendFromLauncher(text) {
+  if (!text) return;
+  startNewChat();
+  void setMode('panel').then(() => {
+    sendMessage(text, []);
+  });
+}
 
 function currentProviderId() {
   return selectedProvider || store.state.config.defaultProvider || 'codebuddy';
@@ -94,6 +175,12 @@ function startNewChat() {
 function renderSessions() {
   const list = $('#sessionList');
   if (!list) return;
+  const clearBtn = $('#clearSessions');
+  if (clearBtn) {
+    clearBtn.disabled = store.state.sessions.length === 0;
+    clearBtn.classList.remove('confirm');
+    clearBtn.textContent = '清空';
+  }
   if (!store.state.sessions.length) {
     list.innerHTML = '<div class="grants-empty" style="padding:6px 8px">暂无会话</div>';
     return;
@@ -102,7 +189,8 @@ function renderSessions() {
     .map(
       (s) => `<div class="session ${s.id === activeSessionId ? 'active' : ''}" data-id="${esc(s.id)}">
         <span class="s-ico">✦</span>
-        <div><div class="s-title">${esc(s.title)}</div><div class="s-meta">${esc(s.provider)}${s.running ? ' · 运行中' : ''}</div></div>
+        <div class="s-main"><div class="s-title">${esc(s.title)}</div><div class="s-meta">${esc(s.provider)}${s.running ? ' · 运行中' : ''}</div></div>
+        <button class="s-del" type="button" data-id="${esc(s.id)}" title="删除会话">×</button>
       </div>`
     )
     .join('');
@@ -130,8 +218,9 @@ function handleApprovalRequest(msg) {
   pendingApprovals.set(msg.id, card);
   notifier.approvalToast({
     approvalId: msg.id,
-    title: '需要你确认一项高风险操作',
-    body: [msg.title, msg.target].filter(Boolean).join('\n'),
+    approvalKind: msg.kind === 'memory' ? 'memory' : 'risk',
+    title: msg.kind === 'memory' ? msg.title || '需要你确认一条长期记忆' : '需要你确认一项高风险操作',
+    body: msg.kind === 'memory' ? [msg.target, msg.detail].filter(Boolean).join('\n') : [msg.title, msg.target].filter(Boolean).join('\n'),
   });
   scrollBottom(chat);
 }
@@ -145,22 +234,8 @@ function handleApprovalResolved(msg) {
   notifier.resolveApproval(msg.id);
 }
 
-async function toggleExpand() {
-  const on = panel.classList.toggle('expanded');
-  const btn = $('#expandBtn');
-  btn.classList.toggle('active', on);
-  btn.title = on ? '收起为悬浮面板' : '展开为完整窗口';
-  try {
-    const tauri = window.__TAURI__;
-    const win = tauri?.window?.getCurrentWindow?.();
-    const LogicalSize = tauri?.window?.LogicalSize;
-    if (win && LogicalSize) {
-      await win.setSize(on ? new LogicalSize(1040, 720) : new LogicalSize(680, 760));
-      if (on && win.center) await win.center();
-    }
-  } catch {
-    /* browser dev: css-only expand */
-  }
+function toggleExpand() {
+  void setMode(mode === 'expanded' ? 'panel' : 'expanded');
 }
 
 function classifyFile(name) {
@@ -215,6 +290,7 @@ function wireTransport() {
     transport.send({ type: 'providers.list' });
     transport.send({ type: 'session.list' });
     transport.send({ type: 'config.get' });
+    transport.send({ type: 'memory.get' });
   });
 
   transport.on('providers.state', (msg) => {
@@ -235,7 +311,18 @@ function wireTransport() {
 
   transport.on('sessions.state', (msg) => {
     store.state.sessions = msg.sessions ?? [];
+    if (activeSessionId && !store.state.sessions.some((s) => s.id === activeSessionId)) {
+      activeSessionId = null;
+      store.state.activeSessionId = null;
+      currentAgent = null;
+      renderWelcome(chat);
+    }
     renderSessions();
+  });
+
+  transport.on('memory.state', (msg) => {
+    store.state.memory = { soul: msg.soul ?? '', entries: msg.entries ?? [] };
+    memoryUI.update(store.state.memory);
   });
 
   transport.on('session.state', (msg) => {
@@ -286,6 +373,7 @@ function wireTransport() {
   transport.on('notify', (msg) => notifier.handleNotify(msg));
   transport.on('error', (msg) => {
     appendSystem(chat, `出错：${msg.message || msg.code || '未知错误'}`, true);
+    if (msg.code === 'memory_failed') memoryUI.showError(msg.message || '记忆操作失败');
     if (msg.code === 'busy') {
       store.state.running = false;
       composer.setBusy(false);
@@ -306,7 +394,33 @@ function hintEl() {
 function wireInteractions() {
   $('#newChat').addEventListener('click', startNewChat);
   $('#expandBtn').addEventListener('click', toggleExpand);
+  $('#closeBtn').addEventListener('click', () => hideWindow());
+  let clearConfirmTimer = null;
+  $('#clearSessions').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    if (!btn.classList.contains('confirm')) {
+      btn.classList.add('confirm');
+      btn.textContent = '确认清空？';
+      clearTimeout(clearConfirmTimer);
+      clearConfirmTimer = setTimeout(() => {
+        btn.classList.remove('confirm');
+        btn.textContent = '清空';
+      }, 3000);
+      return;
+    }
+    clearTimeout(clearConfirmTimer);
+    btn.classList.remove('confirm');
+    btn.textContent = '清空';
+    transport.send({ type: 'session.delete_all' });
+  });
   $('#sessionList').addEventListener('click', (e) => {
+    const del = e.target.closest('.s-del');
+    if (del) {
+      e.stopPropagation();
+      transport.send({ type: 'session.delete', id: del.dataset.id });
+      return;
+    }
     const el = e.target.closest('.session');
     if (!el) return;
     const s = store.state.sessions.find((x) => x.id === el.dataset.id);
@@ -352,15 +466,35 @@ function wireInteractions() {
     dragDepth = 0;
     panel.classList.remove('drag-over');
     const files = [...e.dataTransfer.files];
+    if (mode === 'launcher') void setMode('panel');
     composer.addAttachments(files.map((f) => ({ kind: classifyFile(f.name), name: f.name, path: f.name })));
     composer.focus();
   });
 
   document.addEventListener('keydown', (e) => {
+    if (hotkey.recording) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'w') {
+      e.preventDefault();
+      void hideWindow();
+      return;
+    }
     if (e.key === 'Escape') {
+      if (memoryUI.isOpen()) {
+        memoryUI.close();
+        return;
+      }
+      if ($('#appearancePop')?.classList.contains('open') || $('#hotkeyPop')?.classList.contains('open') || $('#providerPop')?.classList.contains('open')) {
+        appearance.close();
+        hotkey.close();
+        providerUI.close();
+        return;
+      }
       appearance.close();
       hotkey.close();
       providerUI.close();
+      memoryUI.close();
+      if (mode === 'launcher') launcher?.clear();
+      void hideWindow();
     }
   });
 
@@ -369,6 +503,7 @@ function wireInteractions() {
     tauri.event
       .listen('files-dropped', (event) => {
         const paths = Array.isArray(event.payload) ? event.payload : [];
+        if (mode === 'launcher') void setMode('panel');
         composer.addAttachments(paths.map((p) => ({ kind: classifyFile(p), name: String(p).split('/').pop(), path: p })));
         composer.focus();
       })
@@ -376,6 +511,12 @@ function wireInteractions() {
     tauri.event
       .listen('notification-clicked', () => {
         stage.classList.remove('hidden');
+      })
+      .catch(() => {});
+    tauri.event
+      .listen('window-mode', (event) => {
+        const next = typeof event.payload === 'string' ? event.payload : 'panel';
+        applyLocalMode(next);
       })
       .catch(() => {});
   }
@@ -445,6 +586,8 @@ async function boot() {
   renderSessions();
   wireTransport();
   wireInteractions();
+  const initialMode = new URLSearchParams(location.search).get('mode') === 'launcher' ? 'launcher' : 'panel';
+  applyLocalMode(initialMode);
   void checkSystemPermissions();
   const wsUrl = await resolveWsUrl();
   if (!wsUrl) {
