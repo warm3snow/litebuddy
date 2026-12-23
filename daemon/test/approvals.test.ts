@@ -74,4 +74,28 @@ describe('ApprovalQueue', () => {
     if (pushed[0].type === 'approval.request') queue.respond(pushed[0].id, 'allow');
     expect(await p).toBe('allow');
   });
+
+  test('onUserDecision 只在用户 respond 时触发（超时/取消不触发）', async () => {
+    const seen: Array<{ tool: string; action: string }> = [];
+    const notifier = new Notifier();
+    const queue = new ApprovalQueue({
+      timeoutMs: 5000,
+      notifier,
+      onUserDecision: (req, action) => seen.push({ tool: req.tool, action }),
+    });
+    const p = queue.ask({ sessionId: 's1', provider: 'codebuddy', tool: 'Bash', title: 't', target: 'x' });
+    const pushed: ServerMsg[] = [];
+    queue.onRequest((m) => pushed.push(m));
+    // 重新获取 id：request 已在 ask 内广播；直接用 pending
+    const id = queue.pending()[0].id;
+    queue.respond(id, 'deny');
+    expect(await p).toBe('deny');
+    expect(seen).toEqual([{ tool: 'Bash', action: 'deny' }]);
+
+    const p2 = queue.ask({ sessionId: 's1', provider: 'claude', tool: 'Write', title: 't', target: 'x' });
+    queue.cancel('s1');
+    expect(await p2).toBe('cancelled');
+    expect(seen).toHaveLength(1);
+    expect(pushed.length).toBeGreaterThanOrEqual(1);
+  });
 });

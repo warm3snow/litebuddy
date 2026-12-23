@@ -15,6 +15,18 @@ export interface MemoryEntry {
   date: string;
 }
 
+export interface DreamSummary {
+  at: number;
+  date: string;
+  decisions: number;
+  topics: number;
+  added: number;
+  updated: number;
+  unchanged: number;
+  skippedFull: number;
+  skippedOneOff: number;
+}
+
 export interface Attachment {
   kind: 'file' | 'image' | 'pdf' | 'shot';
   path: string;
@@ -113,7 +125,6 @@ export const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session.delete'), id: z.string() }),
   z.object({ type: z.literal('session.delete_all') }),
   z.object({ type: z.literal('memory.get') }),
-  z.object({ type: z.literal('memory.add'), category: MemoryCategorySchema, text: z.string().min(1).max(500) }),
   z.object({
     type: z.literal('memory.update'),
     id: z.string().min(1),
@@ -157,7 +168,7 @@ export type ServerMsg =
   | { type: 'live.frame'; kind: 'browser' | 'screen'; dataUrl: string; caption: string }
   | { type: 'providers.state'; providers: ProviderDetect[] }
   | { type: 'sessions.state'; sessions: SessionSummary[] }
-  | { type: 'memory.state'; soul: string; entries: MemoryEntry[] }
+  | { type: 'memory.state'; soul: string; entries: MemoryEntry[]; lastDream?: DreamSummary | null; pendingDecisions?: number }
   | { type: 'config.state'; config: Config };
 
 export function parseClientMsg(raw: string): ClientMsg | null {

@@ -4,7 +4,7 @@
 
 - **多 Agent 接入**：直接驱动本机已登录的 CodeBuddy / Claude Code / Codex / Gemini CLI（不使用各家 SDK，沿用现有登录与订阅）
 - **权限模型**：没有权限侧栏或开关；常规操作自动放行，硬规则静默拒绝，高风险操作在对话内弹确认卡片并在右上角提醒
-- **长期记忆**：`~/.litebuddy/SOUL.md`（工作原则）+ `~/.litebuddy/MEMORY.md`（用户画像 / 偏好 / 决策 / 工作流）；只有用户确认过的内容才会写入，可在对话里说「记住…」「忘掉…」或打开记忆面板编辑
+- **长期记忆**：对话中的用户决策由 `decision_record` 记入 `~/.litebuddy/decisions.jsonl`，每晚本地 03:00 由 Dream 合并沉淀到 `~/.litebuddy/MEMORY.md`（用户画像 / 偏好 / 决策 / 工作流）；`~/.litebuddy/SOUL.md` 保存工作原则与方法论；记忆面板只用于查看/删除，不提供手动新增
 - **轻量唤起**：快捷键打开时只显示一个 Spotlight 风格的输入框，回车后展开为完整面板；顶栏、`Esc`、`⌘W` 均可关闭窗口
 - **会话管理**：完整窗口侧栏支持单个删除（悬停 ×）与一键清空（二次确认）
 - **右上角提醒**：任务完成 / 需要确认 / 出错；面板隐藏时仍可见并尝试发 macOS 系统通知
@@ -82,13 +82,20 @@ bun run scripts/build.sh
 - **高风险需要确认**（对话内卡片 + 右上角常驻提醒，任一处选择允许/拒绝）：删除/覆盖 `~/.litebuddy` 之外的文件、`brew`/全局安装卸载、`kill`/`launchctl`/`chmod`/`chown`/`defaults write`/`git reset --hard`、操作系统设置/终端/钥匙串、支付/下单/删除/发布类浏览器操作。10 分钟未处理自动拒绝。
 - 所有判定写入 `~/.litebuddy/audit.jsonl`（内部日志）；可在 `config.json` 的 `policy.extraDeny` 追加拒绝正则。
 
-## 长期记忆
+## 长期记忆（决策记录 + 每晚 03:00 Dream）
 
-- 存储：`~/.litebuddy/SOUL.md`（LiteBuddy 的身份与工作原则/记忆方法论）与 `~/.litebuddy/MEMORY.md`（用户画像 `profile` / 偏好 `preference` / 决策 `decision` / 工作流 `workflow`，每条一行、带日期与 id）。两文件会注入每次会话的系统提示。
-- 授权原则（进化不是腐化）：**只有用户明确授权的内容才能进入记忆**。模型通过 `memory_propose` 工具提出新增/更新/忘记/修改 SOUL，daemon 会挂起并在对话卡片与右上角提醒中请用户确认（“同意写入 / 忽略”）；拒绝或超时不会写入。直接改写这两个文件（Write/Edit/Bash 重定向）会被策略静默拒绝。
-- 对话修改：直接说「记住：周报用分段文字」「忘掉关于表格的记忆」「把偏好改成…」，确认卡片点同意即可；也可以说「更新你的工作原则…」修改 SOUL。
-- 记忆面板：顶栏脑图标可查看全部记忆（按类别分组，显示条数）、手动添加、逐条删除，以及编辑保存 SOUL.md；上限 60 条，重复内容会被拒绝。
-- 自动学习：对话中发现值得跨会话保留的偏好/决策/工作流时，模型会主动提出建议并等待确认；完成后可能建议把重复流程记下来，用户确认后才会调用工具。
+- **记忆不是手动添加的**：记忆面板不再提供新增输入，对话中也不会直接新增记忆。
+- **对话中的决策点**：当方案、格式、命名、流程或规则需要你决定时，LiteBuddy 先给出选项与取舍；你做出明确决定后，模型调用 `decision_record` 把这次决策写入 `~/.litebuddy/decisions.jsonl`（稳定的 `topic`、类别 `profile/preference/decision/workflow`、一句第三人称可执行描述、可选 context）。不会记录你未决定的事项、模型猜测、闲聊、一次性任务细节或密码/密钥/证件号等敏感信息。
+- 高风险操作确认卡片中的允许/拒绝也会写入决策日志（`source: approval`）。
+- **每晚本地 03:00 Dream 自动沉淀**：读取尚未处理的决策并按 `topic` 合并——
+  - 同一 `topic` 用最新决定更新旧条目（固定 id，不堆叠）；重复文本合并；
+  - 单次高风险操作审批不进入长期记忆（同一审批主题重复出现才沉淀）；
+  - 超过 60 条上限时跳过并记录，不删除已有记忆；
+  - 结果写入 `~/.litebuddy/MEMORY.md` 与 `~/.litebuddy/DREAM.md`，并更新 `~/.litebuddy/dream-state.json` 水位；若 03:00 时应用未运行，下次启动会补跑错过的决策。
+- **注入**：`SOUL.md`（工作原则 + 记忆方法论）与 `MEMORY.md` 注入每次会话的系统提示，模型先参考记忆、减少重复询问，并把新的决策点交给 `decision_record`。
+- **记忆面板**：顶栏脑图标查看按类别分组的记忆、条数、待沉淀决策数与上次 Dream 摘要；可删除单条记忆、编辑保存 `SOUL.md`；不能手动新增。
+- **对话维护**：明确要求「忘掉关于 X 的记忆」「把记忆改成…」「更新工作原则…」时，模型使用 `memory_propose`（仅 `update / forget / set_soul`）并弹确认卡片，经你同意后生效；`add` 已禁用，新增记忆只能由 Dream 沉淀。
+- **防护**：直接改写 `SOUL.md` / `MEMORY.md` 的文件工具或 shell 命令会被策略静默拒绝。
 
 ## 支持的 Provider 与接入门槛
 
@@ -118,8 +125,11 @@ bun run scripts/build.sh
 ```
 ~/.litebuddy/
 ├── config.json          # appearance(system|light|dark, 默认 system), hotkey(默认 Alt+Shift+Space), defaultProvider, policy.extraDeny
-├── SOUL.md              # LiteBuddy 的工作原则与记忆方法论（经确认后修改）
-├── MEMORY.md            # 用户确认过的长期记忆（画像/偏好/决策/工作流，每条带 id）
+├── SOUL.md              # LiteBuddy 的工作原则与记忆方法论（含 Dream 规则）
+├── MEMORY.md            # Dream 沉淀出的长期记忆（画像/偏好/决策/工作流，每条带 id）
+├── decisions.jsonl      # 对话/审批中的用户决策日志（Dream 原料）
+├── dream-state.json     # Dream 上次运行时间、处理水位与摘要
+├── DREAM.md             # 每晚 03:00 Dream 的沉淀记录
 ├── sessions.db          # SQLite：会话与消息（支持单个/全量删除）
 ├── audit.jsonl          # 策略判定日志（内部）
 ├── workspace/           # Agent CLI 默认 cwd（临时脚本、中间文件）

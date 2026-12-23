@@ -373,3 +373,14 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - 输入框回车：切换到完整面板（`680×760` 居中）并作为新对话发送；点展开/文件/截屏同样切回完整面板继续使用。拖拽文件到 launcher 自动切到完整面板并加入附件队列。
 - 托盘点击/「显示 litebuddy」直接打开完整面板（`680×760`）；展开按钮切到 `1040×720`（`window-mode: launcher|panel|expanded` 由 Rust 维护并 emit `window-mode` 事件同步前端，前端 `set_window_mode` 命令触发变更）。
 - 窗口关闭：顶栏 `×`、launcher 关闭按钮、`Esc`（无弹层时）、`⌘W` 以及原生关闭请求都隐藏窗口（托盘与 daemon 常驻，不退出应用）；再次用快捷键唤起时回到 launcher 单输入框。
+
+### 12.4 记忆改为「对话决策记录 + 每晚 03:00 Dream」（取代 §12.1 中的面板手动新增与即时确认新增）
+
+- 新增 `DecisionLog`（`~/.litebuddy/decisions.jsonl`）：记录用户在对话中做出的明确决策（`topic / category / decision / context / sessionId / provider / source=conversation`），由 MCP 工具 `decision_record` 调用 daemon `POST /decision/record` 写入（无需弹窗；仅记录用户已做出的决定）；高风险确认卡片的用户允许/拒绝也自动追加（`source=approval`）。`memory_propose` 移除 `add`，仅保留 `update / forget / set_soul`（用户明确要求立即维护记忆/工作原则时仍需确认卡片）；WS `memory.add` 移除。
+- 新增 `Dream`（`daemon/src/dream.ts`）：`DreamRunner` 在本地每晚 `03:00` 运行 `runDream`，启动时若错过 03:00 且存在更早的未沉淀决策则补跑；`msUntilNextDream` 计算下一次触发。
+  - 读取水位（`dream-state.json.watermark`）之后的决策，按 `topic` 分组，同一 topic 以最新决定为准，通过 `MemoryStore.upsertByTopic` 用固定 id 更新旧条目（不堆叠、重复文本合并）；`source=approval` 且同主题仅一次时跳过不进长期记忆；上限 60 条满时跳过不删除已有记忆。
+  - 每次运行写 `DREAM.md`（时间、读取决策数、主题数、新增/更新/无变化/跳过一次性/容量满、变更明细）与 `dream-state.json`（lastDreamAt / lastDreamDate / watermark / lastDream 摘要）。
+  - `memory.state` 扩展 `lastDream` 与 `pendingDecisions`；`/decision/record`、Dream 结束、审批决策、记忆维护后均广播。
+- 提示词：`SOUL.md` 默认内容更新为「记忆来自用户在对话中的决策，由 03:00 Dream 沉淀」；旧版默认 SOUL 自动迁移，自定义 SOUL 保留。`system-prompt.ts` 引导模型在需要决策的地方给出选项，用户决定后调用 `decision_record`（稳定 topic/类别/第三人称事实），禁止直接新增记忆与直接改文件；`decision_record` 工具加入 `litebuddy-mcp`。
+- 前端记忆面板：移除分类下拉 / 文本输入 / 添加按钮；新增状态行显示「每晚 03:00 自动 Dream 沉淀 · 待沉淀 N 条决策 · 上次时间：新增/更新/无变化/跳过」；条目仅保留查看与删除，SOUL 编辑保留；空状态提示等待 Dream 沉淀。
+- 测试：`daemon/test/dream.test.ts` 覆盖决策日志校验/单调 ts、`msUntilNextDream`、按 topic 新增/更新/合并/容量满/一次性审批跳过、`DREAM.md` 与水位、启动补跑、`/decision/record` 与 MCP 工具转发；`memory.test.ts` 覆盖 add 禁用与旧 SOUL 迁移；e2e 改为验证无手动新增、对话决策 → 待沉淀计数 → 模拟 Dream 沉淀 → 面板查看/删除。

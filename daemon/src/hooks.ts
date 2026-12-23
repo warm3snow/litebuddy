@@ -4,6 +4,7 @@ import type { ApprovalQueue } from './approvals';
 import type { PolicyGuard } from './policy';
 import type { MemoryStore } from './memory';
 import { MEMORY_CATEGORY_LABELS } from './memory';
+import type { DecisionLog } from './decisions';
 import type { AuditEntry, MemoryCategory, ServerMsg } from './protocol';
 
 export interface HookToolEvent {
@@ -22,6 +23,8 @@ export interface HookServerOptions {
   audit: (entry: AuditEntry) => void;
   getProvider?: (id: string) => AgentProvider | undefined;
   memory?: MemoryStore;
+  decisions?: DecisionLog;
+  memoryState?: () => Extract<ServerMsg, { type: 'memory.state' }>;
   onToolEvent?: (event: HookToolEvent) => void;
   broadcast?: (msg: ServerMsg) => void;
   port?: number;
@@ -169,7 +172,6 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
         const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
 
         type Plan =
-          | { kind: 'add'; category: MemoryCategory; text: string }
           | { kind: 'update'; id: string; category: MemoryCategory; text: string; oldText: string }
           | { kind: 'forget'; id: string; oldText: string }
           | { kind: 'set_soul'; text: string };
@@ -180,13 +182,7 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
         let detail = '';
         try {
           if (action === 'add') {
-            const category = mem.normalizeCategory(body.category);
-            const text = mem.normalizeText(body.text);
-            mem.checkAdd(category, text);
-            plan = { kind: 'add', category, text };
-            title = '加入长期记忆';
-            target = `[${MEMORY_CATEGORY_LABELS[category]}] ${text}`;
-            detail = reason ? `理由：${reason}` : '确认后写入 ~/.litebuddy/MEMORY.md，后续对话会参考';
+            return json({ ok: false, reason: '新增记忆请通过 decision_record 记录用户在对话中的决策，由每晚 03:00 的 Dream 沉淀' }, 400);
           } else if (action === 'update') {
             const existing = mem.resolve(body.id, body.text);
             if (!existing) throw new Error('找不到要更新的记忆，请提供正确的 id');
@@ -240,12 +236,34 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
         try {
           let entry;
           let removed;
-          if (plan.kind === 'add') entry = mem.add(plan.category, plan.text);
-          else if (plan.kind === 'update') entry = mem.update(plan.id, { category: plan.category, text: plan.text });
+          if (plan.kind === 'update') entry = mem.update(plan.id, { category: plan.category, text: plan.text });
           else if (plan.kind === 'forget') removed = mem.remove(plan.id);
           else mem.setSoul(plan.text);
-          opts.broadcast?.({ type: 'memory.state', ...mem.state() });
+          opts.broadcast?.(opts.memoryState?.() ?? { type: 'memory.state', ...mem.state() });
           return json({ ok: true, ...(entry ? { entry } : {}), ...(removed ? { removed } : {}) });
+        } catch (err) {
+          return json({ ok: false, reason: err instanceof Error ? err.message : String(err) }, 400);
+        }
+      }
+
+      if (url.pathname === '/decision/record') {
+        if (!opts.decisions) return json({ ok: false, reason: '决策日志未启用' }, 503);
+        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        const providerId = typeof body.provider === 'string' && body.provider ? body.provider : 'unknown';
+        const sessionId = typeof body.sessionId === 'string' ? body.sessionId : undefined;
+        try {
+          const record = opts.decisions.append({
+            sessionId,
+            provider: providerId,
+            source: 'conversation',
+            topic: String(body.topic ?? ''),
+            category: String(body.category ?? ''),
+            decision: String(body.decision ?? ''),
+            context: typeof body.context === 'string' ? body.context : undefined,
+          });
+          if (opts.memoryState) opts.broadcast?.(opts.memoryState());
+          else if (opts.memory) opts.broadcast?.({ type: 'memory.state', ...opts.memory.state() });
+          return json({ ok: true, record: { id: record.id, ts: record.ts, topic: record.topic, category: record.category, decision: record.decision } });
         } catch (err) {
           return json({ ok: false, reason: err instanceof Error ? err.message : String(err) }, 400);
         }

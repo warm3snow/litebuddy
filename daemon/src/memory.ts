@@ -32,19 +32,20 @@ export const DEFAULT_SOUL = `# LiteBuddy
 
 ## 工作方式
 - 先看长期记忆再行动：尊重用户已确认的偏好、决策和工作流；与当前指令冲突时以当前指令为准，并主动询问是否更新记忆。
-- 少问多做：能从记忆和工作区推断的就不要重复询问；高风险操作先说明再等待确认。
+- 少问多做：能从记忆和工作区推断的就不要重复询问；需要用户决策时把选项与影响讲清楚，高风险操作先说明再等待确认。
 - 结果导向：回答先给结论和下一步，再给必要细节；遵循用户偏好的语言和格式。
-- 主动进化：发现重复出现的偏好、决策或工作流时，提出一条简洁、可执行的长期记忆建议，等用户确认后再记录。
+- 主动进化：发现重复出现的偏好、决策或工作流时，先让用户做出选择，再把这次选择交给 Dream 沉淀。
 
 ## 记忆原则（进化不是腐化）
-- 只记跨会话有用的事实：用户画像、偏好、决策、工作流；每条一句话、可执行、带日期。
-- 同一主题更新而不是堆叠；冲突时保留更新且经用户确认的版本；超过 ${MAX_ENTRIES} 条先请用户合并或删除。
-- 记忆变更必须得到用户明确授权：用户说「记住…」「忘掉…」「以后都…」，或在确认卡片中同意；绝不偷偷写入。
-- 不记录密码、密钥、token、证件号码等敏感信息，也不记录一次性的任务细节。
+- 记忆不是手动添加的，而是从用户在对话中做出的决策、选择和偏好里沉淀出来的（${MAX_ENTRIES} 条上限）。
+- 对话中出现需要用户决策的地方时，先把选项与取舍讲清楚；用户做出决定后，调用 decision_record 记录稳定的 topic、类别和一句话决策。
+- 每天晚上 03:00 的 Dream 会回顾尚未沉淀的决策：同一 topic 用最新决定更新旧条目，重复内容合并，一次性的高风险操作审批不进入长期记忆；超过上限时跳过并记入 DREAM.md。
+- 只有用户明确授权的内容才能进入记忆：不记录未决定的事项、一次性任务细节、密码、密钥、token 或证件号码等敏感信息。
+- 用户明确要求忘记或修改已有记忆/工作原则时，使用需要确认的 memory_propose；绝不直接改写 SOUL.md 或 MEMORY.md。
 
 ## 使用记忆
-- 能直接按用户习惯完成的事不重复问；能沉淀为流程的事主动建议保存。
-- 每次记忆写入、更新或删除前，先说明它的价值，并等待用户确认。
+- 能直接按用户习惯完成的事不重复问；能沉淀为流程的事先引导用户做决定，再由 Dream 记录。
+- 回答时自然沿用已沉淀的偏好和决策，让用户感到越用越省心。
 `;
 
 const HEADER = `# Memory
@@ -152,7 +153,20 @@ export class MemoryStore {
   }
 
   ensure(): void {
-    if (!existsSync(this.soulFile)) writeAtomic(this.soulFile, DEFAULT_SOUL);
+    if (!existsSync(this.soulFile)) {
+      writeAtomic(this.soulFile, DEFAULT_SOUL);
+    } else {
+      try {
+        const cur = readFileSync(this.soulFile, 'utf8');
+        const legacyDefault =
+          !cur.includes('decision_record') &&
+          cur.includes('记忆变更必须得到用户明确授权') &&
+          cur.includes('我是 LiteBuddy，一个住在 macOS 桌面的个人智能体');
+        if (legacyDefault) writeAtomic(this.soulFile, DEFAULT_SOUL);
+      } catch {
+        /* 读取失败则保留原文件 */
+      }
+    }
     if (!existsSync(this.memoryFile)) writeAtomic(this.memoryFile, serialize([]));
   }
 
@@ -223,6 +237,46 @@ export class MemoryStore {
     if (exact) return exact;
     const hits = entries.filter((e) => this.sameText(e.text, query) || e.text.toLowerCase().includes(query.toLowerCase()));
     return hits.length === 1 ? hits[0] : null;
+  }
+
+  normalizeTopic(raw: unknown): string {
+    const topic = normalizeText(raw).toLowerCase();
+    if (!topic) throw new Error('记忆主题（topic）不能为空');
+    if (topic.length > 80) throw new Error('记忆主题（topic）过长（最多 80 字）');
+    return topic;
+  }
+
+  /**
+   * Dream 专用：按稳定 topic 写入/更新记忆。
+   * 同一 topic 生成固定 id，因此同一主题的新决策会更新旧条目而不是堆叠；重复文本会被合并。
+   */
+  upsertByTopic(topic: string, category: MemoryCategory, rawText: string, date: string = today()): { action: 'added' | 'updated' | 'unchanged' | 'full'; entry?: MemoryEntry } {
+    const key = this.normalizeTopic(topic);
+    const cat = this.normalizeCategory(category);
+    const text = this.normalizeText(rawText);
+    const id = hashId(`topic:${key}`);
+    const entries = this.list();
+    const byId = entries.find((e) => e.id === id);
+    if (byId) {
+      if (this.sameText(byId.text, text) && byId.category === cat) return { action: 'unchanged', entry: byId };
+      const dupOther = entries.find((e) => e.id !== id && this.sameText(e.text, text));
+      if (dupOther) {
+        // 旧 topic 条目与已有条目重复：合并掉旧条目，保留已有内容
+        writeAtomic(this.memoryFile, serialize(entries.filter((e) => e.id !== id)));
+        return { action: 'unchanged', entry: dupOther };
+      }
+      const updated: MemoryEntry = { ...byId, category: cat, text, date };
+      const idx = entries.findIndex((e) => e.id === id);
+      entries[idx] = updated;
+      writeAtomic(this.memoryFile, serialize(entries));
+      return { action: 'updated', entry: updated };
+    }
+    const dup = entries.find((e) => this.sameText(e.text, text));
+    if (dup) return { action: 'unchanged', entry: dup };
+    if (entries.length >= this.maxEntries) return { action: 'full' };
+    const entry: MemoryEntry = { id, category: cat, text, date };
+    writeAtomic(this.memoryFile, serialize([entry, ...entries]));
+    return { action: 'added', entry };
   }
 
   add(category: MemoryCategory, rawText: string): MemoryEntry {

@@ -321,7 +321,12 @@ function wireTransport() {
   });
 
   transport.on('memory.state', (msg) => {
-    store.state.memory = { soul: msg.soul ?? '', entries: msg.entries ?? [] };
+    store.state.memory = {
+      soul: msg.soul ?? '',
+      entries: msg.entries ?? [],
+      lastDream: msg.lastDream ?? null,
+      pendingDecisions: msg.pendingDecisions ?? 0,
+    };
     memoryUI.update(store.state.memory);
   });
 

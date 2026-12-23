@@ -96,19 +96,10 @@
             <span class="mp-title">长期记忆</span>
             <button class="mp-close" id="memoryClose" type="button" title="关闭">×</button>
           </div>
-          <div class="mp-hint">只有你确认过的内容才会进入记忆；也可以直接说「记住…」「忘掉…」。</div>
+          <div class="mp-hint">记忆不在这里手动添加：它来自你在对话中做出的决策，每晚 03:00 自动 Dream 沉淀。这里可查看或忘记已有条目。</div>
+          <div class="mp-status" id="memoryStatus"></div>
           <div class="mp-err" id="memoryError" hidden></div>
           <div class="mp-list" id="memoryList"></div>
-          <div class="mp-add">
-            <select id="memoryCategory" title="记忆类别">
-              <option value="profile">画像</option>
-              <option value="preference">偏好</option>
-              <option value="decision">决策</option>
-              <option value="workflow">工作流</option>
-            </select>
-            <input id="memoryText" type="text" placeholder="添加一条记忆…" maxlength="280" autocomplete="off">
-            <button class="pbtn primary" id="memoryAddBtn" type="button">添加</button>
-          </div>
           <details class="mp-soul" id="memorySoulBox">
             <summary>工作原则（SOUL.md）</summary>
             <textarea id="memorySoul" rows="7" spellcheck="false"></textarea>

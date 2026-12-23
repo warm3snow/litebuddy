@@ -1,5 +1,5 @@
 import { startServer, type ClientSocket } from '../daemon/src/server';
-import type { ClientMsg, Config, MemoryCategory, MemoryEntry, ProviderDetect, SessionSummary } from '../daemon/src/protocol';
+import type { ClientMsg, Config, DreamSummary, MemoryCategory, MemoryEntry, ProviderDetect, SessionSummary } from '../daemon/src/protocol';
 
 const token = 'mocktoken';
 const providers: ProviderDetect[] = [
@@ -11,11 +11,19 @@ let config: Config = { appearance: 'system', defaultProvider: 'codebuddy' };
 const sessions: SessionSummary[] = [];
 let memorySoul = '# LiteBuddy\n\n我是 LiteBuddy，先理解目标，再直接动手把事情做完。\n';
 let memoryEntries: MemoryEntry[] = [];
+let pendingDecisions: Array<{ topic: string; category: MemoryCategory; decision: string }> = [];
+let lastDream: DreamSummary | null = null;
 const pending = new Map<string, (action: 'allow' | 'deny') => void>();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function memoryState() {
-  return { type: 'memory.state' as const, soul: memorySoul, entries: memoryEntries };
+  return {
+    type: 'memory.state' as const,
+    soul: memorySoul,
+    entries: memoryEntries,
+    lastDream,
+    pendingDecisions: pendingDecisions.length,
+  };
 }
 
 function addMemory(category: MemoryCategory, text: string): MemoryEntry | null {
@@ -50,12 +58,6 @@ const srv = startServer({
       case 'memory.get':
         srv.send(ws, memoryState());
         break;
-      case 'memory.add': {
-        const entry = addMemory(msg.category, msg.text);
-        if (entry) srv.broadcast(memoryState());
-        else srv.send(ws, { type: 'error', code: 'memory_failed', message: '这条记忆已经存在，无需重复添加' });
-        break;
-      }
       case 'memory.update': {
         const i = memoryEntries.findIndex((e) => e.id === msg.id);
         if (i >= 0) {
@@ -118,44 +120,45 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
   const provider = msg.provider ?? sessions.find((s) => s.id === sid)?.provider ?? 'codebuddy';
   srv.broadcast({ type: 'run.start', sessionId: sid, provider });
 
-  if (/记住/.test(msg.text)) {
-    const fact = msg.text.replace(/^.*?记住[：:，,\s]*/, '').trim() || msg.text;
-    srv.broadcast({ type: 'step.start', id: `m1-${sid}`, code: 'think', title: '提议写入长期记忆', meta: 'memory_propose', detail: fact });
+  if (/dream|沉淀/i.test(msg.text)) {
+    srv.broadcast({ type: 'step.start', id: `dream-${sid}`, code: 'think', title: 'Dream 沉淀记忆', meta: 'dream', detail: `处理 ${pendingDecisions.length} 条决策` });
     await sleep(100);
-    const id = `ap-mem-${Date.now()}`;
-    const request = {
-      type: 'approval.request' as const,
-      id,
-      sessionId: sid,
-      provider,
-      kind: 'memory' as const,
-      tool: 'memory_propose',
-      title: '加入长期记忆',
-      target: `[偏好] ${fact}`,
-      detail: '理由：以后回答可以直接按这个偏好来',
-      createdAt: Date.now(),
-    };
-    srv.broadcast(request);
-    srv.broadcast({
-      type: 'notify',
-      kind: 'approval',
-      sessionId: sid,
-      approvalId: id,
-      approvalKind: 'memory' as const,
-      title: '加入长期记忆',
-      body: `[偏好] ${fact}`,
-    });
-    const action = await new Promise<'allow' | 'deny'>((resolve) => pending.set(id, resolve));
-    srv.broadcast({ type: 'approval.resolved', id, action });
-    if (action === 'allow') {
-      const entry = addMemory('preference', fact);
-      srv.broadcast(memoryState());
-      srv.broadcast({ type: 'step.update', id: `m1-${sid}`, status: 'done', meta: entry ? '已写入 MEMORY.md' : '已存在' });
-      srv.broadcast({ type: 'text.done', html: `<p>已记住：<strong>${fact}</strong>。以后我会按这个偏好来。</p>` });
-    } else {
-      srv.broadcast({ type: 'step.update', id: `m1-${sid}`, status: 'denied', meta: '未写入' });
-      srv.broadcast({ type: 'text.done', html: '<p>好的，这次不写入记忆。</p>' });
+    let added = 0;
+    const seenTopics = new Set<string>();
+    for (const d of pendingDecisions) {
+      if (seenTopics.has(d.topic)) continue;
+      seenTopics.add(d.topic);
+      const entry = addMemory(d.category, d.decision);
+      if (entry) added++;
     }
+    const count = pendingDecisions.length;
+    pendingDecisions = [];
+    lastDream = {
+      at: Date.now(),
+      date: '2026-12-23',
+      decisions: count,
+      topics: seenTopics.size,
+      added,
+      updated: 0,
+      unchanged: 0,
+      skippedFull: 0,
+      skippedOneOff: 0,
+    };
+    srv.broadcast(memoryState());
+    srv.broadcast({ type: 'step.update', id: `dream-${sid}`, status: 'done', meta: `新增 ${added} 条` });
+    srv.broadcast({ type: 'text.done', html: `<p>Dream 完成：新增 ${added} 条记忆。</p>` });
+    finish(ws, sid, 1);
+    return;
+  }
+
+  if (/决定|记住|用分段/.test(msg.text)) {
+    const fact = msg.text.replace(/[，,]?\s*(就这样|已经)?决定.*$/, '').trim() || msg.text;
+    srv.broadcast({ type: 'step.start', id: `m1-${sid}`, code: 'think', title: '记录用户决策', meta: 'decision_record', detail: fact });
+    await sleep(100);
+    pendingDecisions.push({ topic: `decision-${pendingDecisions.length + 1}`, category: 'preference', decision: fact });
+    srv.broadcast(memoryState());
+    srv.broadcast({ type: 'step.update', id: `m1-${sid}`, status: 'done', meta: '已写入决策日志' });
+    srv.broadcast({ type: 'text.done', html: `<p>已记录这个决策：<strong>${fact}</strong>。今晚 03:00 的 Dream 会沉淀到长期记忆。</p>` });
     finish(ws, sid, 1);
     return;
   }

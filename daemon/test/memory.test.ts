@@ -92,6 +92,21 @@ describe('MemoryStore', () => {
     expect(readFileSync(store.soulFile, 'utf8')).toContain('先给结论');
     expect(() => store.setSoul('   ')).toThrow(/不能为空/);
   });
+
+  test('旧版默认 SOUL 自动迁移到 decision_record + Dream 版本；自定义 SOUL 保留', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lb-mem-mig-'));
+    const soulFile = join(dir, 'SOUL.md');
+    const memoryFile = join(dir, 'MEMORY.md');
+    const legacy = '# LiteBuddy\n\n我是 LiteBuddy，一个住在 macOS 桌面的个人智能体。\n\n- 记忆变更必须得到用户明确授权：用户说「记住…」「忘掉…」「以后都…」，或在确认卡片中同意；绝不偷偷写入。\n';
+    writeFileSync(soulFile, legacy);
+    const migrated = new MemoryStore({ memoryFile, soulFile });
+    expect(migrated.soul()).toContain('decision_record');
+    expect(migrated.soul()).toContain('03:00');
+
+    writeFileSync(soulFile, '# 我的自定义原则\n- 永远用英文回答\n');
+    const custom = new MemoryStore({ memoryFile, soulFile });
+    expect(custom.soul()).toContain('永远用英文回答');
+  });
 });
 
 describe('memory approval / propose endpoint', () => {
@@ -119,50 +134,29 @@ describe('memory approval / propose endpoint', () => {
       body: JSON.stringify(body),
     });
 
-  test('add 需要用户确认；同意后写入并广播 memory.state', async () => {
-    const { store, msgs, notes, approvals, srv } = setup();
+  test('add 已禁用：新增记忆只能经 decision_record + Dream；update / forget / set_soul 仍需确认', async () => {
+    const { store, msgs, approvals, srv } = setup();
     try {
-      const pending = post(srv.url, {
-        provider: 'codebuddy',
-        sessionId: 's1',
-        action: 'add',
-        category: 'preference',
-        text: '周报用分段文字，不要表格',
-        reason: '领导在手机上看',
-      });
-      await waitFor(() => approvals.pending().length === 1);
-      const req = approvals.pending()[0];
-      expect(req.kind).toBe('memory');
-      expect(req.title).toBe('加入长期记忆');
-      expect(req.target).toContain('周报用分段文字');
-      expect(req.detail).toContain('领导在手机上看');
-      expect(notes.some((n) => n.type === 'notify' && n.kind === 'approval' && n.approvalKind === 'memory')).toBe(true);
-
-      // 未确认前不会写入
+      const addRes = await post(srv.url, { action: 'add', category: 'preference', text: '手动新增' });
+      expect(addRes.status).toBe(400);
+      expect(((await addRes.json()) as { reason: string }).reason).toContain('decision_record');
       expect(store.list()).toHaveLength(0);
-      approvals.respond(req.id, 'allow');
-      const res = (await (await pending).json()) as { ok: boolean; entry?: { text: string } };
-      expect(res.ok).toBe(true);
-      expect(res.entry?.text).toBe('周报用分段文字，不要表格');
-      expect(store.list()).toHaveLength(1);
-      expect(msgs.some((m) => m.type === 'memory.state' && m.entries.length === 1)).toBe(true);
-    } finally {
-      srv.stop();
-    }
-  });
-
-  test('拒绝时不写入；重复/非法提议不打扰用户', async () => {
-    const { store, approvals, srv } = setup();
-    try {
-      store.add('preference', '已有偏好');
-      const duplicate = await post(srv.url, { action: 'add', category: 'preference', text: '已有偏好' });
-      expect((await duplicate.json()) as { ok: boolean; reason: string }).toMatchObject({ ok: false });
       expect(approvals.pending()).toHaveLength(0);
 
       const badAction = await post(srv.url, { action: 'nope' });
       expect(badAction.status).toBe(400);
 
-      const pending = post(srv.url, { action: 'add', category: 'decision', text: '不要记录的决策' });
+      const e = store.add('preference', '喜欢长回答');
+      const updateP = post(srv.url, { action: 'update', id: e.id, text: '喜欢结论先行的短回答' });
+      await waitFor(() => approvals.pending().length === 1);
+      expect(approvals.pending()[0].title).toBe('更新长期记忆');
+      expect(msgs.some((m) => m.type === 'memory.state')).toBe(false);
+      approvals.respond(approvals.pending()[0].id, 'allow');
+      expect(((await (await updateP).json()) as { ok: boolean }).ok).toBe(true);
+      expect(store.get(e.id)?.text).toBe('喜欢结论先行的短回答');
+      expect(msgs.some((m) => m.type === 'memory.state' && m.entries.length === 1)).toBe(true);
+
+      const pending = post(srv.url, { action: 'forget', id: e.id });
       await waitFor(() => approvals.pending().length === 1);
       approvals.respond(approvals.pending()[0].id, 'deny');
       const denied = (await (await pending).json()) as { ok: boolean; reason: string };

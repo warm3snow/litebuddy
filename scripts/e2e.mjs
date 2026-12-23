@@ -138,14 +138,12 @@ await page.click('#providerPop .pv-item[data-id="claude"]');
 assert((await page.locator('#providerChipLabel').innerText()) === 'claude', 'provider chip updates');
 assert((await page.locator('.empty-state').count()) === 1, 'switching provider starts new chat');
 
-// 长期记忆：面板手动添加/删除 + 对话中记忆确认（同意与忽略）
+// 长期记忆：面板不提供手动添加；对话决策 → 每晚 03:00 Dream 沉淀 → 面板查看/删除
 await page.click('#memoryBtn');
 await page.waitForSelector('#memoryPop.open');
-await page.selectOption('#memoryCategory', 'preference');
-await page.fill('#memoryText', '用户偏好简洁的回答');
-await page.click('#memoryAddBtn');
-await page.waitForSelector('.mp-item:has-text("用户偏好简洁的回答")');
-assert((await page.locator('#memoryCount').innerText()) === '1', 'memory count badge updates after add');
+assert((await page.locator('#memoryText').count()) === 0, 'memory panel has no manual add input');
+assert((await page.locator('.mp-add').count()) === 0, 'memory panel has no manual add form');
+assert((await page.locator('#memoryStatus').innerText()).includes('03:00'), 'memory status explains nightly dream');
 await page.screenshot({ path: '/tmp/lb-e2e-memory.png' });
 await page.click('#memoryClose');
 assert((await page.locator('#memoryPop.open').count()) === 0, 'memory popover closes');
@@ -153,29 +151,25 @@ assert((await page.locator('#memoryPop.open').count()) === 0, 'memory popover cl
 await page.click('#expandBtn');
 await page.waitForFunction(() => document.body.dataset.mode === 'expanded');
 await page.click('#newChat');
-await page.fill('#input', '记住：周报用分段文字，不要表格');
+await page.fill('#input', '周报用分段文字，不用表格，就这样决定');
 await page.click('#sendBtn');
-await page.waitForSelector('.perm.memory');
-await page.waitForSelector('.toast.approve');
-assert((await page.locator('.toast.approve').innerText()).includes('长期记忆'), 'memory approval toast uses memory kind');
-await page.click('.perm.memory [data-act="allow"]');
-await page.waitForSelector('.perm-resolved:not(.deny)');
-await page.waitForFunction(() => Array.from(document.querySelectorAll('.answer')).some((el) => el.textContent?.includes('已记住')));
-await page.waitForFunction(() => document.getElementById('memoryCount')?.textContent === '2');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.answer')).some((el) => el.textContent?.includes('Dream 会沉淀')));
 await page.click('#memoryBtn');
-await page.waitForSelector('.mp-item:has-text("周报用分段文字")');
-await page.click('.mp-item:has-text("周报用分段文字") .mp-del');
-await page.waitForFunction(() => document.getElementById('memoryCount')?.textContent === '1');
+await page.waitForFunction(() => document.getElementById('memoryStatus')?.textContent?.includes('待沉淀 1 条决策'));
 await page.click('#memoryClose');
 
-await page.click('#newChat');
-await page.fill('#input', '记住：这条不要写入记忆');
+// 模拟每晚 03:00 的 Dream 沉淀
+await page.fill('#input', 'dream 沉淀记忆');
 await page.click('#sendBtn');
-await page.waitForSelector('.perm.memory');
-await page.click('.perm.memory [data-act="deny"]');
-await page.waitForSelector('.perm-resolved.deny');
-await page.waitForFunction(() => Array.from(document.querySelectorAll('.answer')).some((el) => el.textContent?.includes('不写入记忆')));
-assert((await page.locator('#memoryCount').innerText()) === '1', 'denied memory is not stored');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.answer')).some((el) => el.textContent?.includes('Dream 完成')));
+await page.waitForFunction(() => document.getElementById('memoryCount')?.textContent === '1');
+await page.click('#memoryBtn');
+await page.waitForSelector('.mp-item:has-text("周报用分段文字")');
+assert((await page.locator('#memoryStatus').innerText()).includes('新增 1'), 'dream summary shown in memory panel');
+await page.screenshot({ path: '/tmp/lb-e2e-memory.png' });
+await page.click('.mp-item:has-text("周报用分段文字") .mp-del');
+await page.waitForFunction(() => document.getElementById('memoryCount')?.textContent === '0');
+await page.click('#memoryClose');
 
 // 会话删除：单个删除与全量删除
 await page.click('#newChat');

@@ -118,6 +118,7 @@ describe('litebuddy-mcp stdio (integration)', () => {
       expect(names).toContain('computer_click');
       expect(names).toContain('computer_screenshot');
       expect(names).toContain('memory_propose');
+      expect(names).toContain('decision_record');
 
       send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'computer_open_app', arguments: { name: '备忘录' } } });
       const denied = await next();

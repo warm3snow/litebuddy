@@ -8,6 +8,8 @@ import { SessionStore } from './session-store';
 import { SessionManager } from './sessions';
 import { Workspace } from './workspace';
 import { MemoryStore } from './memory';
+import { DecisionLog } from './decisions';
+import { DreamRunner, memoryStateFor } from './dream';
 import { loadConfig, saveConfig } from './config';
 import { appendAudit } from './store';
 import { writeMcpConfig } from './mcp-config';
@@ -34,9 +36,27 @@ const initialConfig = loadConfig();
 const extraDeny = ((initialConfig as unknown as { policy?: { extraDeny?: string[] } }).policy?.extraDeny ?? []).filter((x) => typeof x === 'string');
 const guard = new PolicyGuard({ extraDeny });
 const notifier = new Notifier(broadcast);
-const approvals = new ApprovalQueue({ notifier, broadcast });
 const store = new SessionStore();
 const memory = new MemoryStore();
+const decisions = new DecisionLog();
+const memoryStateMsg = () => memoryStateFor(memory, decisions);
+const approvals = new ApprovalQueue({
+  notifier,
+  broadcast,
+  onUserDecision: (req, action) => {
+    if (req.kind === 'memory') return;
+    decisions.append({
+      source: 'approval',
+      sessionId: req.sessionId,
+      provider: req.provider,
+      topic: `approval-${req.tool.toLowerCase()}`,
+      category: 'decision',
+      decision: `用户${action === 'allow' ? '允许' : '拒绝'} ${req.title}${req.target ? `：${req.target}` : ''}`,
+      context: '用户在确认卡片中做出的高风险操作决定',
+    });
+    broadcast(memoryStateMsg());
+  },
+});
 
 const hookServer = startHookServer({
   token,
@@ -45,6 +65,8 @@ const hookServer = startHookServer({
   audit: appendAudit,
   getProvider,
   memory,
+  decisions,
+  memoryState: memoryStateMsg,
   broadcast,
 });
 const hookUrl = hookServer.url;
@@ -145,15 +167,7 @@ server = startServer({
         broadcast({ type: 'sessions.state', sessions: sessionSummaries() });
         break;
       case 'memory.get':
-        server?.send(ws, { type: 'memory.state', ...memory.state() });
-        break;
-      case 'memory.add':
-        try {
-          memory.add(memory.normalizeCategory(msg.category), msg.text);
-          broadcast({ type: 'memory.state', ...memory.state() });
-        } catch (err) {
-          server?.send(ws, { type: 'error', code: 'memory_failed', message: err instanceof Error ? err.message : String(err) });
-        }
+        server?.send(ws, memoryStateMsg());
         break;
       case 'memory.update':
         try {
@@ -161,7 +175,7 @@ server = startServer({
             ...(msg.category ? { category: memory.normalizeCategory(msg.category) } : {}),
             ...(msg.text !== undefined ? { text: msg.text } : {}),
           });
-          broadcast({ type: 'memory.state', ...memory.state() });
+          broadcast(memoryStateMsg());
         } catch (err) {
           server?.send(ws, { type: 'error', code: 'memory_failed', message: err instanceof Error ? err.message : String(err) });
         }
@@ -169,7 +183,7 @@ server = startServer({
       case 'memory.delete':
         try {
           memory.remove(msg.id);
-          broadcast({ type: 'memory.state', ...memory.state() });
+          broadcast(memoryStateMsg());
         } catch (err) {
           server?.send(ws, { type: 'error', code: 'memory_failed', message: err instanceof Error ? err.message : String(err) });
         }
@@ -177,7 +191,7 @@ server = startServer({
       case 'memory.soul.set':
         try {
           memory.setSoul(msg.text);
-          broadcast({ type: 'memory.state', ...memory.state() });
+          broadcast(memoryStateMsg());
         } catch (err) {
           server?.send(ws, { type: 'error', code: 'memory_failed', message: err instanceof Error ? err.message : String(err) });
         }
@@ -201,11 +215,16 @@ server = startServer({
   },
 });
 
+// 每晚本地 03:00 进行 Dream 记忆沉淀（启动时补跑错过的决策）
+const dreamRunner = new DreamRunner({ memory, decisions, onState: (msg) => broadcast(msg) });
+dreamRunner.start();
+
 // 宿主进程读取这两行获得连接地址（含 token）
 process.stdout.write(`LITEBUDDY_WS=${server.url}?token=${token}\n`);
 process.stdout.write(`LITEBUDDY_HOOK=${hookServer.url}\n`);
 
 const shutdown = () => {
+  dreamRunner.stop();
   server?.stop();
   hookServer.stop();
   store.close();

@@ -8,6 +8,7 @@ export interface ApprovalQueueOptions {
   notifier?: Notifier;
   broadcast?: (msg: ServerMsg) => void;
   onResolved?: (req: ApprovalRequest, action: ApprovalAction) => void;
+  onUserDecision?: (req: ApprovalRequest, action: 'allow' | 'deny') => void;
 }
 
 interface Pending {
@@ -59,7 +60,13 @@ export class ApprovalQueue {
   }
 
   respond(id: string, action: 'allow' | 'deny'): boolean {
-    if (!this.pendingMap.has(id)) return false;
+    const entry = this.pendingMap.get(id);
+    if (!entry) return false;
+    try {
+      this.opts.onUserDecision?.(entry.req, action);
+    } catch {
+      /* 决策记录失败不影响审批结果 */
+    }
     this.finish(id, action);
     return true;
   }

@@ -746,3 +746,12 @@ Expected: 生成 `app/src-tauri/target/release/bundle/dmg/litebuddy_*.dmg` 与 `
 - **会话管理**：`session.delete_all` 协议与 `SessionStore.deleteAll()`；侧栏单项 `×` 删除、`清空` 二次确认；当前会话被删后回到欢迎页；e2e 覆盖。
 - **轻量唤起与关闭**：Rust `WindowMode` + `apply_window_mode`（launcher `720×76` 置顶居中 / panel `680×760` / expanded `1040×720`）、`set_window_mode/get_window_mode/hide_window` 命令、快捷键打开改走 launcher、托盘直接 panel、`window-mode` 事件；前端 `launcher.js` 单输入条（截屏/文件/展开/关闭）、顶栏 `×`、`Esc`/`⌘W` 隐藏；e2e 覆盖 launcher 回车展开、关闭按钮。
 - **文档**：README、设计文档 §12 同步更新。
+
+## 增量任务（记忆模型修正：决策记录 + 每晚 03:00 Dream）
+
+- `daemon/src/decisions.ts`：`DecisionLog`（append-only JSONL、字段校验、单调 ts、pending 水位）。
+- `daemon/src/dream.ts`：`runDream`（按 topic 合并、固定 id 更新、一次性审批跳过、容量满跳过、DREAM.md、dream-state.json）、`memoryStateFor`、`DreamRunner`（本地 03:00 调度 + 启动补跑）、`msUntilNextDream`。
+- `MemoryStore.upsertByTopic` 稳定 topic id；默认 SOUL 改为决策+Dream 方法论，并自动迁移旧默认 SOUL；`system-prompt.ts` 更新为 `decision_record` 工作流。
+- MCP：新增 `decision_record` 工具与 daemon `/decision/record`；`memory_propose` 移除 `add`；WS 移除 `memory.add`；审批 `onUserDecision` 写入决策日志。
+- 前端：记忆面板移除手动添加，增加 Dream 状态行与待沉淀计数；提示文案同步。
+- 测试与文档同步（README、设计 §12.4、本计划）。
