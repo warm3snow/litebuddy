@@ -69,6 +69,7 @@ export interface Config {
 
 /** 统一事件模型：各 provider 输出流归一化后的结果 */
 export type AgentEvent =
+  | { type: 'session.init'; sessionId: string }
   | { type: 'step.start'; id: string; code: StepCode; title: string; meta: string; detail?: string }
   | { type: 'step.update'; id: string; status: StepStatus; meta?: string }
   | { type: 'text.delta'; text: string }
