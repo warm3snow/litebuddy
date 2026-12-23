@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>litebuddy — your desktop super-agent, one hotkey away</title>
+<meta name="description" content="litebuddy is a lightweight menu-bar super-agent for macOS. Summon it anywhere to drive your apps, browser, and files with the agent CLI you already use. MIT licensed.">
+<link rel="icon" type="image/png" href="./favicon.png">
+<meta property="og:title" content="litebuddy — your desktop super-agent, one hotkey away">
+<meta property="og:description" content="A lightweight menu-bar super-agent for macOS. Chat, screenshots, drag-and-drop, computer use, browser use, long-term memory.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<header class="nav">
+  <a class="nav-brand" href="#top">
+    <span class="logo-mark" aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
+    </span>
+    litebuddy
+  </a>
+  <nav class="nav-links">
+    <a href="#features">Features</a>
+    <a href="#compare">Compare</a>
+    <a href="#download">Download</a>
+    <a href="#shortcuts">Shortcuts</a>
+  </nav>
+  <div class="nav-actions">
+    <a class="gh-link" href="https://github.com/warm3snow/litebuddy" target="_blank" rel="noopener">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
+      GitHub
+    </a>
+    <a class="btn btn-sm btn-primary" href="#download">Download</a>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <div class="pill">
+          <span class="live-dot"></span> macOS · v0.1.0 · MIT License
+        </div>
+        <h1>Your desktop<br>super-agent,<br><span class="accent">one hotkey away.</span></h1>
+        <p class="lede">
+          litebuddy lives in your menu bar. Press <kbd>⌥⇧Space</kbd> and ask it to do things —
+          read and write files, screenshots, drag-and-drop documents, click through native apps,
+          drive a browser. It runs on the agent CLI you already signed in to.
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy_0.1.0_x64.dmg">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg>
+            Download for macOS
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/warm3snow/litebuddy" target="_blank" rel="noopener">
+            View on GitHub
+          </a>
+        </div>
+        <div class="providers">
+          <span class="providers-label">Works with your existing CLI login</span>
+          <div class="provider-list">
+            <span>CodeBuddy</span><span>Claude Code</span><span>Codex</span><span>Gemini CLI</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-visual" aria-hidden="true">
+        <div class="orb orb-one"></div>
+        <div class="orb orb-two"></div>
+
+        <div class="launcher">
+          <span class="logo-mark">
+            <svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
+          </span>
+          <span class="launcher-input">Summarize the invoice PDF in Downloads</span>
+          <span class="launcher-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2M9 9h6v6H9z"/></svg></span>
+          <span class="launcher-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12.5l-8.5 8.5a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5"/></svg></span>
+        </div>
+
+        <div class="panel">
+          <div class="panel-top">
+            <span class="logo-mark sm">
+              <svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
+            </span>
+            <span class="panel-brand">LiteBuddy</span>
+            <span class="panel-ver">v0.1</span>
+            <span class="panel-spacer"></span>
+            <span class="chip"><span class="live-dot"></span> codebuddy</span>
+            <span class="top-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0-1 5.8V15a4 4 0 0 0 5 3.9V21h2v-2.1A4 4 0 0 0 19 15v-1.2A3 3 0 0 0 18 8V7a4 4 0 0 0-4-4z"/></svg></span>
+            <span class="top-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg></span>
+          </div>
+
+          <div class="panel-body">
+            <div class="msg user">
+              <div class="bubble">Move the invoice PDF from Downloads to ~/Documents, then summarize the total.</div>
+            </div>
+
+            <div class="run">
+              <div class="run-head">
+                <span class="run-ok">✓</span> Completed in 14s
+                <span class="run-model">deepseek-v4.1-flash</span>
+              </div>
+              <div class="step">
+                <span class="step-ico">→</span>
+                <div><div class="step-title">list_directory <span class="step-sub">~/Downloads</span></div><div class="step-detail">invoice-2026-12.pdf</div></div>
+              </div>
+              <div class="step">
+                <span class="step-ico">→</span>
+                <div><div class="step-title">move_file <span class="step-sub">~/Documents</span></div><div class="step-detail">Copied into workspace · original untouched</div></div>
+              </div>
+              <div class="step">
+                <span class="step-ico">→</span>
+                <div><div class="step-title">pdf_read <span class="step-sub">12 pages</span></div><div class="step-detail">Extracted vendor, date, line items and total</div></div>
+              </div>
+            </div>
+
+            <div class="approval">
+              <div class="approval-head">
+                <span class="warn-dot"></span> High-risk action needs your OK
+              </div>
+              <div class="approval-body">Overwrite <code>~/Documents/invoice-2026-12.pdf</code> (existing file)</div>
+              <div class="approval-actions">
+                <span class="approve">Allow</span>
+                <span class="deny">Deny</span>
+              </div>
+            </div>
+
+            <div class="answer">
+              <div class="avatar">
+                <svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
+              </div>
+              <div>
+                <div class="answer-head">LiteBuddy <span class="badge">artifact</span></div>
+                <p>Moved and summarized. Total due: <strong>$1,284.00</strong> from Acme Cloud, due Jan 15.</p>
+                <div class="artifact">
+                  <span class="art-ico">PDF</span>
+                  <div><div class="art-name">invoice-summary.md</div><div class="art-meta">~/.litebuddy/outputs · 4 KB</div></div>
+                  <span class="art-open">Open</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="composer">
+            <span class="composer-placeholder">Ask LiteBuddy to do something…</span>
+            <span class="send"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>
+          </div>
+        </div>
+
+        <div class="toast">
+          <span class="toast-dot"></span>
+          <div><div class="toast-title">Done: Invoice moved</div><div class="toast-sub">Click to open session</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Feature strip -->
+  <section class="feature-strip">
+    <div class="strip-item"><strong>⌥⇧Space</strong><span>summon anywhere</span></div>
+    <div class="strip-item"><strong>Computer use</strong><span>native apps, AX tree, input</span></div>
+    <div class="strip-item"><strong>Browser use</strong><span>built-in Playwright</span></div>
+    <div class="strip-item"><strong>Long-term memory</strong><span>nightly Dream at 03:00</span></div>
+    <div class="strip-item"><strong>No permission UI</strong><span>implicit policy + confirm card</span></div>
+    <div class="strip-item"><strong>MIT</strong><span>open source, fork it</span></div>
+  </section>
+
+  <!-- Features -->
+  <section id="features" class="section">
+    <div class="section-head">
+      <div class="eyebrow">What it does</div>
+      <h2>Everything a terminal tab can't.</h2>
+      <p>litebuddy is not another coding workspace. It is the small assistant that sits beside whatever you're doing — and reaches into it.</p>
+    </div>
+
+    <div class="cards">
+      <article class="card">
+        <div class="card-ico">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M8 9l3 3-3 3M13 15h3"/></svg>
+        </div>
+        <h3>Summon anywhere</h3>
+        <p>A menu-bar-resident floating panel with a compact Spotlight-style launcher. Enter expands to the full chat and session sidebar. Esc hides it.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2M9 9h6v6H9z"/></svg>
+        </div>
+        <h3>Screenshots &amp; drag-and-drop</h3>
+        <p>Global hotkeys capture a region or pick files from anywhere. Drop images, PDFs, or any file into the composer — copies live in <code>~/.litebuddy</code>, originals stay untouched.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg>
+        </div>
+        <h3>Native app control</h3>
+        <p>Reads the macOS accessibility tree, clicks, types, scrolls, and screenshots through a Swift helper with its own MCP server — so the agent can actually use your desktop.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
+        </div>
+        <h3>Browser use &amp; research</h3>
+        <p>A real Playwright browser with a persistent profile: open pages, click, extract, fill forms. Payment, delete, and publish actions pause for your confirmation.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0-1 5.8V15a4 4 0 0 0 5 3.9V21h2v-2.1A4 4 0 0 0 19 15v-1.2A3 3 0 0 0 18 8V7a4 4 0 0 0-4-4z"/><path d="M12 7v10"/></svg>
+        </div>
+        <h3>Bring your own agent CLI</h3>
+        <p>Detects logged-in CodeBuddy, Claude Code, Codex, and Gemini CLIs, auto-picks the first ready one, and switches agent or model from the top bar. No vendor SDKs, no extra keys.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.4-3 7.9-7 9-4-1.1-7-4.6-7-9V7l7-4z"/><path d="M9 12l2 2 4-4"/></svg>
+        </div>
+        <h3>Quiet safety, explicit consent</h3>
+        <p>No permission sidebar or switches. Routine actions just run, hard rules deny silently, and anything risky shows an in-chat confirm card plus a top-right toast. Everything is audited.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- Memory + workflow band -->
+  <section class="section band">
+    <div class="band-copy">
+      <div class="eyebrow">Long-term memory</div>
+      <h2>It remembers the way you like things.</h2>
+      <p>When you make a real decision in chat, litebuddy records it to <code>decisions.jsonl</code>. Every night at 03:00 a local Dream pass merges decisions by topic into <code>MEMORY.md</code> and injects them into future sessions, so you stop repeating yourself.</p>
+      <ul class="checks">
+        <li><span>✓</span> Profile, preferences, decisions, workflows — merged by stable topic, no duplicates</li>
+        <li><span>✓</span> One-off approvals stay out until a pattern repeats</li>
+        <li><span>✓</span> Working principles live in editable <code>SOUL.md</code></li>
+        <li><span>✓</span> View or forget entries in the memory panel; no manual add clutter</li>
+      </ul>
+    </div>
+    <div class="band-visual">
+      <div class="mem-card">
+        <div class="mem-head"><span>Memory</span><span class="mem-meta">12 entries · Dream 03:00</span></div>
+        <div class="mem-group">Preferences</div>
+        <div class="mem-item"><code>writing_language</code><span>Reports are written in English, concise, no tables.</span></div>
+        <div class="mem-item"><code>file_org</code><span>Receipts are saved under ~/Documents/Finance/YEAR.</span></div>
+        <div class="mem-group">Workflows</div>
+        <div class="mem-item"><code>weekly_report</code><span>Pull metrics Tuesday morning, draft, ask before sending.</span></div>
+        <div class="mem-foot">Last Dream: merged 3 decisions, 0 conflicts</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Compare -->
+  <section id="compare" class="section">
+    <div class="section-head">
+      <div class="eyebrow">How it compares</div>
+      <h2>Orca and T3 Code for code.<br>litebuddy for everything else.</h2>
+      <p>Orca and T3 Code are excellent agent workspaces for shipping software with many coding agents. litebuddy deliberately goes the other way: lighter, smaller, and aimed at your whole desktop — with code as just one of the things it can do.</p>
+    </div>
+
+    <div class="table-wrap">
+      <table class="compare">
+        <thead>
+          <tr>
+            <th></th>
+            <th class="hl"><span class="th-brand"><span class="logo-mark xs"><svg width="10" height="10" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg></span> litebuddy</span></th>
+            <th>Orca</th>
+            <th>T3 Code</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Primary focus</td><td class="hl">Everyday desktop tasks + personal assistant</td><td>Coding agents in parallel worktrees (ADE)</td><td>Control plane for coding agents</td></tr>
+          <tr><td>Interface</td><td class="hl">Menu-bar floating panel + compact launcher</td><td>Full IDE: worktrees, terminal, editor, diff</td><td>Desktop / web / phone cockpit</td></tr>
+          <tr><td>Parallel agents &amp; git worktrees</td><td class="hl">—</td><td>✓</td><td>✓</td></tr>
+          <tr><td>Terminal, diff review, commit &amp; PR</td><td class="hl">—</td><td>✓</td><td>✓</td></tr>
+          <tr><td>Native app control (computer use)</td><td class="hl">✓ Accessibility tree + input + screenshots</td><td>Partial</td><td>—</td></tr>
+          <tr><td>Built-in browser use</td><td class="hl">✓ Playwright with persistent profile</td><td>✓ Chromium per worktree</td><td>—</td></tr>
+          <tr><td>Screenshots &amp; drag-and-drop files</td><td class="hl">✓ Global hotkeys, copies into ~/.litebuddy</td><td>Partial</td><td>Partial</td></tr>
+          <tr><td>Long-term memory</td><td class="hl">✓ Decision log + nightly Dream distillation</td><td>—</td><td>—</td></tr>
+          <tr><td>Permission model</td><td class="hl">Implicit policy + high-risk confirm card</td><td>Per-agent / worktree controls</td><td>Per-thread permission modes</td></tr>
+          <tr><td>Agent integration</td><td class="hl">Local CLIs + native hooks + MCP, no vendor SDK</td><td>27+ CLI agents</td><td>Official SDK / ACP harnesses</td></tr>
+          <tr><td>Platforms</td><td class="hl">macOS</td><td>macOS, Windows, Linux</td><td>macOS, Windows, Linux, iOS, Android</td></tr>
+          <tr><td>Remote / mobile</td><td class="hl">—</td><td>SSH, remote, iOS / Android</td><td>Web, LAN, Tailscale, iOS / Android</td></tr>
+          <tr><td>License</td><td class="hl">MIT</td><td>MIT</td><td>MIT</td></tr>
+          <tr><td>Best for</td><td class="hl">Personal daily OS automation</td><td>Shipping code with many agents</td><td>Remote coding-agent workflows</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="table-note">All three are open source and reuse the agent subscriptions you already pay for. Pick the shape that matches your day; they can coexist.</p>
+  </section>
+
+  <!-- Download -->
+  <section id="download" class="section download">
+    <div class="download-card">
+      <div class="download-about">
+        <div class="pill"><span class="live-dot"></span> v0.1.0 · macOS (Intel) · MIT</div>
+        <h2>Try litebuddy in two minutes.</h2>
+        <p>Download the DMG, drag it to Applications, grant three system permissions, and press <kbd>⌥⇧Space</kbd>.</p>
+        <div class="download-actions">
+          <a class="btn btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy_0.1.0_x64.dmg">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg>
+            Download .dmg
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/warm3snow/litebuddy/releases" target="_blank" rel="noopener">All releases</a>
+          <a class="btn btn-ghost" href="https://github.com/warm3snow/litebuddy" target="_blank" rel="noopener">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
+            Source on GitHub
+          </a>
+        </div>
+        <p class="download-fine">Ad-hoc signed: on first launch, right-click → Open if Gatekeeper asks. Requires macOS, Bun only for building from source, and at least one logged-in agent CLI.</p>
+      </div>
+      <ol class="steps-list">
+        <li><span class="step-num">1</span><div><strong>Install the app</strong><span>Open the DMG and drag litebuddy into Applications.</span></div></li>
+        <li><span class="step-num">2</span><div><strong>Grant permissions</strong><span>Accessibility, Screen Recording, and Notifications — only macOS system prompts, no settings page inside the app.</span></div></li>
+        <li><span class="step-num">3</span><div><strong>Use your agent login</strong><span>Have CodeBuddy, Claude Code, Codex, or Gemini CLI installed and signed in. litebuddy auto-detects it.</span></div></li>
+        <li><span class="step-num">4</span><div><strong>Summon it</strong><span>Press ⌥⇧Space anywhere and type what you want done.</span></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- Shortcuts -->
+  <section id="shortcuts" class="section shortcuts">
+    <div class="section-head">
+      <div class="eyebrow">Muscle memory</div>
+      <h2>Five shortcuts, everything else one keystroke away.</h2>
+      <p>All global shortcuts are rebindable from the top bar, with conflict detection and safe fallbacks.</p>
+    </div>
+    <div class="keys">
+      <div class="key-card"><kbd>⌥⇧Space</kbd><span>Summon / collapse panel</span></div>
+      <div class="key-card"><kbd>⌥⇧S</kbd><span>Capture screen region</span></div>
+      <div class="key-card"><kbd>⌥⇧F</kbd><span>Add file to chat</span></div>
+      <div class="key-card"><kbd>⌥⇧N</kbd><span>New chat</span></div>
+      <div class="key-card"><kbd>⌥⇧L</kbd><span>Session list</span></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <span class="logo-mark">
+        <svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
+      </span>
+      <div>
+        <strong>litebuddy</strong>
+        <span>A lightweight personal desktop super-agent for macOS.</span>
+      </div>
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/warm3snow/litebuddy" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/warm3snow/litebuddy/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/warm3snow/litebuddy/issues" target="_blank" rel="noopener">Issues</a>
+      <a href="https://github.com/warm3snow/litebuddy/blob/master/LICENSE" target="_blank" rel="noopener">MIT License</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
