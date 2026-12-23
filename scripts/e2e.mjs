@@ -90,6 +90,13 @@ await page.click('.perm [data-act="allow"]');
 await page.waitForSelector('.perm-resolved:not(.deny)');
 await page.waitForFunction(() => Array.from(document.querySelectorAll('.answer')).some((el) => el.textContent?.includes('已删除')));
 
+// 浏览器回退的文件选择：加入附件队列并在消息里展示
+await page.setInputFiles('#fileInput', { name: '示例.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
+await page.waitForSelector('#attQueue .att');
+assert((await page.locator('#attQueue .att').innerText()).includes('示例.txt'), 'attachment queued');
+await page.click('#attQueue .att .x');
+assert((await page.locator('#attQueue .att').count()) === 0, 'attachment removed');
+
 // 不存在权限设置入口
 assert((await page.locator('.perm-drawer').count()) === 0, 'no permission drawer');
 assert((await page.locator('text=权限管理').count()) === 0, 'no permission settings entry');

@@ -9,7 +9,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
 
 #[derive(Default)]
 struct DaemonInfo(Mutex<Option<String>>);
@@ -150,6 +152,31 @@ fn capture_screen(app: AppHandle, mode: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn pick_files(app: AppHandle) -> Result<Vec<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel::<Vec<String>>();
+    app.dialog().file().pick_files(move |paths| {
+        let list = paths
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|p| p.into_path().ok())
+            .map(|p| p.to_string_lossy().to_string())
+            .collect();
+        let _ = tx.send(list);
+    });
+    rx.await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn notify_system(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn check_permissions() -> serde_json::Value {
     let fallback = serde_json::json!({ "accessibility": false, "screenRecording": false });
     let Some(helper) = resolve_helper() else {
@@ -176,7 +203,13 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .manage(DaemonInfo::default())
         .manage(DaemonChild::default())
-        .invoke_handler(tauri::generate_handler![daemon_info, capture_screen, check_permissions])
+        .invoke_handler(tauri::generate_handler![
+            daemon_info,
+            capture_screen,
+            pick_files,
+            notify_system,
+            check_permissions
+        ])
         .setup(|app| {
             // ⌥Space 全局快捷键
             let shortcut = Shortcut::new(Some(Modifiers::ALT), Code::Space);
