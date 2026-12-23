@@ -64,7 +64,7 @@ cd app && bunx tauri dev
 bun run scripts/build.sh
 ```
 
-依次完成：编译 Swift helper → 编译单文件 `litebuddy-daemon` / `litebuddy-mcp` → 复制为 Tauri sidecar → `tauri build`。产物位于 `app/src-tauri/target/release/bundle/`（`.app` 与 `.dmg`）。
+依次完成：编译 Swift helper → 编译单文件 `litebuddy-daemon` / `litebuddy-mcp`（放入 `Contents/Resources/bin`）→ 复制 `litebuddy-helper` 为 Tauri sidecar → `tauri build`（ad-hoc 签名 app 与 helper）。产物位于 `app/src-tauri/target/release/bundle/`（`.app` 与 `.dmg`）。`build.sh` 在 tauri build 阶段把 `/usr/bin` 放到 `PATH` 前面，避免本机 `/usr/local/bin/xattr`（缺少 `-r`）导致打包失败。
 
 ## 首次使用与系统授权
 
@@ -157,7 +157,7 @@ bun run scripts/ws-cli.ts "<LITEBUDDY_WS 地址>" "用 Bash 执行 rm -rf /tmp/l
 
 ## 已知限制
 
-- 打包后的 `.app` 首次使用需要在系统设置中为 litebuddy 重新授权辅助功能/屏幕录制/通知（开发期授权指向终端/调试进程）。
+- 打包后的 `.app` 是 ad-hoc 签名（`signingIdentity: "-"`），macOS 把辅助功能/屏幕录制/通知权限绑定到应用签名与路径：首次使用、重新打包或替换安装后都需要在系统设置中重新授权；授权后横幅会自动消失（无需刷新页面），若已开启仍提示请退出并重新打开 LiteBuddy。应用主进程直接检查 TCC 状态（不再依赖 sidecar helper 的检测结果），点击横幅中的权限名称会触发系统授权提示并打开对应设置页。
 - Claude / Gemini 的真实账号联调取决于本机登录与额度；当前仓库已通过格式 fixture 与单测覆盖其解析与配置生成。
 - macOS 系统通知的点击定位依赖通知插件能力，当前由应用内右上角提醒兜底。
 - 自动更新、独立偏好设置窗口、Windows/Linux 支持不在首版范围内。

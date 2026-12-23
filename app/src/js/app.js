@@ -553,37 +553,82 @@ async function resolveWsUrl() {
   return null;
 }
 
+let permTimer = null;
+let permBannerDismissed = false;
+
+function renderPermissionBanner(perms) {
+  const needs = [];
+  if (!perms.accessibility) needs.push({ kind: 'accessibility', label: '辅助功能' });
+  if (!perms.screenRecording) needs.push({ kind: 'screenRecording', label: '屏幕录制' });
+  const existing = $('#sysBanner');
+  if (needs.length === 0) {
+    existing?.remove();
+    return true;
+  }
+  if (permBannerDismissed) return false;
+  let bar = existing;
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'sysBanner';
+    bar.className = 'sys-banner';
+    bar.addEventListener('click', (e) => {
+      const link = e.target.closest('.sb-link');
+      if (link) {
+        try {
+          window.__TAURI__?.core?.invoke?.('open_privacy_settings', { kind: link.dataset.kind });
+        } catch {
+          /* ignore */
+        }
+        return;
+      }
+      if (e.target.closest('.sb-close')) {
+        permBannerDismissed = true;
+        if (permTimer) {
+          clearInterval(permTimer);
+          permTimer = null;
+        }
+        bar.remove();
+      }
+    });
+    const mainCol = document.querySelector('.main-col');
+    mainCol?.insertBefore(bar, mainCol.firstChild);
+  }
+  bar.innerHTML = `<div class="sb-text">LiteBuddy 需要 macOS 系统授权才能操作本机 App 与截屏：${needs
+    .map((n) => `<button class="sb-link" type="button" data-kind="${n.kind}">${n.label}</button>`)
+    .join(' · ')}<span class="sb-hint">授权后会自动消失；若已开启仍提示，请退出并重新打开 LiteBuddy。</span></div><button class="sb-close" type="button" title="关闭">×</button>`;
+  return false;
+}
+
 async function checkSystemPermissions() {
   const tauri = window.__TAURI__;
   if (!tauri?.core?.invoke) return;
   try {
     const perms = await tauri.core.invoke('check_permissions');
-    if (!perms || (perms.accessibility && perms.screenRecording)) return;
-    if ($('#sysBanner')) return;
-    const needs = [];
-    if (!perms.accessibility) needs.push({ kind: 'accessibility', label: '辅助功能' });
-    if (!perms.screenRecording) needs.push({ kind: 'screenRecording', label: '屏幕录制' });
-    const bar = document.createElement('div');
-    bar.id = 'sysBanner';
-    bar.className = 'sys-banner';
-    bar.innerHTML = `<div class="sb-text">LiteBuddy 需要 macOS 系统授权才能操作本机 App 与截屏：${needs
-      .map((n) => `<button class="sb-link" type="button" data-kind="${n.kind}">${n.label}</button>`)
-      .join(' · ')}</div><button class="sb-close" type="button" title="关闭">×</button>`;
-    const mainCol = document.querySelector('.main-col');
-    mainCol.insertBefore(bar, mainCol.firstChild);
-    bar.querySelectorAll('.sb-link').forEach((b) =>
-      b.addEventListener('click', () => {
-        try {
-          tauri.core.invoke('open_privacy_settings', { kind: b.dataset.kind });
-        } catch {
-          /* ignore */
-        }
-      })
-    );
-    bar.querySelector('.sb-close').addEventListener('click', () => bar.remove());
+    if (!perms) return;
+    const allGranted = renderPermissionBanner(perms);
+    if (allGranted) {
+      if (permTimer) {
+        clearInterval(permTimer);
+        permTimer = null;
+      }
+    } else if (!permTimer && !permBannerDismissed) {
+      // 用户在系统设置里授权后自动收起横幅（macOS 权限变更无需刷新页面）
+      permTimer = setInterval(() => {
+        void checkSystemPermissions();
+      }, 1500);
+    }
   } catch {
-    /* 非 Tauri 或 helper 未构建时忽略 */
+    /* 非 Tauri 环境忽略 */
   }
+}
+
+function watchSystemPermissions() {
+  window.addEventListener('focus', () => {
+    if (!permBannerDismissed) void checkSystemPermissions();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !permBannerDismissed) void checkSystemPermissions();
+  });
 }
 
 async function boot() {
@@ -593,6 +638,7 @@ async function boot() {
   wireInteractions();
   const initialMode = new URLSearchParams(location.search).get('mode') === 'launcher' ? 'launcher' : 'panel';
   applyLocalMode(initialMode);
+  watchSystemPermissions();
   void checkSystemPermissions();
   const wsUrl = await resolveWsUrl();
   if (!wsUrl) {

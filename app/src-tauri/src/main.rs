@@ -1,11 +1,83 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::ffi::{c_void, CString};
 use std::io::{BufRead, BufReader, Read};
+use std::os::raw::c_char;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::str::FromStr;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXIsProcessTrusted() -> u8;
+    fn AXIsProcessTrustedWithOptions(options: *const c_void) -> u8;
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGPreflightScreenCaptureAccess() -> bool;
+    fn CGRequestScreenCaptureAccess() -> bool;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFStringCreateWithCString(alloc: *const c_void, c_str: *const c_char, encoding: u32) -> *const c_void;
+    fn CFDictionaryCreate(
+        allocator: *const c_void,
+        keys: *const *const c_void,
+        values: *const *const c_void,
+        num_values: isize,
+        key_callbacks: *const c_void,
+        value_callbacks: *const c_void,
+    ) -> *const c_void;
+    fn CFRelease(cf: *const c_void);
+    static kCFBooleanTrue: *const c_void;
+}
+
+const CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+
+/// 由主应用进程直接检查 TCC 权限（与实际被授权的 LiteBuddy.app 身份一致，不经过 sidecar helper）
+fn check_system_permissions_json() -> serde_json::Value {
+    let accessibility = unsafe { AXIsProcessTrusted() != 0 };
+    let screen_recording = unsafe { CGPreflightScreenCaptureAccess() };
+    serde_json::json!({ "accessibility": accessibility, "screenRecording": screen_recording })
+}
+
+/// 触发系统辅助功能授权提示，让 LiteBuddy 出现在「辅助功能」列表中
+fn prompt_accessibility() -> bool {
+    unsafe {
+        let key_str = match CString::new("AXTrustedCheckOptionPrompt") {
+            Ok(s) => s,
+            Err(_) => return AXIsProcessTrusted() != 0,
+        };
+        let key = CFStringCreateWithCString(std::ptr::null(), key_str.as_ptr(), CF_STRING_ENCODING_UTF8);
+        if key.is_null() {
+            return AXIsProcessTrusted() != 0;
+        }
+        let keys = [key];
+        let values = [kCFBooleanTrue];
+        // 回调传 NULL：字典不持有 key/value，调用期间二者均存活，无需 CFRelease 回调
+        let dict = CFDictionaryCreate(
+            std::ptr::null(),
+            keys.as_ptr(),
+            values.as_ptr(),
+            1,
+            std::ptr::null(),
+            std::ptr::null(),
+        );
+        let trusted = if dict.is_null() {
+            AXIsProcessTrusted() != 0
+        } else {
+            let result = AXIsProcessTrustedWithOptions(dict) != 0;
+            CFRelease(dict);
+            result
+        };
+        CFRelease(key);
+        trusted
+    }
+}
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -178,36 +250,18 @@ fn init_hotkey(app: &AppHandle) -> Result<String, String> {
     Err(format!("没有可用的全局快捷键：{last_err}"))
 }
 
-fn resolve_helper() -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("LITEBUDDY_HELPER") {
-        let pb = PathBuf::from(p);
-        if pb.exists() {
-            return Some(pb);
-        }
-    }
-    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|x| x.to_path_buf())) {
-        let sidecar = dir.join("litebuddy-helper");
-        if sidecar.exists() {
-            return Some(sidecar);
-        }
-    }
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../helper/bin/litebuddy-helper");
-    if repo.exists() {
-        return Some(repo);
-    }
-    None
-}
-
 fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|x| x.to_path_buf()));
-    let sidecar = exe_dir
+    let resource_dir = app.path().resource_dir().ok();
+    let daemon_bin = resource_dir
         .as_ref()
-        .map(|d| d.join("litebuddy-daemon"))
-        .filter(|p| p.exists());
+        .map(|d| d.join("bin").join("litebuddy-daemon"))
+        .filter(|p| p.exists())
+        .or_else(|| exe_dir.as_ref().map(|d| d.join("litebuddy-daemon")).filter(|p| p.exists()));
 
-    let mut cmd = if let Some(bin) = sidecar {
+    let mut cmd = if let Some(bin) = daemon_bin {
         Command::new(bin)
     } else {
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -216,10 +270,17 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
         c
     };
 
-    // 打包后 mcp / helper 与主程序同目录（externalBin sidecar），通过环境变量告诉 daemon
+    // 打包后 daemon / mcp 在 Contents/Resources/bin（避免 Bun 编译产物残留签名影响 app 签名校验），
+    // helper 作为 externalBin 在 Contents/MacOS；通过环境变量告诉 daemon
+    if let Some(dir) = resource_dir.as_ref() {
+        let mcp = dir.join("bin").join("litebuddy-mcp");
+        if mcp.exists() {
+            cmd.env("LITEBUDDY_MCP_BIN", mcp);
+        }
+    }
     if let Some(dir) = exe_dir.as_ref() {
         let mcp = dir.join("litebuddy-mcp");
-        if mcp.exists() {
+        if mcp.exists() && std::env::var_os("LITEBUDDY_MCP_BIN").is_none() {
             cmd.env("LITEBUDDY_MCP_BIN", mcp);
         }
         let helper = dir.join("litebuddy-helper");
@@ -367,8 +428,16 @@ fn notify_system(app: AppHandle, title: String, body: String) -> Result<(), Stri
 #[tauri::command]
 fn open_privacy_settings(kind: String) -> Result<(), String> {
     let anchor = match kind.as_str() {
-        "accessibility" => "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-        "screenRecording" => "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+        "accessibility" => {
+            let _ = prompt_accessibility();
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        }
+        "screenRecording" => {
+            unsafe {
+                let _ = CGRequestScreenCaptureAccess();
+            }
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+        }
         "notifications" => "x-apple.systempreferences:com.apple.preference.notifications",
         _ => "x-apple.systempreferences:com.apple.preference.security",
     };
@@ -381,14 +450,7 @@ fn open_privacy_settings(kind: String) -> Result<(), String> {
 
 #[tauri::command]
 fn check_permissions() -> serde_json::Value {
-    let fallback = serde_json::json!({ "accessibility": false, "screenRecording": false });
-    let Some(helper) = resolve_helper() else {
-        return fallback;
-    };
-    match Command::new(helper).arg("--check").output() {
-        Ok(out) if out.status.success() => serde_json::from_slice(&out.stdout).unwrap_or(fallback),
-        _ => fallback,
-    }
+    check_system_permissions_json()
 }
 
 fn main() {

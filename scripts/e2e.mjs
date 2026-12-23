@@ -212,6 +212,39 @@ await launcherPage.click('#closeBtn');
 assert(await launcherPage.evaluate(() => document.getElementById('stage').classList.contains('hidden')), 'close button hides window');
 await launcherPage.close();
 
+// 系统权限横幅：授权完成后自动消失（无需刷新页面）
+const permCtx = await browser.newContext({ viewport: { width: 900, height: 700 }, colorScheme: 'light' });
+await permCtx.addInitScript(() => {
+  window.__permState = { accessibility: false, screenRecording: false };
+  window.__permCalls = [];
+  window.__TAURI__ = {
+    core: {
+      invoke: async (cmd, args) => {
+        window.__permCalls.push({ cmd, args });
+        if (cmd === 'check_permissions') return { ...window.__permState };
+        if (cmd === 'open_privacy_settings') {
+          window.__permState.accessibility = true;
+          window.__permState.screenRecording = true;
+          return null;
+        }
+        return null;
+      },
+    },
+  };
+});
+const permPage = await permCtx.newPage();
+permPage.on('pageerror', (e) => pageErrors.push(e.message));
+await permPage.goto(url);
+await permPage.waitForSelector('#sysBanner');
+assert((await permPage.locator('#sysBanner').innerText()).includes('辅助功能'), 'permission banner lists accessibility');
+await permPage.click('#sysBanner .sb-link[data-kind="accessibility"]');
+await permPage.waitForSelector('#sysBanner', { state: 'detached', timeout: 6000 });
+assert(
+  await permPage.evaluate(() => window.__permCalls.some((c) => c.cmd === 'open_privacy_settings' && c.args?.kind === 'accessibility')),
+  'clicking permission link opens settings'
+);
+await permCtx.close();
+
 // 深色系统 context 下默认解析为 dark
 const darkCtx = await browser.newContext({ viewport: { width: 900, height: 700 }, colorScheme: 'dark' });
 const darkPage = await darkCtx.newPage();

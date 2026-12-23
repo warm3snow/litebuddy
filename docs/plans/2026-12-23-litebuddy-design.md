@@ -384,3 +384,10 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - 提示词：`SOUL.md` 默认内容更新为「记忆来自用户在对话中的决策，由 03:00 Dream 沉淀」；旧版默认 SOUL 自动迁移，自定义 SOUL 保留。`system-prompt.ts` 引导模型在需要决策的地方给出选项，用户决定后调用 `decision_record`（稳定 topic/类别/第三人称事实），禁止直接新增记忆与直接改文件；`decision_record` 工具加入 `litebuddy-mcp`。
 - 前端记忆面板：移除分类下拉 / 文本输入 / 添加按钮；新增状态行显示「每晚 03:00 自动 Dream 沉淀 · 待沉淀 N 条决策 · 上次时间：新增/更新/无变化/跳过」；条目仅保留查看与删除，SOUL 编辑保留；空状态提示等待 Dream 沉淀。
 - 测试：`daemon/test/dream.test.ts` 覆盖决策日志校验/单调 ts、`msUntilNextDream`、按 topic 新增/更新/合并/容量满/一次性审批跳过、`DREAM.md` 与水位、启动补跑、`/decision/record` 与 MCP 工具转发；`memory.test.ts` 覆盖 add 禁用与旧 SOUL 迁移；e2e 改为验证无手动新增、对话决策 → 待沉淀计数 → 模拟 Dream 沉淀 → 面板查看/删除。
+
+### 12.5 系统权限横幅修复（2026-12-23）
+
+- 根因：`check_permissions` 之前执行 `Contents/MacOS/litebuddy-helper --check`，而应用未签名（`codesign` 报 not signed），TCC 权限难以绑定到主应用/可能被授予另一份副本；且前端只在启动时检查一次，授权后横幅不会消失。
+- 修复：Rust 主进程直接通过 ApplicationServices / CoreGraphics FFI 调用 `AXIsProcessTrusted()` 与 `CGPreflightScreenCaptureAccess()` 检查权限（与用户在系统设置里授权的 LiteBuddy.app 身份一致）；点击横幅链接时用 `AXIsProcessTrustedWithOptions(AXTrustedCheckOptionPrompt)` / `CGRequestScreenCaptureAccess()` 触发系统提示；前端每 1.5s 轮询并在 focus/visibilitychange 时重查，全部授权后自动移除横幅（关闭按钮可手动忽略本次会话）。
+- 签名与打包：`tauri.conf.json` 配置 `bundle.macOS.signingIdentity: "-"` 做 ad-hoc 签名；Bun 1.1.42 编译产物自带陈旧签名且尾部附加 payload 无法重签，故将 `litebuddy-daemon` / `litebuddy-mcp` 改为 `bundle.resources` 放入 `Contents/Resources/bin`，`litebuddy-helper` 保留 externalBin 在 `Contents/MacOS`；`codesign --verify --deep --strict` 通过。Rust `spawn_daemon` 从 resource_dir 解析 daemon/mcp 路径并注入 `LITEBUDDY_MCP_BIN`。`build.sh` 将 `/usr/bin` 前置以避开 `/usr/local/bin/xattr` 缺少 `-r` 的问题。
+- e2e 增加权限横幅测试：模拟 `check_permissions` 先返回未授权 → 点击链接触发 `open_privacy_settings` 后状态变为已授权 → 轮询自动移除横幅。
