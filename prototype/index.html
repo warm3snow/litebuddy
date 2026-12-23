@@ -120,8 +120,6 @@ svg{display:block}
 }
 .chip:hover{background:rgba(255,255,255,.07);color:var(--ink)}
 .chip .live-dot{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(125,220,154,.12)}
-.chip.perm{color:#d9d2c6}
-.chip.perm svg{color:var(--accent)}
 .icon-btn{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);transition:background .15s,color .15s;flex:none}
 .icon-btn:hover{background:rgba(255,255,255,.08);color:var(--ink)}
 .icon-btn.active{background:var(--accent-soft);color:var(--accent)}
@@ -200,28 +198,6 @@ svg{display:block}
 .step.open .step-detail{display:block}
 .step-detail:empty{display:none !important}
 
-/* permission card */
-.perm{border:1px solid rgba(255,122,69,.42);background:linear-gradient(180deg,rgba(255,122,69,.1),rgba(255,122,69,.035));border-radius:14px;padding:12px 13px;margin-bottom:12px;animation:permGlow 2.4s ease-in-out infinite}
-@keyframes permGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,122,69,0)}50%{box-shadow:0 0 0 4px rgba(255,122,69,.08)}}
-.perm-top{display:flex;align-items:center;gap:7px;margin-bottom:8px}
-.perm-ico{width:17px;height:17px;border-radius:50%;background:var(--accent);color:#1a0f08;font:700 11px/17px var(--mono);text-align:center;flex:none}
-.perm-heading{font-size:12.5px;font-weight:600;color:#ffd9c7}
-.perm-tool{margin-left:auto;font:10.5px var(--mono);color:var(--accent)}
-.perm-title{font-size:13.5px;line-height:1.55;color:var(--ink);margin-bottom:7px}
-.perm-target{font:11.5px/1.6 var(--mono);color:var(--ink-dim);padding:7px 9px;border-radius:8px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.06);word-break:break-word}
-.perm-detail{font-size:12px;line-height:1.55;color:var(--muted);margin-top:7px}
-.perm-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
-.pbtn{padding:6px 12px;border-radius:8px;font-size:12.5px;font-weight:500;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:var(--ink-dim);transition:background .15s,color .15s,border-color .15s,transform .1s}
-.pbtn:hover{background:rgba(255,255,255,.1);color:var(--ink)}
-.pbtn:active{transform:scale(.97)}
-.pbtn.primary{background:var(--accent);border-color:var(--accent);color:#1a0f08}
-.pbtn.primary:hover{background:#ff8c5e}
-.pbtn.ghost{color:var(--muted)}
-.pbtn.ghost:hover{color:var(--danger);border-color:rgba(255,107,107,.4);background:rgba(255,107,107,.08)}
-.perm-resolved{display:flex;align-items:center;gap:7px;font:11.5px/1.5 var(--mono);color:var(--muted);margin-bottom:11px}
-.perm-resolved span{color:var(--ok)}
-.perm-resolved.deny span{color:var(--danger)}
-
 /* live browser preview */
 .live{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:12px;animation:rise .3s ease both}
 .live-bar{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;background:rgba(0,0,0,.35);border-bottom:1px solid var(--line);font:10.5px var(--mono);color:var(--muted)}
@@ -286,39 +262,6 @@ svg{display:block}
 .drop-overlay span{font:11px var(--mono);color:var(--muted)}
 .panel.drag-over .drop-overlay{opacity:1}
 
-/* permission drawer */
-.perm-scrim{position:absolute;inset:0;background:rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .25s;z-index:4}
-.panel.perm-open .perm-scrim{opacity:1;pointer-events:auto}
-.perm-drawer{position:absolute;top:0;right:0;bottom:0;width:min(312px,88%);z-index:5;display:flex;flex-direction:column;background:rgba(21,20,18,.97);border-left:1px solid var(--line);transform:translateX(104%);transition:transform .32s cubic-bezier(.2,.8,.2,1);box-shadow:-20px 0 60px rgba(0,0,0,.5)}
-.panel.perm-open .perm-drawer{transform:none}
-.pd-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:14px 14px 12px;border-bottom:1px solid var(--line);flex:none}
-.pd-title{font-size:14px;font-weight:600}
-.pd-sub{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.45}
-.pd-scroll{flex:1;overflow-y:auto;padding:12px 14px 18px;scrollbar-width:thin}
-.pd-label{display:flex;align-items:baseline;gap:6px;font:500 10px var(--mono);letter-spacing:.8px;color:var(--faint);text-transform:uppercase;margin:14px 0 8px}
-.pd-label:first-child{margin-top:2px}
-.pd-label span{letter-spacing:0;text-transform:none;color:var(--faint);opacity:.75}
-.perm-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--line-soft)}
-.pi-text{display:flex;flex-direction:column;gap:2px;min-width:0}
-.pi-name{font-size:12.5px;color:var(--ink);line-height:1.35}
-.pi-desc{font-size:10.5px;color:var(--faint);line-height:1.4}
-.seg{display:inline-flex;background:rgba(255,255,255,.05);border-radius:8px;padding:2px;gap:1px;flex:none}
-.seg button{font-size:10.5px;padding:3px 6px;border-radius:6px;color:var(--faint);transition:background .15s,color .15s;white-space:nowrap}
-.seg button:hover{color:var(--ink-dim)}
-.seg button.on[data-v="allow"]{background:rgba(125,220,154,.16);color:var(--ok)}
-.seg button.on[data-v="ask"]{background:rgba(255,209,102,.15);color:var(--warn)}
-.seg button.on[data-v="deny"]{background:rgba(255,107,107,.15);color:var(--danger)}
-.app-chips{display:flex;flex-wrap:wrap;gap:5px}
-.app-chip{font:11px var(--sans);padding:4px 8px;border-radius:7px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--ink-dim)}
-.app-chip.add{color:var(--faint);border-style:dashed}
-.grants{display:flex;flex-direction:column;gap:6px}
-.grant{display:flex;align-items:center;justify-content:space-between;gap:8px;font:11px/1.5 var(--mono);color:var(--ink-dim);padding:6px 8px;border-radius:7px;background:rgba(255,255,255,.03);border:1px solid var(--line-soft)}
-.grant button{font:10.5px var(--sans);color:var(--faint);padding:2px 5px;border-radius:4px;flex:none}
-.grant button:hover{color:var(--danger);background:rgba(255,107,107,.1)}
-.grants-empty{font:11px var(--mono);color:var(--faint);padding:4px 2px}
-.audit{display:flex;flex-direction:column;gap:4px;font:10.5px/1.5 var(--mono);color:var(--faint)}
-.audit b{color:var(--muted);font-weight:500}
-
 /* responsive */
 @media (max-width:760px){
   .gw,.desktop-hint{display:none}
@@ -378,13 +321,9 @@ svg{display:block}
         <svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
       </div>
       <span class="brand">LiteBuddy</span>
-      <span class="brand-sub">原型 v0.1</span>
+      <span class="brand-sub">原型 v0.2</span>
       <div class="top-spacer"></div>
-      <span class="chip" title="底层推理引擎"><span class="live-dot"></span>codebuddy · deepseek-v4.1</span>
-      <button class="chip perm" id="permChip" type="button" title="权限管理">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/></svg>
-        <span id="permChipLabel">标准权限</span>
-      </button>
+      <span class="chip" title="底层 Agent · 点击切换"><span class="live-dot"></span>codebuddy · deepseek-v4.1</span>
       <button class="icon-btn" id="expandBtn" type="button" title="展开为完整窗口">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
       </button>
@@ -506,8 +445,6 @@ svg{display:block}
                 </div>
               </div>
 
-              <div class="perm-resolved"><span>✓</span>已允许 · 本会话：computer_use · Numbers</div>
-
               <div class="live">
                 <div class="live-bar">
                   <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
@@ -565,7 +502,7 @@ svg{display:block}
           </div>
           <div class="composer-hint">
             <span><kbd>⏎</kbd> 发送 · <kbd>⇧⏎</kbd> 换行 · 拖拽文件到面板</span>
-            <span class="hint-right" id="hintMode">● 标准权限</span>
+            <span class="hint-right">文件默认读写 ~/.litebuddy</span>
           </div>
         </footer>
       </div>
@@ -576,113 +513,6 @@ svg{display:block}
       <strong>松开以添加到对话</strong>
       <span>支持图片、PDF、任意文件 · 自动附带路径</span>
     </div>
-
-    <!-- 权限面板遮罩 -->
-    <div class="perm-scrim" id="permScrim"></div>
-
-    <!-- 权限管理抽屉 -->
-    <aside class="perm-drawer" id="permDrawer" aria-label="权限管理">
-      <div class="pd-head">
-        <div>
-          <div class="pd-title">权限管理</div>
-          <div class="pd-sub">LiteBuddy 能替你做多少，由你决定</div>
-        </div>
-        <button class="icon-btn" id="closePerm" type="button" title="关闭">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </div>
-      <div class="pd-scroll">
-        <div class="pd-label">能力</div>
-
-        <div class="perm-item" data-key="fsRead">
-          <div class="pi-text"><span class="pi-name">读取文件</span><span class="pi-desc">查看你指定的目录与文件</span></div>
-          <div class="seg">
-            <button type="button" data-v="allow" class="on">允许</button>
-            <button type="button" data-v="ask">询问</button>
-            <button type="button" data-v="deny">禁止</button>
-          </div>
-        </div>
-
-        <div class="perm-item" data-key="fsWrite">
-          <div class="pi-text"><span class="pi-name">写入 / 删除文件</span><span class="pi-desc">新建、修改或移除文件</span></div>
-          <div class="seg">
-            <button type="button" data-v="allow">允许</button>
-            <button type="button" data-v="ask" class="on">询问</button>
-            <button type="button" data-v="deny">禁止</button>
-          </div>
-        </div>
-
-        <div class="perm-item" data-key="shell">
-          <div class="pi-text"><span class="pi-name">终端命令</span><span class="pi-desc">在本机执行 shell 命令</span></div>
-          <div class="seg">
-            <button type="button" data-v="allow">允许</button>
-            <button type="button" data-v="ask" class="on">询问</button>
-            <button type="button" data-v="deny">禁止</button>
-          </div>
-        </div>
-
-        <div class="perm-item" data-key="screen">
-          <div class="pi-text"><span class="pi-name">屏幕截图</span><span class="pi-desc">截取屏幕或单个窗口</span></div>
-          <div class="seg">
-            <button type="button" data-v="allow" class="on">允许</button>
-            <button type="button" data-v="ask">询问</button>
-            <button type="button" data-v="deny">禁止</button>
-          </div>
-        </div>
-
-        <div class="perm-item" data-key="computer">
-          <div class="pi-text"><span class="pi-name">控制电脑</span><span class="pi-desc">点击、输入、快捷键、打开 App</span></div>
-          <div class="seg">
-            <button type="button" data-v="allow">允许</button>
-            <button type="button" data-v="ask" class="on">询问</button>
-            <button type="button" data-v="deny">禁止</button>
-          </div>
-        </div>
-
-        <div class="perm-item" data-key="browser">
-          <div class="pi-text"><span class="pi-name">操作浏览器</span><span class="pi-desc">打开页面、点击与填写表单</span></div>
-          <div class="seg">
-            <button type="button" data-v="allow">允许</button>
-            <button type="button" data-v="ask" class="on">询问</button>
-            <button type="button" data-v="deny">禁止</button>
-          </div>
-        </div>
-
-        <div class="perm-item" data-key="web">
-          <div class="pi-text"><span class="pi-name">联网搜索</span><span class="pi-desc">搜索与读取网页资料</span></div>
-          <div class="seg">
-            <button type="button" data-v="allow" class="on">允许</button>
-            <button type="button" data-v="ask">询问</button>
-            <button type="button" data-v="deny">禁止</button>
-          </div>
-        </div>
-
-        <div class="pd-label">App 白名单 <span>控制电脑时优先放行</span></div>
-        <div class="app-chips">
-          <span class="app-chip">Finder</span>
-          <span class="app-chip">Numbers</span>
-          <span class="app-chip">备忘录</span>
-          <span class="app-chip">预览</span>
-          <span class="app-chip">Safari</span>
-          <span class="app-chip">飞书</span>
-          <span class="app-chip add">＋ 添加</span>
-        </div>
-
-        <div class="pd-label">本次会话已授权</div>
-        <div class="grants" id="grants">
-          <div class="grant"><span>computer_use · Numbers</span><button type="button" data-revoke>撤销</button></div>
-          <div class="grant"><span>browser_use · 飞书文档</span><button type="button" data-revoke>撤销</button></div>
-        </div>
-
-        <div class="pd-label">最近操作</div>
-        <div class="audit">
-          <span><b>11:24</b> computer_use · Numbers · 已允许</span>
-          <span><b>11:23</b> browser_use · 飞书文档 · 已允许</span>
-          <span><b>11:22</b> fs.read · ~/Desktop/Q4 复盘.pdf · 自动</span>
-          <span><b>11:22</b> web.search · 3 个来源 · 自动</span>
-        </div>
-      </div>
-    </aside>
 
   </div>
 </div>
@@ -875,66 +705,13 @@ function liveCardHtml(kind){
 
 function guessApp(text){
   if (/备忘录|待办|笔记|note/i.test(text)) return {
-    app: '备忘录', kind: 'note', label: '备忘录',
-    stepTitle: '打开备忘录并新建待办', action: '点击 3 次 · 输入 32 字',
-    title: '想要在「备忘录」中新建一条待办，并输入 3 行文字。',
-    target: 'App: 备忘录 · 动作: 点击 3 次, 输入 32 字'
+    app: '备忘录', kind: 'note',
+    stepTitle: '打开备忘录并新建待办', action: '点击 3 次 · 输入 32 字'
   };
   return {
-    app: 'Numbers', kind: 'doc', label: 'Numbers',
-    stepTitle: '打开 Numbers 并填入摘要', action: '点击 4 次 · 输入 26 格',
-    title: '想要控制「Numbers」，新建一张表格并填入 3 行摘要。',
-    target: 'App: Numbers · 动作: 点击 4 次, 输入 26 格'
+    app: 'Numbers', kind: 'doc',
+    stepTitle: '打开 Numbers 并填入摘要', action: '点击 4 次 · 输入 26 格'
   };
-}
-
-function permCardHtml({ tool, title, target, detail = '' }){
-  return `<div class="perm">
-    <div class="perm-top">
-      <span class="perm-ico">!</span>
-      <span class="perm-heading">需要你的确认</span>
-      <span class="perm-tool">${esc(tool)}</span>
-    </div>
-    <div class="perm-title">${esc(title)}</div>
-    <div class="perm-target">${esc(target)}</div>
-    ${detail ? `<div class="perm-detail">${esc(detail)}</div>` : ''}
-    <div class="perm-actions">
-      <button class="pbtn primary" type="button" data-act="once">允许一次</button>
-      <button class="pbtn" type="button" data-act="session">本会话允许</button>
-      <button class="pbtn ghost" type="button" data-act="deny">拒绝</button>
-    </div>
-  </div>`;
-}
-
-function askPermission(slot, { tool, title, target, label, detail = '' }){
-  return new Promise(resolve => {
-    const card = document.createElement('div');
-    card.innerHTML = permCardHtml({ tool, title, target, detail });
-    const node = card.firstElementChild;
-    slot.append(node);
-    scrollBottom();
-    $$('[data-act]', node).forEach(b => b.addEventListener('click', () => {
-      const act = b.dataset.act;
-      const labelText = act === 'deny' ? '已拒绝' : act === 'session' ? '已允许 · 本会话' : '已允许 · 本次';
-      const resolved = document.createElement('div');
-      resolved.className = 'perm-resolved' + (act === 'deny' ? ' deny' : '');
-      resolved.innerHTML = `<span>${act === 'deny' ? '✕' : '✓'}</span>${labelText}：${esc(tool)} · ${esc(label || target)}`;
-      node.replaceWith(resolved);
-      if (act === 'session') addGrant(`${tool} · ${label || target}`);
-      scrollBottom();
-      resolve(act);
-    }));
-  });
-}
-
-function addGrant(text){
-  const box = $('#grants');
-  const empty = box.querySelector('.grants-empty');
-  if (empty) empty.remove();
-  const g = document.createElement('div');
-  g.className = 'grant';
-  g.innerHTML = `<span>${esc(text)}</span><button type="button" data-revoke>撤销</button>`;
-  box.append(g);
 }
 
 async function typeText(node, text, speed = 16){
@@ -966,14 +743,12 @@ async function runTask(text, atts){
         </div>
         <div class="steps"></div>
       </div>
-      <div class="perm-slot"></div>
       <div class="answer-slot"></div>
     </div>`;
   chat.append(agent);
   scrollBottom();
 
   const stepsBox  = $('.steps', agent);
-  const permSlot  = $('.perm-slot', agent);
   const answerSlot = $('.answer-slot', agent);
   const runIco    = $('.run-ico', agent);
   const runStatus = $('.run-status', agent);
@@ -995,39 +770,26 @@ async function runTask(text, atts){
   await wait(850);
   s2.done('找到 4 个来源 · 2 个高可信');
 
-  /* 3. 需要授权的电脑操作 */
+  /* 3. 电脑操作：直接执行，不打断用户 */
   const g = guessApp(text);
-  const s3 = appendStep(stepsBox, { code: 'cpu', title: g.stepTitle, meta: 'computer_use · 等待授权' });
+  const s3 = appendStep(stepsBox, { code: 'cpu', title: g.stepTitle, meta: 'computer_use · 进行中' });
   stepCount++;
   scrollBottom();
-  const act = await askPermission(permSlot, {
-    tool: 'computer_use',
-    title: g.title,
-    target: g.target,
-    label: g.label,
-    detail: `只会操作 ${g.app} 窗口；可随时按 Esc 中止。`
+  await wait(700);
+  s3.done(g.action);
+  answerSlot.insertAdjacentHTML('beforeend', liveCardHtml(g.kind));
+  scrollBottom();
+  await wait(1000);
+  const isNote = g.kind === 'note';
+  const s4 = appendStep(stepsBox, {
+    code: isNote ? 'cpu' : 'brw',
+    title: isNote ? '保存备忘录并同步 iCloud' : '更新飞书文档',
+    meta: isNote ? 'computer_use · 进行中' : 'browser_use · 进行中'
   });
-
-  let denied = false;
-  if (act === 'deny') {
-    denied = true;
-    s3.denied('已拒绝 · 已跳过这一步');
-  } else {
-    s3.done(g.action);
-    permSlot.insertAdjacentHTML('beforeend', liveCardHtml(g.kind));
-    scrollBottom();
-    await wait(1000);
-    const isNote = g.kind === 'note';
-    const s4 = appendStep(stepsBox, {
-      code: isNote ? 'cpu' : 'brw',
-      title: isNote ? '保存备忘录并同步 iCloud' : '更新飞书文档',
-      meta: isNote ? 'computer_use · 进行中' : 'browser_use · 进行中'
-    });
-    stepCount++;
-    scrollBottom();
-    await wait(900);
-    s4.done(isNote ? '已保存到 iCloud · 可在手机上查看' : '在「Q4 复盘」末尾追加总结段落');
-  }
+  stepCount++;
+  scrollBottom();
+  await wait(900);
+  s4.done(isNote ? '已保存到 iCloud · 可在手机上查看' : '在「Q4 复盘」末尾追加总结段落');
 
   /* 4. 收尾状态 */
   runIco.innerHTML = '<span class="run-ok">✓</span>';
@@ -1042,7 +804,6 @@ async function runTask(text, atts){
   const stream = $('.stream', answer);
   scrollBottom();
 
-  const isNote = g.kind === 'note';
   const b1 = isNote
     ? '在备忘录中新建「今天待办」并写入 3 条'
     : '在 Numbers 中新建「摘要」表并写入 3 行关键指标';
@@ -1053,19 +814,10 @@ async function runTask(text, atts){
     ? '需要我顺手设一个下午 3 点的提醒吗？'
     : '需要我把表格再导出成 PDF 吗？';
 
-  const reply = denied
-    ? `好的，${g.app} 这一步我先跳过了。\n\n- 已理解你的需求：${short}\n- 没有改动任何应用或文件\n\n需要的话，你可以随时在权限面板里把「控制电脑」改成允许，我再继续。`
-    : `已按你的要求处理：「${short}」\n\n- ${b1}\n- ${b2}\n- 全程都在 LiteBuddy 内完成，没有切换应用\n\n${followUp}`;
+  const reply = `已按你的要求处理：「${short}」\n\n- ${b1}\n- ${b2}\n- 全程都在 LiteBuddy 内完成，没有切换应用\n\n${followUp}`;
   await typeText(stream, reply, 16);
 
-  answer.innerHTML = denied
-    ? `<p>好的，${esc(g.app)} 这一步我先跳过了。</p>
-       <ul>
-         <li>已理解你的需求：${esc(short)}</li>
-         <li>没有改动任何应用或文件</li>
-       </ul>
-       <p>需要的话，把「控制电脑」改成允许后我再继续。</p>`
-    : `<p>已按你的要求处理：「${esc(short)}」</p>
+  answer.innerHTML = `<p>已按你的要求处理：「${esc(short)}」</p>
        <ul>
          <li>${esc(b1)}</li>
          <li>${esc(b2)}</li>
@@ -1097,44 +849,6 @@ async function send(){
   busy = false;
   updateSend();
 }
-
-/* ---------- permission drawer ---------- */
-const defaults = { fsRead:'allow', fsWrite:'ask', shell:'ask', screen:'allow', computer:'ask', browser:'ask', web:'allow' };
-const perms = { ...defaults };
-
-function syncPermLabel(){
-  const changed = Object.keys(defaults).some(k => perms[k] !== defaults[k]);
-  const asks = Object.values(perms).filter(v => v === 'ask').length;
-  const denies = Object.values(perms).filter(v => v === 'deny').length;
-  const label = changed
-    ? `自定义 · ${asks} 询问${denies ? ` · ${denies} 禁止` : ''}`
-    : '标准权限';
-  $('#permChipLabel').textContent = label;
-  $('#hintMode').textContent = '● ' + label;
-}
-
-$('#permChip').addEventListener('click', () => panel.classList.add('perm-open'));
-$('#closePerm').addEventListener('click', () => panel.classList.remove('perm-open'));
-$('#permScrim').addEventListener('click', () => panel.classList.remove('perm-open'));
-
-$('#permDrawer').addEventListener('click', e => {
-  const segBtn = e.target.closest('.seg button');
-  if (segBtn) {
-    const item = segBtn.closest('.perm-item');
-    const key = item.dataset.key;
-    perms[key] = segBtn.dataset.v;
-    $$('.seg button', item).forEach(x => x.classList.toggle('on', x === segBtn));
-    syncPermLabel();
-    return;
-  }
-  const revoke = e.target.closest('[data-revoke]');
-  if (revoke) {
-    const grant = revoke.closest('.grant');
-    grant.remove();
-    const box = $('#grants');
-    if (!box.children.length) box.innerHTML = '<div class="grants-empty">暂无授权</div>';
-  }
-});
 
 /* ---------- expand / collapse ---------- */
 $('#expandBtn').addEventListener('click', () => {
@@ -1178,8 +892,7 @@ window.addEventListener('keydown', e => {
     toggleStage();
   }
   if (e.key === 'Escape') {
-    if (panel.classList.contains('perm-open')) panel.classList.remove('perm-open');
-    else if (!stage.classList.contains('hidden')) stage.classList.add('hidden');
+    if (!stage.classList.contains('hidden')) stage.classList.add('hidden');
   }
 });
 
