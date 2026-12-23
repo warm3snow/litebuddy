@@ -178,7 +178,7 @@ class CodeBuddyProvider implements AgentProvider {
             type: 'step.update',
             id: String(block.tool_use_id ?? ''),
             status: isError ? 'error' : 'done',
-            meta: isError ? `失败 · ${snippet(text)}` : snippet(text) || '完成',
+            meta: isError ? `Failed · ${snippet(text)}` : snippet(text) || 'Done',
           });
         }
       }

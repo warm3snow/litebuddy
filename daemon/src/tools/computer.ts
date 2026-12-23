@@ -4,17 +4,17 @@ export interface ComputerHelper {
   call(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<unknown>;
 }
 
-const appParam = { type: 'string', description: '当前操作的 App 名称（用于策略判断，可选）' };
+const appParam = { type: 'string', description: 'App name being operated on (used for policy checks, optional)' };
 
 export function buildComputerTools(helper: ComputerHelper): ToolDef[] {
   return [
     {
       name: 'computer_screenshot',
-      description: '截取全屏或指定窗口/区域，返回 PNG 文件路径与尺寸。关键操作后用它确认结果。',
+      description: 'Capture the full screen or a specified window/region; returns PNG path and dimensions. Use after key actions to verify.',
       inputSchema: {
         type: 'object',
         properties: {
-          window: { type: 'string', description: '窗口标题或 App 名称关键词（可选，默认全屏）' },
+          window: { type: 'string', description: 'Window title or app name fragment (optional; full screen by default)' },
           region: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4, description: '[x, y, width, height]' },
         },
       },
@@ -22,26 +22,26 @@ export function buildComputerTools(helper: ComputerHelper): ToolDef[] {
     },
     {
       name: 'computer_list_windows',
-      description: '列出当前屏幕上的窗口（App、标题、位置大小、是否聚焦）。',
+      description: 'List windows on screen (app, title, bounds, focus state).',
       inputSchema: { type: 'object', properties: {} },
       handler: async () => helper.call('listWindows', {}),
     },
     {
       name: 'computer_open_app',
-      description: '打开或激活指定 App，例如「备忘录」「Numbers」「Safari」。',
+      description: 'Open or activate an app, e.g. Notes, Numbers, Safari.',
       inputSchema: {
         type: 'object',
-        properties: { name: { type: 'string', description: 'App 名称' } },
+        properties: { name: { type: 'string', description: 'App name' } },
         required: ['name'],
       },
       handler: async (args) => {
-        if (typeof args.name !== 'string' || !args.name.trim()) throw new Error('name 必填');
+        if (typeof args.name !== 'string' || !args.name.trim()) throw new Error('name is required');
         return helper.call('openApp', { name: args.name });
       },
     },
     {
       name: 'computer_focus_window',
-      description: '聚焦某个 App 或窗口（可指定窗口标题关键词）。',
+      description: 'Focus an app or window (optional window title fragment).',
       inputSchema: {
         type: 'object',
         properties: { app: { type: 'string' }, title: { type: 'string' } },
@@ -50,7 +50,7 @@ export function buildComputerTools(helper: ComputerHelper): ToolDef[] {
     },
     {
       name: 'computer_ui_tree',
-      description: '读取当前（或指定）App 的辅助功能树，返回带短 id 的可交互元素，用于定位按钮/输入框。',
+      description: 'Read the accessibility tree of the current (or specified) app; returns interactive elements with short ids for locating buttons/inputs.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -64,7 +64,7 @@ export function buildComputerTools(helper: ComputerHelper): ToolDef[] {
     },
     {
       name: 'computer_click',
-      description: '点击屏幕坐标或辅助功能树里的元素 id（来自 computer_ui_tree）。',
+      description: 'Click screen coordinates or an accessibility element id (from computer_ui_tree).',
       inputSchema: {
         type: 'object',
         properties: {
@@ -81,7 +81,7 @@ export function buildComputerTools(helper: ComputerHelper): ToolDef[] {
         if (typeof args.elementId === 'string' && args.elementId) {
           params.elementId = args.elementId;
         } else {
-          if (typeof args.x !== 'number' || typeof args.y !== 'number') throw new Error('需要 elementId 或 x/y 坐标');
+          if (typeof args.x !== 'number' || typeof args.y !== 'number') throw new Error('elementId or x/y coordinates are required');
           params.x = args.x;
           params.y = args.y;
         }
@@ -90,33 +90,33 @@ export function buildComputerTools(helper: ComputerHelper): ToolDef[] {
     },
     {
       name: 'computer_type',
-      description: '向当前聚焦的输入位置输入文本（支持中文）。',
+      description: 'Type text into the focused input (supports Unicode).',
       inputSchema: {
         type: 'object',
         properties: { text: { type: 'string' }, app: appParam },
         required: ['text'],
       },
       handler: async (args) => {
-        if (typeof args.text !== 'string') throw new Error('text 必填');
+        if (typeof args.text !== 'string') throw new Error('text is required');
         return helper.call('type', { text: args.text });
       },
     },
     {
       name: 'computer_key',
-      description: '发送组合键，如 cmd+s、cmd+shift+4、enter、escape、tab。',
+      description: 'Send a key combo such as cmd+s, cmd+shift+4, enter, escape, tab.',
       inputSchema: {
         type: 'object',
         properties: { combo: { type: 'string' }, app: appParam },
         required: ['combo'],
       },
       handler: async (args) => {
-        if (typeof args.combo !== 'string' || !args.combo) throw new Error('combo 必填');
+        if (typeof args.combo !== 'string' || !args.combo) throw new Error('combo is required');
         return helper.call('key', { combo: args.combo });
       },
     },
     {
       name: 'computer_scroll',
-      description: '在指定坐标（或当前位置）滚动。dy 为正向下，dx 为正向右。',
+      description: 'Scroll at coordinates (or current position). Positive dy scrolls down, positive dx scrolls right.',
       inputSchema: {
         type: 'object',
         properties: { x: { type: 'number' }, y: { type: 'number' }, dx: { type: 'number' }, dy: { type: 'number' }, app: appParam },
@@ -126,7 +126,7 @@ export function buildComputerTools(helper: ComputerHelper): ToolDef[] {
     },
     {
       name: 'computer_drag',
-      description: '从一点拖拽到另一点。',
+      description: 'Drag from one point to another.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -141,7 +141,7 @@ export function buildComputerTools(helper: ComputerHelper): ToolDef[] {
       },
       handler: async (args) => {
         for (const k of ['fromX', 'fromY', 'toX', 'toY']) {
-          if (typeof args[k] !== 'number') throw new Error(`${k} 必填`);
+          if (typeof args[k] !== 'number') throw new Error(`${k} is required`);
         }
         return helper.call('drag', {
           fromX: args.fromX,

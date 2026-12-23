@@ -2,7 +2,7 @@ import type { AuthorizeConfig } from './authorize';
 import type { ToolDef } from './types';
 
 async function postDaemon(cfg: AuthorizeConfig, path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  if (!cfg.daemonUrl) throw new Error('daemon 地址未配置');
+  if (!cfg.daemonUrl) throw new Error('daemon URL is not configured');
   const res = await fetch(`${cfg.daemonUrl}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-lb-token': cfg.token },
@@ -10,36 +10,36 @@ async function postDaemon(cfg: AuthorizeConfig, path: string, body: Record<strin
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`请求失败（HTTP ${res.status}）${text ? '：' + text.slice(0, 200) : ''}`);
+    throw new Error(`Request failed (HTTP ${res.status})${text ? ': ' + text.slice(0, 200) : ''}`);
   }
   return (await res.json().catch(() => ({}))) as Record<string, unknown>;
 }
 
 /**
- * 长期记忆相关工具：
- * - decision_record：记录用户在对话中做出的决策（无需额外确认），每晚 03:00 Dream 沉淀为 MEMORY.md。
- * - memory_propose：用户明确要求立即修改/忘记已有记忆或修改工作原则时使用，需要确认卡片。
+ * Long-term memory tools:
+ * - decision_record: record decisions the user made in conversation (no extra confirmation); the 03:00 nightly Dream distills them into MEMORY.md.
+ * - memory_propose: used when the user explicitly asks to immediately update/forget existing memory or change working principles; requires a confirmation card.
  */
 export function buildMemoryTools(cfg: AuthorizeConfig): ToolDef[] {
   return [
     {
       name: 'decision_record',
       description:
-        '记录用户在对话中做出的明确决策/选择/偏好，供每晚 03:00 的 Dream 沉淀为长期记忆。' +
-        '仅在用户明确做出决定后调用（如选择了某个方案、确认格式/命名/流程、接受或拒绝某条规则）；' +
-        '不要记录未决定的事项、你自己的猜测、普通闲聊或一次性操作细节。' +
-        '同一主题请使用相同的 topic，Dream 会用最新决定更新旧记忆。',
+        'Record an explicit decision/choice/preference the user made in conversation so the 03:00 nightly Dream can distill it into long-term memory. ' +
+        'Call only after the user clearly decides (e.g. picked an option, confirmed a format/naming/workflow, accepted or rejected a rule). ' +
+        'Do not record undecided items, your own guesses, casual chat, or one-off operation details. ' +
+        'Use the same topic for the same subject; Dream updates old memory with the latest decision.',
       inputSchema: {
         type: 'object',
         properties: {
-          topic: { type: 'string', description: '稳定的短主题标识，如 report-format、package-manager、commit-style（同一主题保持相同）' },
+          topic: { type: 'string', description: 'Stable short topic key such as report-format, package-manager, commit-style (keep it consistent)' },
           category: {
             type: 'string',
             enum: ['profile', 'preference', 'decision', 'workflow'],
-            description: 'profile 用户画像 / preference 偏好 / decision 决策 / workflow 工作流',
+            description: 'profile / preference / decision / workflow',
           },
-          decision: { type: 'string', description: '一句第三人称、可执行的事实，例如「周报用分段文字，不用表格」' },
-          context: { type: 'string', description: '可选：决策背景、原因或备选方案' },
+          decision: { type: 'string', description: 'One third-person, actionable fact, e.g. "Uses paragraph-style text for weekly reports, not tables"' },
+          context: { type: 'string', description: 'Optional: background, reason, or alternatives' },
         },
         required: ['topic', 'category', 'decision'],
       },
@@ -50,39 +50,39 @@ export function buildMemoryTools(cfg: AuthorizeConfig): ToolDef[] {
           decision: args.decision,
           context: args.context,
         });
-        if (!data.ok) throw new Error(typeof data.reason === 'string' ? data.reason : '记录决策失败');
+        if (!data.ok) throw new Error(typeof data.reason === 'string' ? data.reason : 'Failed to record decision');
         return { ok: true, recorded: true, record: data.record };
       },
     },
     {
       name: 'memory_propose',
       description:
-        '仅用于用户明确要求立即维护已有长期记忆时：update=更新一条已有记忆，forget=忘记一条记忆，set_soul=修改工作原则（仅当用户明确要求）。' +
-        '会弹确认卡片，用户同意后才会写入。新增记忆不要用本工具（add 已禁用），应通过 decision_record 记录决策并由每晚 03:00 的 Dream 沉淀。',
+        'Use only when the user explicitly asks to immediately maintain existing long-term memory: update = update an existing memory, forget = forget a memory, set_soul = change working principles (only on explicit request). ' +
+        'Shows a confirmation card and writes only after user approval. Do not use this tool to add new memory (add is disabled); use decision_record so the 03:00 nightly Dream distills decisions.',
       inputSchema: {
         type: 'object',
         properties: {
           action: {
             type: 'string',
             enum: ['update', 'forget', 'set_soul'],
-            description: 'update=更新已有记忆；forget=忘记一条记忆；set_soul=替换完整 SOUL.md（仅当用户明确要求修改工作原则/角色时）',
+            description: 'update = update existing memory; forget = forget a memory; set_soul = replace the full SOUL.md (only when the user explicitly asks to change working principles/role)',
           },
           category: {
             type: 'string',
             enum: ['profile', 'preference', 'decision', 'workflow'],
-            description: '记忆类别：profile 用户画像 / preference 偏好 / decision 决策 / workflow 工作流',
+            description: 'Memory category: profile / preference / decision / workflow',
           },
           text: {
             type: 'string',
-            description: 'update 的新记忆内容；set_soul 时为完整 SOUL.md 内容；forget 时可作为要忘记的记忆文本',
+            description: 'New memory text for update; full SOUL.md content for set_soul; memory text to forget for forget',
           },
           id: {
             type: 'string',
-            description: 'update/forget 时的记忆 id（来自系统提示中每条记忆后的 id）',
+            description: 'Memory id for update/forget (from the id shown after each memory in the system prompt)',
           },
           reason: {
             type: 'string',
-            description: '为什么值得修改（会展示给用户作为确认信息）',
+            description: 'Why this change is worthwhile (shown to the user on the confirmation card)',
           },
         },
         required: ['action'],
@@ -95,7 +95,7 @@ export function buildMemoryTools(cfg: AuthorizeConfig): ToolDef[] {
           id: args.id,
           reason: args.reason,
         });
-        if (!data.ok) throw new Error(typeof data.reason === 'string' ? data.reason : '用户未同意修改长期记忆');
+        if (!data.ok) throw new Error(typeof data.reason === 'string' ? data.reason : 'User did not approve the long-term memory change');
         return {
           ok: true,
           action: args.action,

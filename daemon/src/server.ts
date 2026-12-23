@@ -78,7 +78,7 @@ export function startServer(opts: ServerOptions): ServerHandle {
 
         const parsed = parseClientMsg(text);
         if (!parsed) {
-          send(ws, { type: 'error', code: 'bad_message', message: '无法解析的消息' });
+          send(ws, { type: 'error', code: 'bad_message', message: 'Unable to parse message' });
           return;
         }
         if (parsed.type === 'hello') return;

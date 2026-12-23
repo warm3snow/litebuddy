@@ -93,7 +93,7 @@ export interface Config {
   sessionsHotkey?: string;
 }
 
-/** 统一事件模型：各 provider 输出流归一化后的结果 */
+/** Unified event model: normalized output from each provider stream */
 export type AgentEvent =
   | { type: 'session.init'; sessionId: string }
   | { type: 'step.start'; id: string; code: StepCode; title: string; meta: string; detail?: string }

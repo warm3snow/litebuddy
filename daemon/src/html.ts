@@ -3,8 +3,8 @@ export function escapeHtml(input: string): string {
 }
 
 /**
- * 把纯文本回答转成安全的基础 HTML（段落、无序列表、行内代码与粗体）。
- * 所有内容先转义，不信任模型输出。
+ * Convert plain-text answers into safe basic HTML (paragraphs, unordered lists, inline code, bold).
+ * Everything is escaped first; model output is untrusted.
  */
 export function textToHtml(text: string): string {
   const raw = text.replace(/\r\n/g, '\n').trim();

@@ -43,7 +43,7 @@ export class Workspace {
     return paths.outputsDir(sessionId);
   }
 
-  /** 把用户提供的文件复制进 uploads/<sessionId>/，不改动原文件 */
+  /** Copy user-provided files into uploads/<sessionId>/ without modifying originals */
   async stageUploads(sessionId: string, attachments: Attachment[]): Promise<Attachment[]> {
     if (!attachments.length) return [];
     const dir = paths.uploadsDir(sessionId);
@@ -65,7 +65,7 @@ export class Workspace {
     return result;
   }
 
-  /** 清理 tmp/ 中超过 maxAgeDays 天的文件（不动 uploads/outputs） */
+  /** Remove files in tmp/ older than maxAgeDays (never touches uploads/outputs) */
   async cleanupTmp(maxAgeDays = 7): Promise<number> {
     const { readdir, stat, unlink } = await import('node:fs/promises');
     const dir = paths.tmpDir();

@@ -39,14 +39,14 @@ extern "C" {
 
 const CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 
-/// 由主应用进程直接检查 TCC 权限（与实际被授权的 LiteBuddy.app 身份一致，不经过 sidecar helper）
+/// Check TCC permissions directly in the main app process (matches the authorized LiteBuddy.app, not a sidecar helper)
 fn check_system_permissions_json() -> serde_json::Value {
     let accessibility = unsafe { AXIsProcessTrusted() != 0 };
     let screen_recording = unsafe { CGPreflightScreenCaptureAccess() };
     serde_json::json!({ "accessibility": accessibility, "screenRecording": screen_recording })
 }
 
-/// 触发系统辅助功能授权提示，让 LiteBuddy 出现在「辅助功能」列表中
+/// Trigger the Accessibility permission prompt so LiteBuddy appears in System Settings
 fn prompt_accessibility() -> bool {
     unsafe {
         let key_str = match CString::new("AXTrustedCheckOptionPrompt") {
@@ -59,7 +59,7 @@ fn prompt_accessibility() -> bool {
         }
         let keys = [key];
         let values = [kCFBooleanTrue];
-        // 回调传 NULL：字典不持有 key/value，调用期间二者均存活，无需 CFRelease 回调
+        // NULL callbacks: dictionary does not retain key/value; both stay alive during the call, so no release callbacks needed
         let dict = CFDictionaryCreate(
             std::ptr::null(),
             keys.as_ptr(),
@@ -110,11 +110,11 @@ struct HotkeyState(Mutex<HashMap<String, (String, Shortcut)>>);
 
 fn hotkey_action_label(action: &str) -> &str {
     match action {
-        "screenshot" => "截取屏幕",
-        "file" => "添加文件",
-        "newChat" => "新建会话",
-        "sessions" => "会话列表",
-        _ => "唤起面板",
+        "screenshot" => "Capture screen",
+        "file" => "Add file",
+        "newChat" => "New chat",
+        "sessions" => "Session list",
+        _ => "Toggle panel",
     }
 }
 
@@ -139,7 +139,7 @@ fn random_token() -> String {
 }
 
 fn apply_window_mode(app: &AppHandle, mode: &str) -> Result<(), String> {
-    let win = app.get_webview_window("main").ok_or_else(|| "窗口不存在".to_string())?;
+    let win = app.get_webview_window("main").ok_or_else(|| "Window not found".to_string())?;
     let normalized = match mode {
         "launcher" | "expanded" => mode,
         _ => "panel",
@@ -155,7 +155,7 @@ fn apply_window_mode(app: &AppHandle, mode: &str) -> Result<(), String> {
     let _ = win.set_resizable(resizable);
     win.set_size(LogicalSize::new(w, h)).map_err(|e| e.to_string())?;
     if normalized == "launcher" {
-        // 居中贴近屏幕上方（类似 Spotlight / 聚焦搜索的单输入框）
+        // Center near the top of the screen (Spotlight-style single input)
         let monitor = win
             .current_monitor()
             .ok()
@@ -206,7 +206,7 @@ fn show_window(app: &AppHandle) {
     }
 }
 
-/// 展示/收起会话列表（完整窗口侧栏）；窗口隐藏时直接以完整窗口打开
+/// Show/hide the session list (expanded window sidebar); opens expanded directly if the window is hidden
 fn toggle_sessions_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let visible = win.is_visible().unwrap_or(false);
@@ -253,7 +253,7 @@ fn hotkeys_json(app: &AppHandle) -> serde_json::Value {
 }
 
 fn apply_hotkey(app: &AppHandle, action: &str, shortcut_str: &str) -> Result<(), String> {
-    let next = Shortcut::from_str(shortcut_str).map_err(|e| format!("无法解析快捷键 {shortcut_str}：{e}"))?;
+    let next = Shortcut::from_str(shortcut_str).map_err(|e| format!("Cannot parse shortcut {shortcut_str}: {e}"))?;
     let gs = app.global_shortcut();
     let prev = app
         .state::<HotkeyState>()
@@ -266,7 +266,7 @@ fn apply_hotkey(app: &AppHandle, action: &str, shortcut_str: &str) -> Result<(),
     }
     if let Ok(map) = app.state::<HotkeyState>().0.lock() {
         if let Some((other, _)) = map.iter().find(|(a, (_, sc))| a.as_str() != action && *sc == next) {
-            return Err(format!("快捷键 {shortcut_str} 已被「{}」占用", hotkey_action_label(other)));
+            return Err(format!("Shortcut {shortcut_str} is already used by {}", hotkey_action_label(other)));
         }
     }
     if let Some((_, prev_sc)) = prev.clone() {
@@ -280,11 +280,11 @@ fn apply_hotkey(app: &AppHandle, action: &str, shortcut_str: &str) -> Result<(),
             Ok(())
         }
         Err(err) => {
-            // 注册失败：恢复旧快捷键，保持可用
+            // Registration failed: restore the old shortcut so it stays usable
             if let Some((_, prev_sc)) = prev {
                 let _ = gs.register(prev_sc);
             }
-            Err(format!("快捷键 {shortcut_str} 已被占用或不可用：{err:?}"))
+            Err(format!("Shortcut {shortcut_str} is in use or unavailable: {err:?}"))
         }
     }
 }
@@ -336,7 +336,7 @@ fn init_hotkeys(app: &AppHandle) -> Result<(), String> {
     if failed.is_empty() {
         Ok(())
     } else {
-        Err(format!("部分全局快捷键不可用：{}", failed.join("、")))
+        Err(format!("Some global shortcuts are unavailable: {}", failed.join(", ")))
     }
 }
 
@@ -370,7 +370,7 @@ fn reset_hotkeys_internal(app: &AppHandle) -> Result<serde_json::Value, String> 
             }
         }
         if !ok {
-            return Err(format!("无法注册默认快捷键：{}", hotkey_action_label(action)));
+            return Err(format!("Unable to register default shortcut for {}", hotkey_action_label(action)));
         }
     }
     Ok(hotkeys_json(app))
@@ -396,8 +396,8 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
         c
     };
 
-    // 打包后 daemon / mcp 在 Contents/Resources/bin（避免 Bun 编译产物残留签名影响 app 签名校验），
-    // helper 作为 externalBin 在 Contents/MacOS；通过环境变量告诉 daemon
+    // In packaged builds, daemon / mcp live in Contents/Resources/bin (so stale Bun signatures
+    // do not break app signing), and helper is an externalBin in Contents/MacOS; pass paths via env
     if let Some(dir) = resource_dir.as_ref() {
         let mcp = dir.join("bin").join("litebuddy-mcp");
         if mcp.exists() {
@@ -421,7 +421,7 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
 
-    let mut child = cmd.spawn().map_err(|e| format!("启动 daemon 失败：{e}"))?;
+    let mut child = cmd.spawn().map_err(|e| format!("Failed to start daemon: {e}"))?;
 
     if let Some(stdout) = child.stdout.take() {
         let app_handle = app.clone();
@@ -457,7 +457,7 @@ fn get_hotkeys(app: AppHandle) -> serde_json::Value {
 async fn set_hotkey(app: AppHandle, action: String, shortcut: String) -> Result<String, String> {
     let s = shortcut.trim().to_string();
     if s.is_empty() {
-        return Err("快捷键不能为空".to_string());
+        return Err("Shortcut cannot be empty".to_string());
     }
     let action = match action.as_str() {
         "screenshot" => "screenshot",
@@ -466,7 +466,7 @@ async fn set_hotkey(app: AppHandle, action: String, shortcut: String) -> Result<
         "sessions" => "sessions",
         _ => "toggle",
     };
-    // 异步命令运行在工作线程：注册/注销全局快捷键时会派发到主线程执行，避免阻塞事件循环
+    // Async command runs on a worker thread: shortcut register/unregister dispatches to main thread to avoid blocking
     apply_hotkey(&app, action, &s)?;
     Ok(s)
 }
@@ -527,7 +527,7 @@ fn capture_screen(app: AppHandle, mode: String) -> Result<String, String> {    i
 
     let status = status?;
     if !status.success() || !path.exists() {
-        return Err("截图已取消".to_string());
+        return Err("Screenshot cancelled".to_string());
     }
     Ok(path.to_string_lossy().to_string())
 }
@@ -548,17 +548,17 @@ async fn pick_files(app: AppHandle) -> Result<Vec<String>, String> {
 }
 
 fn resolve_artifact_path(path: &str) -> Result<PathBuf, String> {
-    let home = std::env::var("HOME").map_err(|_| "无法确定用户目录".to_string())?;
+    let home = std::env::var("HOME").map_err(|_| "Unable to determine home directory".to_string())?;
     let data = PathBuf::from(&home).join(".litebuddy");
-    let data_real = std::fs::canonicalize(&data).map_err(|e| format!("数据目录不可用：{e}"))?;
+    let data_real = std::fs::canonicalize(&data).map_err(|e| format!("Data directory unavailable: {e}"))?;
     let raw = PathBuf::from(path);
     let candidate = if raw.is_absolute() { raw } else { data.join(raw) };
-    let real = std::fs::canonicalize(&candidate).map_err(|e| format!("产物文件不存在：{e}"))?;
+    let real = std::fs::canonicalize(&candidate).map_err(|e| format!("Artifact file not found: {e}"))?;
     if !real.starts_with(&data_real) {
-        return Err("只能打开 litebuddy 数据目录内的产物".to_string());
+        return Err("Only artifacts inside the litebuddy data directory can be opened".to_string());
     }
     if !real.is_file() {
-        return Err("产物不是文件".to_string());
+        return Err("Artifact is not a file".to_string());
     }
     Ok(real)
 }
@@ -569,9 +569,9 @@ fn open_artifact(path: String) -> Result<(), String> {
     let status = Command::new("/usr/bin/open")
         .arg(&file)
         .status()
-        .map_err(|e| format!("打开失败：{e}"))?;
+        .map_err(|e| format!("Failed to open: {e}"))?;
     if !status.success() {
-        return Err("系统无法打开该文件".to_string());
+        return Err("The system could not open this file".to_string());
     }
     Ok(())
 }
@@ -600,12 +600,12 @@ async fn download_artifact(app: AppHandle, path: String, name: Option<String>) -
     let dest = rx
         .await
         .map_err(|e| e.to_string())?
-        .ok_or_else(|| "已取消".to_string())?;
+        .ok_or_else(|| "Cancelled".to_string())?;
     let dest_path = PathBuf::from(&dest);
     if let Some(parent) = dest_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    std::fs::copy(&src, &dest_path).map_err(|e| format!("保存失败：{e}"))?;
+    std::fs::copy(&src, &dest_path).map_err(|e| format!("Failed to save: {e}"))?;
     Ok(dest)
 }
 
@@ -640,7 +640,7 @@ fn notify_system(app: AppHandle, payload: NotifyPayload) -> Result<(), String> {
     builder.show().map_err(|e| e.to_string())
 }
 
-/// 点击系统通知后把相关会话/审批卡片带回前台
+/// Bring the related session/approval card to front after a system notification click
 fn focus_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let current = app
@@ -742,7 +742,7 @@ fn main() {
             hide_window
         ])
         .setup(|app| {
-            // 系统通知点击：回到 LiteBuddy 并通知前端定位到相关会话/审批卡片
+            // Notification click: show LiteBuddy and tell the frontend to navigate to the related session/approval card
             let notify_handle = app.handle().clone();
             let _ = app.notification().on_action(move |performed| {
                 let (kind, session_id, approval_id) = match performed.notification() {
@@ -776,15 +776,15 @@ fn main() {
                 });
             });
 
-            // 全局快捷键：读取 config.json：唤起面板 ⌥⇧Space / 截屏 ⌥⇧S / 添加文件 ⌥⇧F（冲突时自动回退）
+            // Global shortcuts from config.json: panel ⌥⇧Space / screenshot ⌥⇧S / file ⌥⇧F / new chat ⌥⇧N / sessions ⌥⇧L (with fallbacks)
             if let Err(err) = init_hotkeys(app.handle()) {
                 eprintln!("{err}");
             }
 
-            // 托盘
-            let show_i = MenuItem::with_id(app, "show", "显示 litebuddy", true, None::<&str>)?;
-            let autostart_i = MenuItem::with_id(app, "autostart", "开机自启（切换）", true, None::<&str>)?;
-            let quit_i = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+            // Tray
+            let show_i = MenuItem::with_id(app, "show", "Show litebuddy", true, None::<&str>)?;
+            let autostart_i = MenuItem::with_id(app, "autostart", "Launch at login (toggle)", true, None::<&str>)?;
+            let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(
                 app,
                 &[
@@ -825,7 +825,7 @@ fn main() {
             }
             let _tray = tray_builder.build(app)?;
 
-            // 拉起 daemon
+            // Start daemon
             let token = random_token();
             match spawn_daemon(app.handle(), &token) {
                 Ok(child) => {
@@ -849,7 +849,7 @@ fn main() {
             _ => {}
         })
         .build(tauri::generate_context!())
-        .expect("构建 litebuddy 失败")
+        .expect("Failed to build litebuddy")
         .run(|app_handle, event| {
             if let RunEvent::Exit = event {
                 if let Ok(mut guard) = app_handle.state::<DaemonChild>().0.lock() {

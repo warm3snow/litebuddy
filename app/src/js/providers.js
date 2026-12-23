@@ -38,8 +38,8 @@ export function initProviders({ onSelect, onSelectModel, getModel }) {
   function renderHeader() {
     const cur = providers.find((p) => p.id === selected);
     const model = modelOf(selected);
-    if (label) label.textContent = selected ? `${selected} · ${model ? shortModel(model) : '默认'}` : '检测 Agent…';
-    if (chip) chip.title = selected ? `Agent：${cur?.displayName || selected} · 模型：${model || 'Agent 默认'}` : '正在检测可用的 Agent';
+    if (label) label.textContent = selected ? `${selected} · ${model ? shortModel(model) : 'default'}` : 'Detecting Agent…';
+    if (chip) chip.title = selected ? `Agent: ${cur?.displayName || selected} · Model: ${model || 'Agent default'}` : 'Detecting available Agents';
     if (dot) dot.classList.toggle('off', cur ? !isReady(cur) : false);
   }
 
@@ -49,16 +49,16 @@ export function initProviders({ onSelect, onSelectModel, getModel }) {
     const models = Array.isArray(p?.models) ? p.models : [];
     pop.innerHTML = `
       <div class="pv-head">
-        <button class="pv-back" type="button" title="返回 Agent 列表">‹</button>
+        <button class="pv-back" type="button" title="Back to Agent list">‹</button>
         <div>
-          <div class="pv-head-title">选择模型</div>
-          <div class="pv-head-sub">${esc(p?.displayName || p?.id || '')} · 默认由 Agent 决定</div>
+          <div class="pv-head-title">Select model</div>
+          <div class="pv-head-sub">${esc(p?.displayName || p?.id || '')} · defaults to Agent setting</div>
         </div>
       </div>
-      <div class="ap-label">模型</div>
+      <div class="ap-label">Model</div>
       <button class="pv-item pv-model ${!curModel ? 'on' : ''}" type="button" data-model="" role="menuitemradio">
         <span class="pv-dot ${isReady(p) ? '' : 'off'}"></span>
-        <span><span class="pv-name">默认（跟随 Agent 设置）</span><br><span class="pv-meta">不指定模型，由 ${esc(p?.id || 'Agent')} 自行选择</span></span>
+        <span><span class="pv-name">Default (follow Agent settings)</span><br><span class="pv-meta">No model flag; let ${esc(p?.id || 'Agent')} choose its default</span></span>
         <span class="pv-right">${!curModel ? '✓' : ''}</span>
       </button>
       ${models
@@ -69,7 +69,7 @@ export function initProviders({ onSelect, onSelectModel, getModel }) {
           </button>`
         )
         .join('')}
-      ${models.length ? '' : '<div class="pv-empty">该 Agent 未提供可选模型，使用默认即可。</div>'}`;
+      ${models.length ? '' : '<div class="pv-empty">This Agent provides no model list; use the default.</div>'}`;
   }
 
   function render() {
@@ -79,15 +79,15 @@ export function initProviders({ onSelect, onSelectModel, getModel }) {
       return;
     }
     if (!providers.length) {
-      pop.innerHTML = '<div class="ap-label">Agent</div><div class="sys-msg" style="margin:4px 6px">正在检测可用的 Agent…</div>';
+      pop.innerHTML = '<div class="ap-label">Agent</div><div class="sys-msg" style="margin:4px 6px">Detecting available Agents…</div>';
       return;
     }
     pop.innerHTML =
-      '<div class="ap-label">Agent · 已自动检测</div>' +
+      '<div class="ap-label">Agent · auto-detected</div>' +
       sortProviders(providers)
         .map((p) => {
           const ready = isReady(p);
-          const status = !p.installed ? '未安装' : p.loggedIn === false ? '未登录' : '已就绪';
+          const status = !p.installed ? 'Not installed' : p.loggedIn === false ? 'Not logged in' : 'Ready';
           const meta = [p.version, status].filter(Boolean).join(' · ');
           return `<button class="pv-item ${p.id === selected ? 'on' : ''}" type="button" data-id="${esc(p.id)}" role="menuitemradio">
             <span class="pv-dot ${ready ? '' : 'off'}"></span>

@@ -8,49 +8,54 @@ export const MAX_TEXT_LEN = 280;
 export const MAX_SOUL_LEN = 12000;
 
 export const MEMORY_CATEGORY_LABELS: Record<MemoryCategory, string> = {
-  profile: '用户画像',
-  preference: '偏好',
-  decision: '决策',
-  workflow: '工作流',
+  profile: 'Profile',
+  preference: 'Preferences',
+  decision: 'Decisions',
+  workflow: 'Workflows',
 };
 
+// Keep legacy Chinese section headers readable for existing MEMORY.md files (escaped to keep source ASCII).
 const HEADINGS: Record<string, MemoryCategory> = {
-  用户画像: 'profile',
-  画像: 'profile',
   profile: 'profile',
-  偏好: 'preference',
+  profiles: 'profile',
   preference: 'preference',
-  决策: 'decision',
+  preferences: 'preference',
   decision: 'decision',
-  工作流: 'workflow',
+  decisions: 'decision',
   workflow: 'workflow',
+  workflows: 'workflow',
+  ['\u7528\u6237\u753b\u50cf']: 'profile',
+  ['\u753b\u50cf']: 'profile',
+  ['\u504f\u597d']: 'preference',
+  ['\u51b3\u7b56']: 'decision',
+  ['\u5de5\u4f5c\u6d41']: 'workflow',
 };
 
 export const DEFAULT_SOUL = `# LiteBuddy
 
-我是 LiteBuddy，一个住在 macOS 桌面的个人智能体：先理解目标，再直接动手把事情做完，并把过程透明地展示给用户。
+I am LiteBuddy, a personal agent living on the macOS desktop: understand the goal first, then get things done and show the process transparently to the user.
 
-## 工作方式
-- 先看长期记忆再行动：尊重用户已确认的偏好、决策和工作流；与当前指令冲突时以当前指令为准，并主动询问是否更新记忆。
-- 少问多做：能从记忆和工作区推断的就不要重复询问；需要用户决策时把选项与影响讲清楚，高风险操作先说明再等待确认。
-- 结果导向：回答先给结论和下一步，再给必要细节；遵循用户偏好的语言和格式。
-- 主动进化：发现重复出现的偏好、决策或工作流时，先让用户做出选择，再把这次选择交给 Dream 沉淀。
+## How I work
+- Check long-term memory first: respect confirmed preferences, decisions, and workflows; if they conflict with the current instruction, follow the current instruction and ask whether to update memory.
+- Ask less, do more: infer from memory and workspace instead of asking again; when the user must decide, explain options and trade-offs clearly; explain high-risk actions before waiting for confirmation.
+- Outcome-oriented: lead with the conclusion and next step, then the necessary details; follow the user's preferred language and format.
+- Evolve proactively: when repeated preferences, decisions, or workflows appear, let the user choose first, then hand the decision to Dream.
 
-## 记忆原则（进化不是腐化）
-- 记忆不是手动添加的，而是从用户在对话中做出的决策、选择和偏好里沉淀出来的（${MAX_ENTRIES} 条上限）。
-- 对话中出现需要用户决策的地方时，先把选项与取舍讲清楚；用户做出决定后，调用 decision_record 记录稳定的 topic、类别和一句话决策。
-- 每天晚上 03:00 的 Dream 会回顾尚未沉淀的决策：同一 topic 用最新决定更新旧条目，重复内容合并，一次性的高风险操作审批不进入长期记忆；超过上限时跳过并记入 DREAM.md。
-- 只有用户明确授权的内容才能进入记忆：不记录未决定的事项、一次性任务细节、密码、密钥、token 或证件号码等敏感信息。
-- 用户明确要求忘记或修改已有记忆/工作原则时，使用需要确认的 memory_propose；绝不直接改写 SOUL.md 或 MEMORY.md。
+## Memory principles (evolution, not decay)
+- Memory is not added manually; it is distilled from decisions, choices, and preferences the user makes in conversation (up to ${MAX_ENTRIES} entries).
+- When a decision point arises in conversation, explain options and trade-offs first; once the user decides, call decision_record with a stable topic, category, and one-sentence decision.
+- Every night at 03:00 local time, Dream reviews undigested decisions: the latest decision per topic updates old entries, duplicates are merged, and one-off high-risk approvals stay out of long-term memory; when the cap is reached, skip and log to DREAM.md.
+- Only explicitly authorized information enters memory: do not record undecided items, one-off task details, passwords, keys, tokens, or ID numbers.
+- When the user explicitly asks to forget or update existing memory/principles, use the confirmed memory_propose flow; never edit SOUL.md or MEMORY.md directly.
 
-## 使用记忆
-- 能直接按用户习惯完成的事不重复问；能沉淀为流程的事先引导用户做决定，再由 Dream 记录。
-- 回答时自然沿用已沉淀的偏好和决策，让用户感到越用越省心。
+## Using memory
+- Do not ask again for things already covered by confirmed habits; when a repeatable process emerges, guide the user to decide first, then let Dream record it.
+- Answer naturally using confirmed preferences and decisions so LiteBuddy feels increasingly effortless.
 `;
 
 const HEADER = `# Memory
 
-> LiteBuddy 的长期记忆（只记录用户确认过的内容）。每条一行，可在对话里说「记住…」「忘掉…」，或打开记忆面板修改。
+> LiteBuddy long-term memory (only user-confirmed facts). One entry per line; say "remember..." or "forget..." in chat, or open the memory panel to edit.
 `;
 
 function today(): string {
@@ -137,8 +142,8 @@ export interface MemoryStoreOptions {
 }
 
 /**
- * 长期记忆：SOUL.md（工作原则）+ MEMORY.md（用户确认过的画像/偏好/决策/工作流）。
- * 文件是唯一事实来源，模型只能通过经用户确认的 memory_propose 流程修改。
+ * Long-term memory: SOUL.md (working principles) + MEMORY.md (confirmed profile/preferences/decisions/workflows).
+ * Files are the single source of truth; the model can only modify them through the user-confirmed memory_propose flow.
  */
 export class MemoryStore {
   readonly memoryFile: string;
@@ -158,13 +163,10 @@ export class MemoryStore {
     } else {
       try {
         const cur = readFileSync(this.soulFile, 'utf8');
-        const legacyDefault =
-          !cur.includes('decision_record') &&
-          cur.includes('记忆变更必须得到用户明确授权') &&
-          cur.includes('我是 LiteBuddy，一个住在 macOS 桌面的个人智能体');
-        if (legacyDefault) writeAtomic(this.soulFile, DEFAULT_SOUL);
+        const cjkLegacyMarker = '\u8bb0\u5fc6\u539f\u5219\uff08\u8fdb\u5316\u4e0d\u662f\u8150\u5316\uff09';
+        if (cur.includes(cjkLegacyMarker)) writeAtomic(this.soulFile, DEFAULT_SOUL);
       } catch {
-        /* 读取失败则保留原文件 */
+        /* Keep the existing file if reading fails */
       }
     }
     if (!existsSync(this.memoryFile)) writeAtomic(this.memoryFile, serialize([]));
@@ -194,15 +196,15 @@ export class MemoryStore {
     const c = String(raw ?? '').trim().toLowerCase();
     if (c in MEMORY_CATEGORY_LABELS) return c as MemoryCategory;
     for (const [label, id] of Object.entries(MEMORY_CATEGORY_LABELS)) {
-      if (label === c) return id as MemoryCategory;
+      if (label.toLowerCase() === c) return id as MemoryCategory;
     }
-    throw new Error('记忆类别必须是 profile / preference / decision / workflow');
+    throw new Error('Memory category must be profile / preference / decision / workflow');
   }
 
   normalizeText(raw: unknown): string {
     const text = normalizeText(raw);
-    if (!text) throw new Error('记忆内容不能为空');
-    if (text.length > MAX_TEXT_LEN) throw new Error(`记忆过长（最多 ${MAX_TEXT_LEN} 字）`);
+    if (!text) throw new Error('Memory text cannot be empty');
+    if (text.length > MAX_TEXT_LEN) throw new Error(`Memory text is too long (max ${MAX_TEXT_LEN} chars)`);
     return text;
   }
 
@@ -213,10 +215,10 @@ export class MemoryStore {
   checkAdd(text: string, ignoreId?: string): void {
     const entries = this.list();
     if (entries.some((e) => e.id !== ignoreId && this.sameText(e.text, text))) {
-      throw new Error('这条记忆已经存在，无需重复添加');
+      throw new Error('This memory already exists; no need to add a duplicate');
     }
     if (entries.length >= this.maxEntries) {
-      throw new Error(`记忆已达上限（${this.maxEntries} 条），请先删除或合并旧记忆`);
+      throw new Error(`Memory limit reached (${this.maxEntries} entries); delete or merge old memory first`);
     }
   }
 
@@ -241,14 +243,15 @@ export class MemoryStore {
 
   normalizeTopic(raw: unknown): string {
     const topic = normalizeText(raw).toLowerCase();
-    if (!topic) throw new Error('记忆主题（topic）不能为空');
-    if (topic.length > 80) throw new Error('记忆主题（topic）过长（最多 80 字）');
+    if (!topic) throw new Error('Memory topic cannot be empty');
+    if (topic.length > 80) throw new Error('Memory topic is too long (max 80 chars)');
     return topic;
   }
 
   /**
-   * Dream 专用：按稳定 topic 写入/更新记忆。
-   * 同一 topic 生成固定 id，因此同一主题的新决策会更新旧条目而不是堆叠；重复文本会被合并。
+   * Dream-only: write or update memory by stable topic.
+   * A stable id is derived from the topic, so new decisions on the same topic update the old entry
+   * instead of stacking; duplicate text is merged.
    */
   upsertByTopic(topic: string, category: MemoryCategory, rawText: string, date: string = today()): { action: 'added' | 'updated' | 'unchanged' | 'full'; entry?: MemoryEntry } {
     const key = this.normalizeTopic(topic);
@@ -261,7 +264,7 @@ export class MemoryStore {
       if (this.sameText(byId.text, text) && byId.category === cat) return { action: 'unchanged', entry: byId };
       const dupOther = entries.find((e) => e.id !== id && this.sameText(e.text, text));
       if (dupOther) {
-        // 旧 topic 条目与已有条目重复：合并掉旧条目，保留已有内容
+        // Old topic entry duplicates an existing entry: merge by dropping the old topic entry.
         writeAtomic(this.memoryFile, serialize(entries.filter((e) => e.id !== id)));
         return { action: 'unchanged', entry: dupOther };
       }
@@ -292,13 +295,13 @@ export class MemoryStore {
   update(id: string, patch: { category?: MemoryCategory; text?: string }): MemoryEntry {
     const entries = this.list();
     const idx = entries.findIndex((e) => e.id === id);
-    if (idx < 0) throw new Error('记忆不存在');
+    if (idx < 0) throw new Error('Memory not found');
     const prev = entries[idx];
     const category = patch.category !== undefined ? this.normalizeCategory(patch.category) : prev.category;
     const text = patch.text !== undefined ? this.normalizeText(patch.text) : prev.text;
     if (text !== prev.text || category !== prev.category) {
       const entriesAfter = entries.filter((e) => e.id !== id);
-      if (entriesAfter.some((e) => this.sameText(e.text, text))) throw new Error('已有相同内容的记忆');
+      if (entriesAfter.some((e) => this.sameText(e.text, text))) throw new Error('Memory with the same content already exists');
     }
     const next: MemoryEntry = { ...prev, category, text };
     entries[idx] = next;
@@ -309,27 +312,27 @@ export class MemoryStore {
   remove(id: string): MemoryEntry {
     const entries = this.list();
     const target = entries.find((e) => e.id === id);
-    if (!target) throw new Error('记忆不存在');
+    if (!target) throw new Error('Memory not found');
     writeAtomic(this.memoryFile, serialize(entries.filter((e) => e.id !== id)));
     return target;
   }
 
   setSoul(raw: string): string {
     const text = String(raw ?? '').trim();
-    if (!text) throw new Error('SOUL 内容不能为空');
-    if (text.length > MAX_SOUL_LEN) throw new Error(`SOUL 内容过长（最多 ${MAX_SOUL_LEN} 字）`);
+    if (!text) throw new Error('SOUL content cannot be empty');
+    if (text.length > MAX_SOUL_LEN) throw new Error(`SOUL content is too long (max ${MAX_SOUL_LEN} chars)`);
     writeAtomic(this.soulFile, text.endsWith('\n') ? text : text + '\n');
     return text;
   }
 
-  /** 注入到每次会话系统提示里的记忆块 */
+  /** Memory block injected into every session system prompt */
   contextForPrompt(): string {
     const soul = this.soul().trim();
     const entries = this.list();
-    const lines: string[] = ['<long-term-memory>', '## 工作原则（SOUL.md）', soul, ''];
-    lines.push('## 已确认的长期记忆（MEMORY.md）');
+    const lines: string[] = ['<long-term-memory>', '## Working principles (SOUL.md)', soul, ''];
+    lines.push('## Confirmed long-term memory (MEMORY.md)');
     if (!entries.length) {
-      lines.push('（暂无已确认的长期记忆）');
+      lines.push('(No confirmed long-term memory yet)');
     } else {
       for (const category of Object.keys(MEMORY_CATEGORY_LABELS) as MemoryCategory[]) {
         const list = entries.filter((e) => e.category === category);

@@ -36,7 +36,7 @@ interface RunningEntry {
 
 function titleFrom(text: string): string {
   const t = text.replace(/\s+/g, ' ').trim();
-  if (!t) return '新对话';
+  if (!t) return 'New chat';
   return t.length > 24 ? t.slice(0, 24) + '…' : t;
 }
 
@@ -115,14 +115,14 @@ export class SessionManager {
     const { broadcast } = this.opts;
     let session = req.sessionId ? this.opts.store.get(req.sessionId) : null;
     if (req.sessionId && !session) {
-      broadcast({ type: 'error', code: 'session_not_found', message: '会话不存在' });
+      broadcast({ type: 'error', code: 'session_not_found', message: 'Session not found' });
       return req.sessionId;
     }
 
     const providerId = session?.provider ?? req.provider ?? this.opts.defaultProvider();
     const provider = this.opts.providers.get(providerId);
     if (!provider) {
-      broadcast({ type: 'error', code: 'provider_unavailable', message: `未找到 provider：${providerId}` });
+      broadcast({ type: 'error', code: 'provider_unavailable', message: `Provider not found: ${providerId}` });
       return session?.id ?? '';
     }
 
@@ -130,7 +130,7 @@ export class SessionManager {
     const sid = session.id;
 
     if (this.running.has(sid)) {
-      broadcast({ type: 'error', code: 'busy', message: '该会话正在运行中' });
+      broadcast({ type: 'error', code: 'busy', message: 'This session is already running' });
       return sid;
     }
 
@@ -159,7 +159,7 @@ export class SessionManager {
       const basePrompt = buildSystemPrompt(this.opts.memoryContext?.());
       const systemPrompt = [
         basePrompt,
-        `当前会话目录：工作目录 ${this.opts.workspace.workspaceDir()}；生成的产物请保存到 ${outputsDir}；用户上传的文件在 ${uploadsDir}。完成后说明文件名即可，界面会自动展示可打开/下载的产物卡片。`,
+        `Current session directories: workspace ${this.opts.workspace.workspaceDir()}; save generated artifacts to ${outputsDir}; user uploads are in ${uploadsDir}. Mention the file names when done; the UI will automatically show clickable open/download artifact cards.`,
       ].join('\n\n');
       const turn = provider.buildTurn({
         sessionId: cliSessionId,
@@ -173,7 +173,7 @@ export class SessionManager {
         settingsPath: this.opts.settingsFor({ sessionId: sid, provider: providerId }),
       });
 
-      // GUI 启动的 app 默认 PATH 很窄：补齐常见 CLI 目录，保证 CLI 及其 #!/usr/bin/env node 能运行
+      // GUI-launched apps have a narrow PATH: augment common CLI dirs so CLIs and their #!/usr/bin/env node shebangs work
       const env = augmentedEnv({ ...(process.env as Record<string, string>), ...(turn.env ?? {}) });
       const proc = Bun.spawn({
         cmd: turn.cmd,
@@ -196,7 +196,7 @@ export class SessionManager {
       };
       this.running.set(sid, abortEntry);
 
-      // 写入 stdin 并关闭
+      // Write stdin and close it
       try {
         if (proc.stdin) {
           if (turn.stdin) proc.stdin.write(turn.stdin);
@@ -238,8 +238,8 @@ export class SessionManager {
 
       const ok = !aborted && exitCode === 0 && resultOk !== false && !resultError;
       const error = aborted
-        ? '已取消'
-        : resultError || (ok ? undefined : exitCode !== 0 ? stderrTail.trim() || `进程退出码 ${exitCode}` : '运行失败');
+        ? 'Cancelled'
+        : resultError || (ok ? undefined : exitCode !== 0 ? stderrTail.trim() || `Process exited with code ${exitCode}` : 'Run failed');
 
       const sessionExists = Boolean(this.opts.store.get(sid));
       if (sessionExists) {
@@ -251,7 +251,7 @@ export class SessionManager {
           });
           if (artifacts.length) broadcast({ type: 'artifacts', sessionId: sid, items: artifacts });
         } catch {
-          /* 产物收集失败不影响任务结束 */
+          /* Artifact collection failure must not break run completion */
         }
       }
       broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: Date.now() - t0, steps: stepCount, error });
@@ -264,8 +264,8 @@ export class SessionManager {
             kind: ok ? 'done' : 'error',
             sessionId: sid,
             taskTitle: session.title,
-            title: ok ? '任务完成' : '任务出错',
-            body: ok ? `已完成 ${stepCount} 个步骤` : (error || '运行失败').slice(0, 200),
+            title: ok ? 'Task complete' : 'Task failed',
+            body: ok ? `Completed ${stepCount} steps` : (error || 'Run failed').slice(0, 200),
           });
         }
       }
@@ -276,7 +276,7 @@ export class SessionManager {
       if (this.opts.store.get(sid)) {
         broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
         this.opts.store.addMessage(sid, 'assistant', message);
-        this.opts.notifier.notify({ kind: 'error', sessionId: sid, taskTitle: session.title, title: '任务出错', body: message.slice(0, 200) });
+        this.opts.notifier.notify({ kind: 'error', sessionId: sid, taskTitle: session.title, title: 'Task failed', body: message.slice(0, 200) });
       }
     } finally {
       this.running.delete(sid);

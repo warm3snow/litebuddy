@@ -34,9 +34,9 @@ export interface SessionHookConfig {
   hookScriptPath: string;
 }
 
-/** 生成挂载了 litebuddy hook 的临时 settings 文件（按 Claude/CodeBuddy 的 hooks 格式） */
+/** Generate a temporary settings file with litebuddy hooks (Claude/CodeBuddy hooks format) */
 export function writeSessionHookConfig(provider: AgentProvider, sessionId: string, hookUrl: string, token: string): SessionHookConfig {
-  const deny = provider.encodeHookDecision('deny', 'litebuddy hook 不可达');
+  const deny = provider.encodeHookDecision('deny', 'litebuddy hook unreachable');
   const hookScriptPath = writeHookScript(provider.id, hookUrl, token, deny);
   const settingsPath = join(paths.hooksDir(), `settings-${provider.id}-${safeSessionId(sessionId)}.json`);
   const command = `"${hookScriptPath}"`;
@@ -59,13 +59,13 @@ export interface GeminiSessionConfigOptions {
 }
 
 /**
- * Gemini CLI 没有独立的 --settings/--mcp-config 参数：生成隔离的 GEMINI_CLI_HOME 目录，
- * 里面放 settings.json（mcpServers + hooks），通过 GEMINI_CLI_HOME 环境变量传入。
+ * Gemini CLI has no separate --settings/--mcp-config flags: create an isolated GEMINI_CLI_HOME
+ * directory containing settings.json (mcpServers + hooks) and pass it via GEMINI_CLI_HOME.
  */
 export function writeGeminiSessionConfig(opts: GeminiSessionConfigOptions): { dir: string; settingsPath: string } {
   const dir = join(paths.hooksDir(), `gemini-${safeSessionId(opts.sessionId)}`);
   mkdirSync(dir, { recursive: true });
-  const hookScript = writeHookScript('gemini', opts.hookUrl, opts.token, { decision: 'deny', reason: 'litebuddy hook 不可达' });
+  const hookScript = writeHookScript('gemini', opts.hookUrl, opts.token, { decision: 'deny', reason: 'litebuddy hook unreachable' });
   const { command, args } = mcpServerCommand();
   const settings = {
     mcpServers: {

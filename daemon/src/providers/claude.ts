@@ -94,7 +94,7 @@ class ClaudeProvider implements AgentProvider {
       return [];
     }
 
-    // 增量事件（--include-partial-messages）
+    // Incremental events (--include-partial-messages)
     if (msg.type === 'stream_event') {
       const ev = msg.event as { type?: string; delta?: { type?: string; text?: string } } | undefined;
       if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && typeof ev.delta.text === 'string') {
@@ -103,7 +103,7 @@ class ClaudeProvider implements AgentProvider {
       return [];
     }
 
-    // 工具步骤：记录 id → code，便于结果回填时保持一致
+    // Tool steps: keep id -> code so results map back consistently
     if (msg.type === 'assistant') {
       const message = msg.message as { content?: unknown } | undefined;
       const blocks = Array.isArray(message?.content) ? (message.content as Array<Record<string, unknown>>) : [];
@@ -128,7 +128,7 @@ class ClaudeProvider implements AgentProvider {
       return events;
     }
 
-    // 其余事件（init / user tool_result / result / text）与 CodeBuddy 同构
+    // Remaining events (init / user tool_result / result / text) match CodeBuddy structure
     return codebuddyProvider.parseLine(trimmed);
   }
 

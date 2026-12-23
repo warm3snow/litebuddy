@@ -40,7 +40,7 @@ function ctx(over: Partial<TurnContext> = {}): TurnContext {
 }
 
 describe('provider registry', () => {
-  test('注册了 codebuddy / claude / codex / gemini', () => {
+  test('registers codebuddy / claude / codex / gemini', () => {
     expect(listProviders().map((p) => p.id).sort()).toEqual(['claude', 'codebuddy', 'codex', 'gemini']);
     expect(getProvider('claude')).toBe(claudeProvider);
     expect(getProvider('codex')).toBe(codexProvider);
@@ -49,7 +49,7 @@ describe('provider registry', () => {
 });
 
 describe('claude provider', () => {
-  test('buildTurn 带 stream-json、partial、settings、mcp 与 resume', () => {
+  test('buildTurn includes stream-json, partial, settings, mcp and resume', () => {
     const first = claudeProvider.buildTurn(ctx({ mcpConfigPath: '/tmp/mcp.json', settingsPath: '/tmp/settings.json', model: 'sonnet' }));
     expect(first.cmd).toEqual(
       expect.arrayContaining([
@@ -79,7 +79,7 @@ describe('claude provider', () => {
     expect(second.cmd).not.toContain('--session-id');
   });
 
-  test('解析 fixture：sessionId、工具步骤、最终回答与 run.end', () => {
+  test('parses fixture: sessionId, tool steps, final answer and run.end', () => {
     const ev = parseFile(claudeProvider, 'claude/basic-tool.jsonl');
     expect(claudeProvider.sessionIdOf(ev)).toBe('claude-session-1');
     expect(ev.find((e) => e.type === 'step.start')).toMatchObject({ code: 'fs', meta: 'Read' });
@@ -91,9 +91,9 @@ describe('claude provider', () => {
     expect(ev.at(-1)).toMatchObject({ type: 'run.end', ok: true });
   });
 
-  test('stream_event 增量转 text.delta；未知事件忽略', () => {
-    const line = JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: '你好' } } });
-    expect(claudeProvider.parseLine(line)).toEqual([{ type: 'text.delta', text: '你好' }]);
+  test('stream_event increments become text.delta; unknown events ignored', () => {
+    const line = JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'hello' } } });
+    expect(claudeProvider.parseLine(line)).toEqual([{ type: 'text.delta', text: 'hello' }]);
     expect(claudeProvider.parseLine(JSON.stringify({ type: 'stream_event', event: { type: 'message_start' } }))).toEqual([]);
     expect(claudeProvider.encodeHookDecision('allow', '')).toEqual({
       hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: '' },
@@ -102,7 +102,7 @@ describe('claude provider', () => {
 });
 
 describe('codex provider', () => {
-  test('buildTurn 注入沙箱、审批策略与 MCP 配置；续轮使用 exec resume', () => {
+  test('buildTurn injects sandbox, approval policy and MCP config; later rounds use exec resume', () => {
     const home = mkdtempSync(join(tmpdir(), 'lb-codex-'));
     process.env.LITEBUDDY_HOME = home;
     const mcpPath = writeMcpConfig({ sessionId: 'sid-1', provider: 'codex', daemonUrl: 'http://127.0.0.1:9', token: 'tok' });
@@ -122,7 +122,7 @@ describe('codex provider', () => {
     expect(second.cmd.at(-1)).toContain('again');
   });
 
-  test('解析真实 codex fixture（plain 与工具调用）', () => {
+  test('parses real codex fixtures (plain and tool call)', () => {
     const plain = parseFile(codexProvider, 'codex/plain.jsonl');
     expect(plain.find((e) => e.type === 'session.init')).toMatchObject({ type: 'session.init' });
     expect(codexProvider.sessionIdOf(plain)).toBeTruthy();
@@ -139,8 +139,8 @@ describe('codex provider', () => {
     expect(tool.at(-1)).toMatchObject({ type: 'run.end', ok: true });
   });
 
-  test('file_change 与 turn.failed 映射', () => {
-    const fc = parseFile(codexProvider, 'codex/basic-tool.jsonl'); // 仅确认真实文件不含 file_change 时不报错
+  test('maps file_change and turn.failed', () => {
+    const fc = parseFile(codexProvider, 'codex/basic-tool.jsonl'); // Ensure parsing the real file without file_change does not throw
     expect(Array.isArray(fc)).toBe(true);
     const started = codexProvider.parseLine(
       JSON.stringify({ type: 'item.started', item: { id: 'i9', type: 'file_change', changes: [{ path: '/tmp/a.txt' }] } })
@@ -152,7 +152,7 @@ describe('codex provider', () => {
 });
 
 describe('gemini provider', () => {
-  test('buildTurn 使用 stream-json、审批模式与隔离 GEMINI_CLI_HOME', () => {
+  test('buildTurn uses stream-json, approval mode and isolated GEMINI_CLI_HOME', () => {
     const first = geminiProvider.buildTurn(ctx({ settingsPath: '/tmp/lb/gemini-sid', model: 'gemini-2.5-pro' }));
     expect(first.cmd[0]).toMatch(/gemini$/);
     expect(first.cmd[1]).toBe('-p');
@@ -164,7 +164,7 @@ describe('gemini provider', () => {
     expect(second.cmd).toEqual(expect.arrayContaining(['-r', 'gem-native-1']));
   });
 
-  test('解析 fixture：init / 工具 / 文本 / result', () => {
+  test('parses fixture: init / tool / text / result', () => {
     const ev = parseFile(geminiProvider, 'gemini/basic-tool.jsonl');
     expect(geminiProvider.sessionIdOf(ev)).toBe('gemini-session-1');
     const start = ev.find((e) => e.type === 'step.start');
@@ -181,17 +181,17 @@ describe('gemini provider', () => {
     expect(failed).toEqual([{ type: 'run.end', ok: false, error: 'bad key' }]);
   });
 
-  test('toolKind 映射与 hook 决策格式', () => {
+  test('toolKind mapping and hook decision format', () => {
     expect(geminiProvider.toolKind('run_shell_command')).toBe('shell');
     expect(geminiProvider.toolKind('write_file')).toBe('fsWrite');
     expect(geminiProvider.toolKind('web_fetch')).toBe('web');
     expect(geminiProvider.toolKind('mcp__litebuddy__browser_open')).toBe('browser');
-    expect(geminiProvider.encodeHookDecision('deny', '不行')).toEqual({ decision: 'deny', reason: '不行' });
+    expect(geminiProvider.encodeHookDecision('deny', 'Nope')).toEqual({ decision: 'deny', reason: 'Nope' });
   });
 });
 
 describe('writeGeminiSessionConfig', () => {
-  test('生成隔离 settings.json，包含 mcpServers 与 BeforeTool/AfterTool hooks', () => {
+  test('generates isolated settings.json with mcpServers and BeforeTool/AfterTool hooks', () => {
     const home = mkdtempSync(join(tmpdir(), 'lb-gem-'));
     process.env.LITEBUDDY_HOME = home;
     const res = writeGeminiSessionConfig({ sessionId: 'sess-9', hookUrl: 'http://127.0.0.1:7777', token: 'tok', daemonUrl: 'http://127.0.0.1:7777' });

@@ -13,7 +13,7 @@ export function initComposer({ onSend, onShot, onPick }) {
     attQueue.innerHTML = attachments
       .map(
         (a, i) =>
-          `<span class="att">${attIconHtml(a)}<span>${esc(a.name)}</span><button class="x" type="button" data-i="${i}" title="移除">×</button></span>`
+          `<span class="att">${attIconHtml(a)}<span>${esc(a.name)}</span><button class="x" type="button" data-i="${i}" title="Remove">×</button></span>`
       )
       .join('');
     updateSend();

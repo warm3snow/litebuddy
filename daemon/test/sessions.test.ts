@@ -76,7 +76,7 @@ async function waitFor(cond: () => boolean, ms = 2000): Promise<void> {
 }
 
 describe('SessionManager', () => {
-  test('send 转发流式事件、保存 nativeSessionId、落库并触发完成提醒', async () => {
+  test('send forwards stream events, saves nativeSessionId, persists messages and notifies completion', async () => {
     const { msgs, store, manager } = setup();
     const sid = await manager.send({ text: 'hello', provider: 'fake' });
     expect(sid).toBeTruthy();
@@ -90,11 +90,11 @@ describe('SessionManager', () => {
     expect(end).toMatchObject({ ok: true, steps: 1 });
     expect(store.get(sid)?.nativeSessionId).toBe('native-1');
     expect(store.messages(sid).map((m) => m.role)).toEqual(['user', 'assistant']);
-    expect(msgs.some((m) => m.type === 'notify' && m.kind === 'done' && m.title === '任务完成')).toBe(true);
+    expect(msgs.some((m) => m.type === 'notify' && m.kind === 'done' && m.title === 'Task complete')).toBe(true);
     expect(manager.isRunning(sid)).toBe(false);
   });
 
-  test('第二轮使用 nativeSessionId 作为 resume 会话 id', async () => {
+  test('second round uses nativeSessionId as resume session id', async () => {
     const { manager, turns } = setup();
     const sid = await manager.send({ text: 'one', provider: 'fake' });
     await manager.send({ text: 'two', sessionId: sid });
@@ -104,18 +104,18 @@ describe('SessionManager', () => {
     expect(turns[1].sessionId).toBe('native-1');
   });
 
-  test('附件被复制到 ~/.litebuddy/uploads/<sessionId>/ 且不改动原文件', async () => {
+  test('attachments are copied to ~/.litebuddy/uploads/<sessionId>/ without touching originals', async () => {
     const { manager, turns, home } = setup();
-    const src = join(home, '源文件.txt');
+    const src = join(home, 'source.txt');
     writeFileSync(src, 'hello');
-    const sid = await manager.send({ text: 'look', provider: 'fake', attachments: [{ kind: 'file', path: src, name: '源文件.txt' }] });
-    const dest = join(home, 'uploads', sid, '源文件.txt');
+    const sid = await manager.send({ text: 'look', provider: 'fake', attachments: [{ kind: 'file', path: src, name: 'source.txt' }] });
+    const dest = join(home, 'uploads', sid, 'source.txt');
     expect(existsSync(dest)).toBe(true);
     expect(existsSync(src)).toBe(true);
     expect(turns[0].attachments[0].path).toBe(dest);
   });
 
-  test('cancel 终止进程并广播 run.end ok=false（不触发完成提醒）', async () => {
+  test('cancel kills the process and broadcasts run.end ok=false without completion notify', async () => {
     const { manager, msgs, store } = setup('setTimeout(() => {}, 10000);');
     const pending = manager.send({ text: 'slow', provider: 'fake' });
     await waitFor(() => store.list().length === 1 && manager.isRunning(store.list()[0].id));
@@ -125,11 +125,11 @@ describe('SessionManager', () => {
     expect(result).toBe(sid);
     const end = msgs.find((m) => m.type === 'run.end');
     expect(end).toMatchObject({ ok: false });
-    if (end && end.type === 'run.end') expect(end.error).toContain('取消');
+    if (end && end.type === 'run.end') expect(end.error).toContain('Cancelled');
     expect(msgs.some((m) => m.type === 'notify' && m.kind === 'done')).toBe(false);
   });
 
-  test('同一会话运行中再次 send 返回 busy 错误', async () => {
+  test('sending again while running returns busy error', async () => {
     const { manager, msgs, store } = setup('setTimeout(() => {}, 10000);');
     const p1 = manager.send({ text: 'slow', provider: 'fake' });
     await waitFor(() => store.list().length === 1 && manager.isRunning(store.list()[0].id));
@@ -141,13 +141,13 @@ describe('SessionManager', () => {
     await p1;
   });
 
-  test('未知 provider 广播 provider_unavailable', async () => {
+  test('unknown provider broadcasts provider_unavailable', async () => {
     const { manager, msgs } = setup();
     await manager.send({ text: 'x', provider: 'missing' });
     expect(msgs.some((m) => m.type === 'error' && m.code === 'provider_unavailable')).toBe(true);
   });
 
-  test('任务结束后收集会话 outputs 产物并广播 artifacts 事件', async () => {
+  test('collects session outputs artifacts after a run and broadcasts artifacts', async () => {
     const { manager, store, workspace, msgs } = setup();
     const sid = await manager.send({ text: 'one', provider: 'fake' });
     writeFileSync(join(workspace.outputsDir(sid), 'report.md'), 'hello');
@@ -161,17 +161,17 @@ describe('SessionManager', () => {
     });
   });
 
-  test('系统提示包含长期记忆与决策记录规则（SOUL + MEMORY）', async () => {
+  test('system prompt includes long-term memory and decision recording rules (SOUL + MEMORY)', async () => {
     const memDir = mkdtempSync(join(tmpdir(), 'lb-sess-mem-'));
     const { MemoryStore } = await import('../src/memory');
     const mem = new MemoryStore({ memoryFile: join(memDir, 'MEMORY.md'), soulFile: join(memDir, 'SOUL.md') });
-    mem.add('workflow', '每次发布前先跑 e2e');
+    mem.add('workflow', 'Run e2e before every release');
     const { turns, manager } = setup(OK_SCRIPT, { memoryContext: () => mem.contextForPrompt() });
     await manager.send({ text: 'hello', provider: 'fake' });
     expect(turns[0].systemPrompt).toContain('decision_record');
     expect(turns[0].systemPrompt).toContain('03:00');
-    expect(turns[0].systemPrompt).toContain('你是 litebuddy');
-    expect(turns[0].systemPrompt).toContain('每次发布前先跑 e2e');
-    expect(turns[0].systemPrompt).toContain('工作原则（SOUL.md）');
+    expect(turns[0].systemPrompt).toContain('You are litebuddy');
+    expect(turns[0].systemPrompt).toContain('Run e2e before every release');
+    expect(turns[0].systemPrompt).toContain('Working principles (SOUL.md)');
   });
 });

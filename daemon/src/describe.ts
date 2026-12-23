@@ -28,80 +28,80 @@ export function describeTool(tool: string, input: Record<string, unknown> = {}):
   const query = asString(input.query ?? input.q ?? '');
 
   if (t === 'read_file' || t === 'read_many_files') {
-    return { title: '读取文件', target: filePath, label: filePath ? basename(filePath) : '文件' };
+    return { title: 'Read file', target: filePath, label: filePath ? basename(filePath) : 'File' };
   }
   if (t === 'write_file' || t === 'replace' || t === 'edit_file') {
-    return { title: t === 'write_file' ? '写入文件' : '修改文件', target: filePath, label: filePath ? basename(filePath) : '文件' };
+    return { title: t === 'write_file' ? 'Write file' : 'Edit file', target: filePath, label: filePath ? basename(filePath) : 'File' };
   }
   if (t === 'write' || t === 'edit' || t === 'notebookedit' || t === 'file_change' || t === 'apply_patch') {
-    return { title: t === 'write' || t === 'file_change' ? '写入文件' : '修改文件', target: filePath, label: filePath ? basename(filePath) : '文件' };
+    return { title: t === 'write' || t === 'file_change' ? 'Write file' : 'Edit file', target: filePath, label: filePath ? basename(filePath) : 'File' };
   }
   if (t === 'read' || t === 'glob' || t === 'grep' || t === 'viewimage') {
-    return { title: '读取文件', target: filePath || asString(input.pattern), label: filePath ? basename(filePath) : '文件' };
+    return { title: 'Read file', target: filePath || asString(input.pattern), label: filePath ? basename(filePath) : 'File' };
   }
   if (['bash', 'powershell', 'command_execution', 'run_shell_command', 'exec_command', 'execute_shell', 'shell'].includes(t)) {
-    return { title: '执行终端命令', target: command, label: '终端', detail: command };
+    return { title: 'Run command', target: command, label: 'Terminal', detail: command };
   }
   if (t === 'websearch' || t === 'web_search' || t === 'google_web_search') {
-    return { title: '搜索网页', target: query, label: '搜索' };
+    return { title: 'Search web', target: query, label: 'Search' };
   }
   if (t === 'webfetch' || t === 'web_fetch') {
-    return { title: '读取网页', target: url, label: '网页' };
+    return { title: 'Read web page', target: url, label: 'Web' };
   }
   if (t === 'computer_open_app') {
-    return { title: `打开 ${app || 'App'}`, target: app, label: app || 'App' };
+    return { title: `Open ${app || 'App'}`, target: app, label: app || 'App' };
   }
   if (t === 'computer_focus_window') {
-    return { title: `聚焦窗口 ${app || ''}`.trim(), target: app, label: app || '窗口' };
+    return { title: `Focus window ${app || ''}`.trim(), target: app, label: app || 'Window' };
   }
   if (t === 'computer_ui_tree') {
-    return { title: '读取界面结构', target: app || '当前 App', label: app || '界面' };
+    return { title: 'Inspect UI tree', target: app || 'Current app', label: app || 'UI' };
   }
   if (t === 'computer_screenshot') {
-    return { title: '截取屏幕', target: asString(input.window) || asString(input.region) || '全屏', label: '屏幕' };
+    return { title: 'Capture screen', target: asString(input.window) || asString(input.region) || 'Full screen', label: 'Screen' };
   }
   if (t === 'computer_click') {
-    const pos = input.x !== undefined && input.y !== undefined ? `${input.x}, ${input.y}` : asString(input.elementId) || '元素';
-    return { title: '点击界面元素', target: `坐标 ${pos}`, label: app || '界面' };
+    const pos = input.x !== undefined && input.y !== undefined ? `${input.x}, ${input.y}` : asString(input.elementId) || 'element';
+    return { title: 'Click UI element', target: `Position ${pos}`, label: app || 'UI' };
   }
   if (t === 'computer_type') {
-    return { title: '输入文本', target: truncate(asString(input.text ?? input.content)), label: app || '界面' };
+    return { title: 'Type text', target: truncate(asString(input.text ?? input.content)), label: app || 'UI' };
   }
   if (t === 'computer_key') {
-    return { title: '发送快捷键', target: asString(input.combo ?? input.key ?? input.keys), label: app || '界面' };
+    return { title: 'Send key combo', target: asString(input.combo ?? input.key ?? input.keys), label: app || 'UI' };
   }
   if (t === 'computer_scroll' || t === 'computer_drag') {
-    return { title: t === 'computer_scroll' ? '滚动界面' : '拖拽界面元素', target: app || '当前 App', label: app || '界面' };
+    return { title: t === 'computer_scroll' ? 'Scroll UI' : 'Drag UI element', target: app || 'Current app', label: app || 'UI' };
   }
   if (t === 'browser_open' || t === 'browser_navigate') {
-    return { title: '打开网页', target: url, label: '浏览器' };
+    return { title: 'Open web page', target: url, label: 'Browser' };
   }
   if (t === 'browser_snapshot') {
-    return { title: '读取页面结构', target: url || '当前页面', label: '浏览器' };
+    return { title: 'Inspect page', target: url || 'Current page', label: 'Browser' };
   }
   if (t === 'browser_click') {
-    return { title: '点击页面元素', target: asString(input.ref) || truncate(asString(input.text ?? input.target)), label: '浏览器' };
+    return { title: 'Click page element', target: asString(input.ref) || truncate(asString(input.text ?? input.target)), label: 'Browser' };
   }
   if (t === 'browser_type') {
-    return { title: '填写页面内容', target: truncate(asString(input.text)), label: '浏览器' };
+    return { title: 'Fill page input', target: truncate(asString(input.text)), label: 'Browser' };
   }
   if (t === 'browser_extract') {
-    return { title: '提取页面文本', target: asString(input.selector) || '正文', label: '浏览器' };
+    return { title: 'Extract page text', target: asString(input.selector) || 'Body', label: 'Browser' };
   }
   if (t === 'browser_screenshot') {
-    return { title: '截取页面', target: url || '当前页面', label: '浏览器' };
+    return { title: 'Capture page', target: url || 'Current page', label: 'Browser' };
   }
   if (t === 'browser_press' || t === 'browser_scroll' || t === 'browser_tabs') {
-    return { title: `浏览器操作 ${raw}`, target: asString(input.key ?? input.action ?? ''), label: '浏览器' };
+    return { title: `Browser action ${raw}`, target: asString(input.key ?? input.action ?? ''), label: 'Browser' };
   }
   if (t === 'decision_record' || t === 'decision') {
     const topic = asString(input.topic ?? '');
-    return { title: '记录用户决策', target: `${topic ? `[${topic}] ` : ''}${truncate(asString(input.decision ?? ''))}`, label: '长期记忆' };
+    return { title: 'Record user decision', target: `${topic ? `[${topic}] ` : ''}${truncate(asString(input.decision ?? ''))}`, label: 'Memory' };
   }
   if (t === 'memory_propose' || t === 'memory') {
     const action = asString(input.action ?? '');
-    const label = action === 'forget' || action === 'delete' ? '忘记一条记忆' : action === 'update' ? '更新一条记忆' : action === 'set_soul' ? '更新工作原则' : '维护长期记忆';
-    return { title: `提议${label}`, target: truncate(asString(input.text ?? input.id ?? '')), label: '长期记忆' };
+    const label = action === 'forget' || action === 'delete' ? 'forget a memory' : action === 'update' ? 'update a memory' : action === 'set_soul' ? 'update working principles' : 'maintain memory';
+    return { title: `Propose to ${label}`, target: truncate(asString(input.text ?? input.id ?? '')), label: 'Memory' };
   }
 
   let target = '';

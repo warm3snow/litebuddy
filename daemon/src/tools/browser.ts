@@ -11,7 +11,7 @@ export interface BrowserFrame {
 
 export interface BrowserOptions {
   headless?: boolean;
-  /** 例如 'chrome' 使用系统 Chrome；不传则用 Playwright 自带 Chromium（缺失时自动回退系统 Chrome） */
+  /** E.g. 'chrome' uses system Chrome; unset uses Playwright Chromium (falling back to system Chrome if missing) */
   channel?: string;
   onFrame?: (frame: BrowserFrame) => void;
   throttleMs?: number;
@@ -23,17 +23,17 @@ export function refSelector(ref: string): string {
 
 export function truncateText(text: string, max = 8000): string {
   const s = String(text ?? '');
-  return s.length > max ? s.slice(0, max) + '…（已截断）' : s;
+  return s.length > max ? s.slice(0, max) + '…(truncated)' : s;
 }
 
 export function formatSnapshot(input: { url: string; title: string; elements: string[]; bodyText: string }): string {
   return [
     `URL: ${input.url}`,
-    `标题: ${input.title}`,
-    '可交互元素（用 browser_click / browser_type 的 ref 参数引用）：',
-    ...(input.elements.length ? input.elements : ['(无)']),
+    `Title: ${input.title}`,
+    'Interactive elements (reference by ref in browser_click / browser_type):',
+    ...(input.elements.length ? input.elements : ['(none)']),
     '',
-    '页面文本（截断）：',
+    'Page text (truncated):',
     input.bodyText,
   ].join('\n');
 }
@@ -53,7 +53,7 @@ export class BrowserSession {
       headless: this.opts.headless ?? true,
       viewport: { width: 1280, height: 800 },
     } as const;
-    // 懒加载 playwright：只有真正调用 browser_* 工具时才加载，避免拖慢 mcp-server 启动
+    // Lazily load playwright: only when browser_* tools are actually called, to keep mcp-server startup fast
     const { chromium } = await import('playwright');
     let ctx: BrowserContext | null = null;
     try {
@@ -62,16 +62,16 @@ export class BrowserSession {
         this.opts.channel ? { ...base, channel: this.opts.channel } : base
       );
     } catch (err) {
-      if (this.opts.channel) throw new Error(`无法启动浏览器：${err instanceof Error ? err.message : String(err)}`);
+      if (this.opts.channel) throw new Error(`Unable to launch browser: ${err instanceof Error ? err.message : String(err)}`);
       try {
         ctx = await chromium.launchPersistentContext(userDataDir, { ...base, channel: 'chrome' });
       } catch (err2) {
         throw new Error(
-          `无法启动浏览器（可运行 bunx playwright install chromium 或安装 Chrome）：${err2 instanceof Error ? err2.message : String(err2)}`
+          `Unable to launch browser (run bunx playwright install chromium or install Chrome): ${err2 instanceof Error ? err2.message : String(err2)}`
         );
       }
     }
-    if (!ctx) throw new Error('无法启动浏览器');
+    if (!ctx) throw new Error('Unable to launch browser');
     this.context = ctx;
     return ctx;
   }
@@ -130,7 +130,7 @@ export class BrowserSession {
   }
 
   async open(url: string): Promise<{ url: string; title: string }> {
-    if (!/^(https?:\/\/|about:)/i.test(url)) throw new Error('仅支持 http/https 地址');
+    if (!/^(https?:\/\/|about:)/i.test(url)) throw new Error('Only http/https URLs are supported');
     const page = await this.ensurePage();
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await this.pushFrame(page);
@@ -147,7 +147,7 @@ export class BrowserSession {
   async click(ref: string): Promise<{ clicked: string; url: string }> {
     const page = await this.ensurePage();
     const loc = page.locator(refSelector(ref)).first();
-    if ((await loc.count()) === 0) throw new Error(`找不到元素 ${ref}，请先调用 browser_snapshot 获取最新 ref`);
+    if ((await loc.count()) === 0) throw new Error(`Element ${ref} not found; call browser_snapshot to get fresh refs`);
     await loc.click({ timeout: 10_000 });
     await sleep(300);
     await this.pushFrame(page);
@@ -157,7 +157,7 @@ export class BrowserSession {
   async type(ref: string, text: string, submit = false): Promise<{ typed: string; submitted: boolean; url: string }> {
     const page = await this.ensurePage();
     const loc = page.locator(refSelector(ref)).first();
-    if ((await loc.count()) === 0) throw new Error(`找不到元素 ${ref}，请先调用 browser_snapshot 获取最新 ref`);
+    if ((await loc.count()) === 0) throw new Error(`Element ${ref} not found; call browser_snapshot to get fresh refs`);
     await loc.fill(text, { timeout: 10_000 });
     if (submit) {
       await loc.press('Enter');
@@ -229,85 +229,85 @@ export function buildBrowserTools(session: BrowserSession): ToolDef[] {
   return [
     {
       name: 'browser_open',
-      description: '在受控浏览器中打开一个 http/https 网页。',
+      description: 'Open an http/https page in the controlled browser.',
       inputSchema: {
         type: 'object',
-        properties: { url: { type: 'string', description: '完整网址，如 https://example.com' } },
+        properties: { url: { type: 'string', description: 'Full URL, e.g. https://example.com' } },
         required: ['url'],
       },
       handler: async (args) => {
-        if (typeof args.url !== 'string') throw new Error('url 必填');
+        if (typeof args.url !== 'string') throw new Error('url is required');
         return session.open(args.url);
       },
     },
     {
       name: 'browser_snapshot',
-      description: '读取当前页面的标题、可交互元素（带 ref）与正文摘要，用于定位要点击/输入的元素。',
+      description: 'Read the current page title, interactive elements (with refs), and text summary to locate elements to click/type.',
       inputSchema: { type: 'object', properties: {} },
       handler: async () => session.snapshot(),
     },
     {
       name: 'browser_click',
-      description: '点击页面上的元素（ref 来自 browser_snapshot）。如果按钮文案涉及支付、下单、删除、发布，请把文案填到 text 参数。',
+      description: 'Click an element on the page (ref from browser_snapshot). If the button text involves payment, ordering, deletion, or publishing, pass that text in the text parameter.',
       inputSchema: {
         type: 'object',
         properties: {
           ref: { type: 'string' },
-          text: { type: 'string', description: '被点击元素的文案（用于策略判断）' },
+          text: { type: 'string', description: 'Text of the clicked element (used for policy checks)' },
         },
         required: ['ref'],
       },
       handler: async (args) => {
-        if (typeof args.ref !== 'string' || !args.ref) throw new Error('ref 必填');
+        if (typeof args.ref !== 'string' || !args.ref) throw new Error('ref is required');
         return session.click(args.ref);
       },
     },
     {
       name: 'browser_type',
-      description: '在页面输入框（ref 来自 browser_snapshot）中填写文本，可选用 submit 提交。',
+      description: 'Fill a page input (ref from browser_snapshot) with text; optionally submit.',
       inputSchema: {
         type: 'object',
         properties: { ref: { type: 'string' }, text: { type: 'string' }, submit: { type: 'boolean' } },
         required: ['ref', 'text'],
       },
       handler: async (args) => {
-        if (typeof args.ref !== 'string' || typeof args.text !== 'string') throw new Error('ref 与 text 必填');
+        if (typeof args.ref !== 'string' || typeof args.text !== 'string') throw new Error('ref and text are required');
         return session.type(args.ref, args.text, args.submit === true);
       },
     },
     {
       name: 'browser_press',
-      description: '在当前页面按下键盘按键，如 Enter、Escape、Tab。',
+      description: 'Press a keyboard key on the current page, e.g. Enter, Escape, Tab.',
       inputSchema: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] },
       handler: async (args) => {
-        if (typeof args.key !== 'string' || !args.key) throw new Error('key 必填');
+        if (typeof args.key !== 'string' || !args.key) throw new Error('key is required');
         return session.press(args.key);
       },
     },
     {
       name: 'browser_scroll',
-      description: '滚动当前页面（dy 为正向下）。',
+      description: 'Scroll the current page (positive dy scrolls down).',
       inputSchema: { type: 'object', properties: { dy: { type: 'number' }, dx: { type: 'number' } }, required: ['dy'] },
       handler: async (args) => {
-        if (typeof args.dy !== 'number') throw new Error('dy 必填');
+        if (typeof args.dy !== 'number') throw new Error('dy is required');
         return session.scroll(args.dy, typeof args.dx === 'number' ? args.dx : 0);
       },
     },
     {
       name: 'browser_extract',
-      description: '提取当前页面（或指定 CSS 选择器区域）的正文文本，返回内容会截断到 8000 字。',
+      description: 'Extract body text from the current page (or a CSS selector); output is truncated to 8000 chars.',
       inputSchema: { type: 'object', properties: { selector: { type: 'string' } } },
       handler: async (args) => session.extract(typeof args.selector === 'string' ? args.selector : undefined),
     },
     {
       name: 'browser_screenshot',
-      description: '截取当前页面视口并返回 PNG 文件路径。',
+      description: 'Capture the current page viewport and return the PNG path.',
       inputSchema: { type: 'object', properties: {} },
       handler: async () => session.screenshot(),
     },
     {
       name: 'browser_tabs',
-      description: '列出、切换或关闭标签页（action: list | select | close，配合 index）。',
+      description: 'List, switch, or close tabs (action: list | select | close, with index).',
       inputSchema: {
         type: 'object',
         properties: {

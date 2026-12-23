@@ -68,7 +68,7 @@ describe('ws server', () => {
       };
     });
     await wait(30);
-    srv.broadcast({ type: 'notify', kind: 'done', title: '任务完成', body: 'ok' });
+    srv.broadcast({ type: 'notify', kind: 'done', title: 'Task complete', body: 'ok' });
     await wait(40);
     expect(got.some((m) => m.type === 'notify')).toBe(true);
     ws.close();

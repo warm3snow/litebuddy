@@ -1,5 +1,5 @@
 {"type":"init","timestamp":"2026-12-23T07:00:00.000Z","session_id":"gemini-session-1","model":"gemini-2.5-pro"}
-{"type":"message","timestamp":"2026-12-23T07:00:00.500Z","role":"assistant","content":"我来读取这个文件。","delta":false}
+{"type":"message","timestamp":"2026-12-23T07:00:00.500Z","role":"assistant","content":"Let me read this file.","delta":false}
 {"type":"tool_call","timestamp":"2026-12-23T07:00:01.000Z","tool_name":"read_file","tool_id":"call_1","parameters":{"absolute_path":"/tmp/lb-fixture.txt"}}
 {"type":"tool_result","timestamp":"2026-12-23T07:00:01.200Z","tool_id":"call_1","status":"success","output":"LITEBUDDY_FIXTURE_OK"}
 {"type":"message","timestamp":"2026-12-23T07:00:01.500Z","role":"assistant","content":"LITEBUDDY_FIXTURE_OK","delta":false}

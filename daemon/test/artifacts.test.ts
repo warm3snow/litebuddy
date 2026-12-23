@@ -5,14 +5,14 @@ import { join } from 'node:path';
 import { artifactKind, collectArtifacts } from '../src/artifacts';
 
 describe('collectArtifacts', () => {
-  test('收集会话 outputs 目录文件并解析回答中提到的 ~/.litebuddy 路径', () => {
+  test('collects session outputs files and parses mentioned ~/.litebuddy paths', () => {
     const home = mkdtempSync(join(tmpdir(), 'lb-art-'));
     const prev = process.env.LITEBUDDY_HOME;
     process.env.LITEBUDDY_HOME = home;
     try {
       const out = join(home, 'outputs', 's1');
       mkdirSync(join(out, 'charts'), { recursive: true });
-      writeFileSync(join(out, '季度报告.md'), '# report');
+      writeFileSync(join(out, 'quarterly-report.md'), '# report');
       writeFileSync(join(out, 'charts', 'chart.png'), 'png-data');
       writeFileSync(join(home, '.hidden'), 'skip');
       const otherDir = join(home, 'outputs', 'other');
@@ -22,19 +22,19 @@ describe('collectArtifacts', () => {
       const items = collectArtifacts({
         sessionId: 's1',
         texts: [
-          '已生成 <code>~/.litebuddy/outputs/other/note.txt</code>，另外参考 /etc/passwd。',
-          `重复提及：${join(out, '季度报告.md')}`,
+          'Generated <code>~/.litebuddy/outputs/other/note.txt</code>; see also /etc/passwd.',
+          `Mentioned again: ${join(out, 'quarterly-report.md')}`,
         ],
       });
       const names = items.map((a) => a.name).sort();
-      expect(names).toEqual(['chart.png', 'note.txt', '季度报告.md'].sort());
-      const report = items.find((a) => a.name === '季度报告.md')!;
+      expect(names).toEqual(['chart.png', 'note.txt', 'quarterly-report.md'].sort());
+      const report = items.find((a) => a.name === 'quarterly-report.md')!;
       expect(report.kind).toBe('doc');
       expect(report.size).toBe(8);
-      expect(report.path).toBe(realpathSync(join(out, '季度报告.md')));
+      expect(report.path).toBe(realpathSync(join(out, 'quarterly-report.md')));
       expect(items.find((a) => a.name === 'chart.png')).toMatchObject({ kind: 'image' });
       expect(items.find((a) => a.name === 'note.txt')).toMatchObject({ kind: 'doc' });
-      // 只接受 litebuddy 数据目录内存在的文件
+      // Only accept files inside the litebuddy data directory
       expect(items.some((a) => a.path.includes('/etc/passwd'))).toBe(false);
     } finally {
       if (prev === undefined) delete process.env.LITEBUDDY_HOME;
@@ -42,7 +42,7 @@ describe('collectArtifacts', () => {
     }
   });
 
-  test('文件不存在/路径越界忽略；limit 生效；扩展名分类', () => {
+  test('ignores missing/out-of-scope paths; enforces limit; classifies extensions', () => {
     const home = mkdtempSync(join(tmpdir(), 'lb-art-'));
     const prev = process.env.LITEBUDDY_HOME;
     process.env.LITEBUDDY_HOME = home;

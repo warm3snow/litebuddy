@@ -52,8 +52,8 @@ const approvals = new ApprovalQueue({
       provider: req.provider,
       topic: `approval-${req.tool.toLowerCase()}`,
       category: 'decision',
-      decision: `用户${action === 'allow' ? '允许' : '拒绝'} ${req.title}${req.target ? `：${req.target}` : ''}`,
-      context: '用户在确认卡片中做出的高风险操作决定',
+      decision: `User ${action === 'allow' ? 'allowed' : 'denied'} ${req.title}${req.target ? `: ${req.target}` : ''}`,
+      context: 'High-risk action decision made by the user in the confirmation card',
     });
     broadcast(memoryStateMsg());
   },
@@ -109,7 +109,7 @@ function refreshProviders(): Promise<ProviderDetect[]> {
   if (providersRefresh) return providersRefresh;
   const run = (async () => {
     const detected = await Promise.all(listProviders().map((p) => p.detect()));
-    // 排序规则：已安装且已登录优先，其次按内置优先级（codebuddy/claude/codex/gemini），最后按名称
+    // Sort order: installed+logged-in first, then built-in priority (codebuddy/claude/codex/gemini), then name
     detected.sort((a, b) => {
       const readyA = a.installed && a.loggedIn !== false ? 0 : 1;
       const readyB = b.installed && b.loggedIn !== false ? 0 : 1;
@@ -160,7 +160,7 @@ server = startServer({
         break;
       case 'session.create': {
         const provider = msg.provider || loadConfig().defaultProvider;
-        const s = store.create(provider, '新对话');
+        const s = store.create(provider, 'New chat');
         server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: false });
         server?.send(ws, { type: 'sessions.state', sessions: sessionSummaries() });
         break;
@@ -168,7 +168,7 @@ server = startServer({
       case 'session.resume': {
         const s = store.get(msg.id);
         if (!s) {
-          server?.send(ws, { type: 'error', code: 'session_not_found', message: '会话不存在' });
+          server?.send(ws, { type: 'error', code: 'session_not_found', message: 'Session not found' });
         } else {
           server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id) });
           const msgs = store.messages(s.id).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt }));
@@ -241,16 +241,16 @@ server = startServer({
   },
 });
 
-// 先启动 WS 并输出地址（避免等待各 CLI 检测），provider 检测在后台并行完成并广播
+// Start WS and print the URL first (do not wait for CLI detection); provider detection runs in parallel in the background
 void refreshProviders()
   .then((providers) => broadcast({ type: 'providers.state', providers }))
   .catch(() => {});
 
-// 每晚本地 03:00 进行 Dream 记忆沉淀（启动时补跑错过的决策）
+// Run Dream memory consolidation at 03:00 local time daily (catches up missed decisions on startup)
 const dreamRunner = new DreamRunner({ memory, decisions, onState: (msg) => broadcast(msg) });
 dreamRunner.start();
 
-// 宿主进程读取这两行获得连接地址（含 token）
+// Host process reads these two lines to get connection URLs (with token)
 process.stdout.write(`LITEBUDDY_WS=${server.url}?token=${token}\n`);
 process.stdout.write(`LITEBUDDY_HOOK=${hookServer.url}\n`);
 

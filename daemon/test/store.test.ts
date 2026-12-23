@@ -11,7 +11,7 @@ function tempDir() {
 }
 
 describe('audit store', () => {
-  test('appendAudit 追加 JSONL，readAudit 按顺序读回', () => {
+  test('appendAudit appends JSONL and readAudit reads it back in order', () => {
     const file = join(tempDir(), 'audit.jsonl');
     appendAudit({ ts: 1, provider: 'codebuddy', tool: 'Read', summary: 'a', decision: 'allow', source: 'auto' }, file);
     appendAudit({ ts: 2, provider: 'claude', tool: 'Bash', summary: 'b', decision: 'deny', source: 'hard-rule' }, file);
@@ -22,13 +22,13 @@ describe('audit store', () => {
     expect(readFileSync(file, 'utf8').trim().split('\n')).toHaveLength(2);
   });
 
-  test('readAudit 对不存在的文件返回空数组', () => {
+  test('readAudit returns empty array for missing file', () => {
     expect(readAudit(join(tempDir(), 'missing.jsonl'))).toEqual([]);
   });
 });
 
 describe('json atomic store', () => {
-  test('writeJsonAtomic / readJson 往返', () => {
+  test('writeJsonAtomic / readJson round-trip', () => {
     const file = join(tempDir(), 'x.json');
     writeJsonAtomic(file, { a: 1 });
     expect(readJson<{ a: number }>(file)).toEqual({ a: 1 });
@@ -36,14 +36,14 @@ describe('json atomic store', () => {
 });
 
 describe('config', () => {
-  test('默认 appearance = system，hotkey = Alt+Shift+Space', () => {
+  test('default appearance = system, hotkey = Alt+Shift+Space', () => {
     const file = join(tempDir(), 'config.json');
     const cfg = loadConfig(file);
     expect(cfg).toEqual(DEFAULT_CONFIG);
     expect(cfg.appearance).toBe('system');
     expect(cfg.hotkey).toBe('Alt+Shift+Space');
   });
-  test('saveConfig 合并 patch 并落盘；非法 appearance 被忽略；hotkey 支持保存与修剪', () => {
+  test('saveConfig merges patch and persists; invalid appearance ignored; hotkey saved and trimmed', () => {
     const file = join(tempDir(), 'config.json');
     const next = saveConfig({ appearance: 'dark' }, file);
     expect(next.appearance).toBe('dark');
@@ -54,29 +54,29 @@ describe('config', () => {
     const withHotkey = saveConfig({ hotkey: '  Alt+Shift+L  ' }, file);
     expect(withHotkey.hotkey).toBe('Alt+Shift+L');
     expect(loadConfig(file).hotkey).toBe('Alt+Shift+L');
-    // 空 hotkey 不清空已有值
+    // Empty hotkey keeps existing value
     expect(saveConfig({ hotkey: '   ' }, file).hotkey).toBe('Alt+Shift+L');
     writeFileSync(file, JSON.stringify({ appearance: 'rainbow' }));
     expect(loadConfig(file).appearance).toBe('system');
     expect(loadConfig(file).hotkey).toBe('Alt+Shift+Space');
   });
-  test('saveConfig 支持按 Agent 保存模型并清理空条目', () => {
+  test('saveConfig saves per-agent models and drops empty entries', () => {
     const file = join(tempDir(), 'config.json');
     const saved = saveConfig({ providers: { claude: { model: 'sonnet' }, codex: { model: '  ' }, codebuddy: { model: 'glm-5.3', args: ['--fast'] } } }, file);
     expect(saved.providers).toEqual({ claude: { model: 'sonnet' }, codebuddy: { model: 'glm-5.3', args: ['--fast'] } });
     expect(loadConfig(file).providers).toEqual(saved.providers);
-    // 清空模型后条目被移除
+    // Clearing model removes the entry
     const cleared = saveConfig({ providers: { claude: {} } }, file);
     expect(cleared.providers).toEqual({});
   });
 });
 
 describe('paths', () => {
-  test('safeSessionId 清理路径分隔符', () => {
+  test('safeSessionId sanitizes path separators', () => {
     expect(safeSessionId('../etc/passwd')).not.toContain('/');
     expect(safeSessionId('')).toBe('default');
   });
-  test('上传/输出目录被创建且可用临时 LITEBUDDY_HOME 覆盖', () => {
+  test('upload/output dirs are created and honor temporary LITEBUDDY_HOME', () => {
     const prev = process.env.LITEBUDDY_HOME;
     const dir = tempDir();
     process.env.LITEBUDDY_HOME = dir;

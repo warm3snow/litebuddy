@@ -120,7 +120,7 @@ class CodexProvider implements AgentProvider {
     const atts = t.attachments.length
       ? '\n\n<attachments>\n' +
         t.attachments.map((a) => `- [${a.kind}] ${a.name} → ${a.path}`).join('\n') +
-        '\n</attachments>\n（以上为本地文件绝对路径；需要时读取；生成的产物请写入 ~/.litebuddy/outputs/）'
+        '\n</attachments>\n(These are local absolute paths; read them when needed; write generated artifacts to ~/.litebuddy/outputs/)'
       : '';
     const sys = t.systemPrompt ? `${t.systemPrompt}\n\n---\n\n` : '';
     return sys + t.text + atts;
@@ -144,7 +144,7 @@ class CodexProvider implements AgentProvider {
       return [{ type: 'run.end', ok: true }];
     }
     if (type === 'turn.failed' || type === 'error') {
-      const e = (msg.error as { message?: string } | undefined)?.message ?? (typeof msg.message === 'string' ? msg.message : 'Codex 运行失败');
+      const e = (msg.error as { message?: string } | undefined)?.message ?? (typeof msg.message === 'string' ? msg.message : 'Codex run failed');
       return [{ type: 'run.end', ok: false, error: e }];
     }
     if (type === 'item.started' || type === 'item.updated' || type === 'item.completed') {
@@ -162,7 +162,7 @@ class CodexProvider implements AgentProvider {
         if (type === 'item.completed') {
           const out = String(item.aggregated_output ?? '');
           const failed = item.exit_code !== undefined && item.exit_code !== 0;
-          return [{ type: 'step.update', id: itemId, status: failed ? 'error' : 'done', meta: failed ? `失败 · ${snippet(out)}` : snippet(out) || '完成' }];
+          return [{ type: 'step.update', id: itemId, status: failed ? 'error' : 'done', meta: failed ? `Failed · ${snippet(out)}` : snippet(out) || 'Done' }];
         }
         return [];
       }
@@ -170,10 +170,10 @@ class CodexProvider implements AgentProvider {
         const changes = Array.isArray(item.changes) ? (item.changes as Array<Record<string, unknown>>) : [];
         const files = changes.map((c) => String(c.path ?? '')).filter(Boolean);
         if (type === 'item.started') {
-          return [{ type: 'step.start', id: itemId, code: 'fs', title: '修改文件', meta: 'file_change', detail: files.join('\n') }];
+          return [{ type: 'step.start', id: itemId, code: 'fs', title: 'Edit file', meta: 'file_change', detail: files.join('\n') }];
         }
         if (type === 'item.completed') {
-          return [{ type: 'step.update', id: itemId, status: status === 'failed' || status === 'declined' ? 'error' : 'done', meta: files.length ? `${files.length} 个文件` : '完成' }];
+          return [{ type: 'step.update', id: itemId, status: status === 'failed' || status === 'declined' ? 'error' : 'done', meta: files.length ? `${files.length} files` : 'Done' }];
         }
         return [];
       }
@@ -186,14 +186,14 @@ class CodexProvider implements AgentProvider {
         }
         if (type === 'item.completed') {
           const failed = status === 'failed';
-          return [{ type: 'step.update', id: itemId, status: failed ? 'error' : 'done', meta: failed ? '失败' : '完成' }];
+          return [{ type: 'step.update', id: itemId, status: failed ? 'error' : 'done', meta: failed ? 'Failed' : 'Done' }];
         }
         return [];
       }
       if (itemType === 'agent_message') {
         const text = String(item.text ?? '').trim();
         if (!text) return [];
-        // commentary 与 final_answer 都会成为 text.done，后者会覆盖前者
+        // Both commentary and final_answer become text.done; the latter overrides the former
         return [{ type: 'text.done', html: textToHtml(text) }];
       }
       return [];

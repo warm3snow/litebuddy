@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 describe('Workspace', () => {
-  test('ensure 创建 workspace / uploads / outputs / tmp / logs / agent-hooks', () => {
+  test('ensure creates workspace / uploads / outputs / tmp / logs / agent-hooks', () => {
     const home = useTempHome();
     const ws = new Workspace();
     ws.ensure();
@@ -31,36 +31,36 @@ describe('Workspace', () => {
     expect(ws.outputsDir(sid)).toBe(join(home, 'outputs', 's1'));
     expect(existsSync(ws.uploadsDir(sid))).toBe(true);
     expect(existsSync(ws.outputsDir(sid))).toBe(true);
-    // outputs 可写
+    // outputs is writable
     const out = join(ws.outputsDir(sid), 'report.md');
     writeFileSync(out, '# report');
     expect(readFileSync(out, 'utf8')).toBe('# report');
   });
 
-  test('stageUploads 复制到 uploads/<sessionId>/，保留中文与空格，重名递增，原文件不动', async () => {
+  test('stageUploads copies to uploads/<sessionId>/, preserves spaces, increments duplicates, keeps source', async () => {
     const home = useTempHome();
     const ws = new Workspace();
     ws.ensure();
     const srcDir = join(home, 'source');
     mkdirSync(srcDir, { recursive: true });
-    const src = join(srcDir, '测试 文件.pdf');
+    const src = join(srcDir, 'Test File.pdf');
     writeFileSync(src, 'PDF-CONTENT');
 
-    const first = await ws.stageUploads('sess-1', [{ kind: 'pdf', path: src, name: '测试 文件.pdf' }]);
-    const dest1 = join(home, 'uploads', 'sess-1', '测试 文件.pdf');
-    expect(first[0]).toMatchObject({ kind: 'pdf', name: '测试 文件.pdf', path: dest1 });
+    const first = await ws.stageUploads('sess-1', [{ kind: 'pdf', path: src, name: 'Test File.pdf' }]);
+    const dest1 = join(home, 'uploads', 'sess-1', 'Test File.pdf');
+    expect(first[0]).toMatchObject({ kind: 'pdf', name: 'Test File.pdf', path: dest1 });
     expect(readFileSync(dest1, 'utf8')).toBe('PDF-CONTENT');
     expect(existsSync(src)).toBe(true);
 
-    const second = await ws.stageUploads('sess-1', [{ kind: 'pdf', path: src, name: '测试 文件.pdf' }]);
-    expect(second[0].name).toBe('测试 文件 (2).pdf');
+    const second = await ws.stageUploads('sess-1', [{ kind: 'pdf', path: src, name: 'Test File.pdf' }]);
+    expect(second[0].name).toBe('Test File (2).pdf');
     expect(readFileSync(second[0].path, 'utf8')).toBe('PDF-CONTENT');
 
-    const third = await ws.stageUploads('sess-1', [{ kind: 'pdf', path: src, name: '测试 文件.pdf' }]);
-    expect(third[0].name).toBe('测试 文件 (3).pdf');
+    const third = await ws.stageUploads('sess-1', [{ kind: 'pdf', path: src, name: 'Test File.pdf' }]);
+    expect(third[0].name).toBe('Test File (3).pdf');
   });
 
-  test('stageUploads 清洗文件名，防止路径穿越；源文件不存在时原样返回', async () => {
+  test('stageUploads sanitizes file names against traversal and returns missing sources as-is', async () => {
     const home = useTempHome();
     const ws = new Workspace();
     ws.ensure();
@@ -74,13 +74,13 @@ describe('Workspace', () => {
     const missing = await ws.stageUploads('sess-2', [{ kind: 'file', path: join(home, 'nope.txt'), name: 'nope.txt' }]);
     expect(missing[0].path).toBe(join(home, 'nope.txt'));
 
-    // session id 中的 ../ 被 safeSessionId 清理，目录不会跳出 uploads/
+    // ../ in session id is sanitized by safeSessionId so directory stays under uploads/
     const weird = ws.uploadsDir('../../escape');
     expect(weird.startsWith(join(home, 'uploads'))).toBe(true);
     expect(safeSessionId('../etc/passwd')).not.toContain('/');
   });
 
-  test('cleanupTmp 只删 7 天前的 tmp 文件，不动新文件与 uploads/outputs', async () => {
+  test('cleanupTmp removes only tmp files older than 7 days; keeps new files and uploads/outputs', async () => {
     useTempHome();
     const ws = new Workspace();
     ws.ensure();

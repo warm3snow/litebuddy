@@ -3,9 +3,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 /**
- * macOS GUI 应用（Finder / Dock / DMG 启动）默认 PATH 只有 /usr/bin:/bin:/usr/sbin:/sbin，
- * 不包含 /usr/local/bin、~/.local/bin 等常见 CLI 安装目录。这里统一补齐，
- * 既用于检测 Agent CLI，也用于 spawn 时传给子进程（脚本型 CLI 的 shebang #!/usr/bin/env node 需要）。
+ * macOS GUI apps (launched from Finder / Dock / DMG) only get PATH=/usr/bin:/bin:/usr/sbin:/sbin,
+ * which misses common CLI install dirs like /usr/local/bin and ~/.local/bin. Augment PATH here
+ * for both agent CLI detection and spawned child processes (script CLIs need #!/usr/bin/env node).
  */
 export function commonBinDirs(home: string = homedir()): string[] {
   return [
@@ -49,7 +49,7 @@ export function augmentedEnv(
 
 function isExecutable(file: string): boolean {
   try {
-    // 注意：Bun 在 macOS 上 accessSync(file, X_OK) 对 0644 文件也会通过，这里直接检查执行位
+    // Note: Bun on macOS passes accessSync(file, X_OK) even for 0644 files, so check execute bits directly
     const st = statSync(file);
     return st.isFile() && (st.mode & 0o111) !== 0;
   } catch {
@@ -80,7 +80,7 @@ export function findExecutable(
   return null;
 }
 
-/** 用补齐后的 PATH 运行 `--version`，避免脚本型 CLI 的 `#!/usr/bin/env node` 找不到 node */
+/** Run `--version` with the augmented PATH so `#!/usr/bin/env node` scripts can find node */
 export function readVersion(bin: string, timeoutMs = 5000): string | undefined {
   try {
     const proc = Bun.spawnSync({

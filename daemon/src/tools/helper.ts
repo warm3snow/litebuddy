@@ -53,7 +53,7 @@ export class HelperClient {
 
   private async start(): Promise<void> {
     const bin = this.resolveBin();
-    if (!existsSync(bin)) throw new Error(`找不到 helper 可执行文件：${bin}（请先运行 helper/build.sh）`);
+    if (!existsSync(bin)) throw new Error(`Helper executable not found: ${bin} (run helper/build.sh first)`);
     const proc = Bun.spawn({
       cmd: [bin],
       stdin: 'pipe',
@@ -85,7 +85,7 @@ export class HelperClient {
         this.proc = null;
         for (const [, p] of this.pending) {
           clearTimeout(p.timer);
-          p.reject(new Error('helper 进程已退出'));
+          p.reject(new Error('Helper process exited'));
         }
         this.pending.clear();
       }
@@ -105,7 +105,7 @@ export class HelperClient {
     this.pending.delete(msg.id);
     clearTimeout(p.timer);
     if (msg.ok) p.resolve(msg.result);
-    else p.reject(new Error(msg.error || 'helper 调用失败'));
+    else p.reject(new Error(msg.error || 'Helper call failed'));
   }
 
   async call(method: string, params: Record<string, unknown> = {}, timeoutMs?: number): Promise<unknown> {
@@ -116,13 +116,13 @@ export class HelperClient {
     }
     const proc = this.proc as unknown as { stdin?: { write(chunk: string): unknown; flush?(): unknown } } | null;
     const stdin = proc?.stdin;
-    if (!stdin || typeof stdin.write !== 'function') throw new Error('helper 未启动');
+    if (!stdin || typeof stdin.write !== 'function') throw new Error('Helper is not running');
     const id = ++this.seq;
     const limit = timeoutMs ?? this.timeoutMs;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`helper 调用超时：${method}`));
+        reject(new Error(`Helper call timed out: ${method}`));
       }, limit);
       this.pending.set(id, { resolve, reject, timer });
       try {
@@ -154,7 +154,7 @@ export class HelperClient {
   close(): void {
     for (const [, p] of this.pending) {
       clearTimeout(p.timer);
-      p.reject(new Error('helper 已关闭'));
+      p.reject(new Error('Helper is closed'));
     }
     this.pending.clear();
     try {

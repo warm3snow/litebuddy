@@ -24,20 +24,20 @@ describe('mcp server (unit)', () => {
     expect(unknown?.error).toMatchObject({ code: -32601 });
   });
 
-  test('tools/call 授权通过后执行，拒绝与异常返回 isError', async () => {
+  test('tools/call executes after authorization; deny and errors return isError', async () => {
     const srv = createMcpServer({
       tools: [
         echoTool,
-        { name: 'boom', description: 'x', inputSchema: { type: 'object' }, handler: async () => { throw new Error('炸了'); } },
+        { name: 'boom', description: 'x', inputSchema: { type: 'object' }, handler: async () => { throw new Error('boom'); } },
       ],
-      authorize: async (tool) => (tool === 'echo' ? { allow: true } : { allow: false, reason: '用户拒绝' }),
+      authorize: async (tool) => (tool === 'echo' ? { allow: true } : { allow: false, reason: 'User denied' }),
     });
     const ok = await srv.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'echo', arguments: { text: 'hi' } } });
     expect(JSON.parse((ok?.result as { content: Array<{ text: string }> }).content[0].text)).toEqual({ echoed: 'hi' });
 
     const denied = await srv.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'boom', arguments: {} } });
     expect(denied?.result).toMatchObject({ isError: true });
-    expect((denied?.result as { content: Array<{ text: string }> }).content[0].text).toContain('用户拒绝');
+    expect((denied?.result as { content: Array<{ text: string }> }).content[0].text).toContain('User denied');
 
     const srv2 = createMcpServer({ tools: [echoTool], authorize: async () => ({ allow: true }), });
     const missing = await srv2.handle({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'nope', arguments: {} } });
@@ -46,7 +46,7 @@ describe('mcp server (unit)', () => {
 });
 
 describe('litebuddy-mcp stdio (integration)', () => {
-  test('initialize → tools/list → tools/call（allow 与 deny）', async () => {
+  test('initialize -> tools/list -> tools/call (allow and deny)', async () => {
     const seen: Array<{ tool: string; token: string | null }> = [];
     const authServer = Bun.serve({
       hostname: '127.0.0.1',
@@ -55,7 +55,7 @@ describe('litebuddy-mcp stdio (integration)', () => {
         const token = req.headers.get('x-lb-token');
         const body = (await req.json()) as { tool: string };
         seen.push({ tool: body.tool, token });
-        if (body.tool === 'computer_open_app') return Response.json({ allow: false, reason: '测试拒绝' });
+        if (body.tool === 'computer_open_app') return Response.json({ allow: false, reason: 'Test denied' });
         return Response.json({ allow: true });
       },
     });
@@ -120,10 +120,10 @@ describe('litebuddy-mcp stdio (integration)', () => {
       expect(names).toContain('memory_propose');
       expect(names).toContain('decision_record');
 
-      send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'computer_open_app', arguments: { name: '备忘录' } } });
+      send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'computer_open_app', arguments: { name: 'Notes' } } });
       const denied = await next();
       expect((denied.result as { isError?: boolean }).isError).toBe(true);
-      expect((denied.result as { content: Array<{ text: string }> }).content[0].text).toContain('测试拒绝');
+      expect((denied.result as { content: Array<{ text: string }> }).content[0].text).toContain('Test denied');
 
       send({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'computer_list_windows', arguments: {} } });
       const ok = await next();

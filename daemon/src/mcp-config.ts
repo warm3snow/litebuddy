@@ -9,7 +9,7 @@ export interface McpConfigOptions {
   token: string;
 }
 
-/** 如何启动 litebuddy-mcp：开发期用当前 bun 跑 TS；打包后由 LITEBUDDY_MCP_BIN 指向编译产物 */
+/** How to launch litebuddy-mcp: run TS with current bun in dev; LITEBUDDY_MCP_BIN points to compiled binary in releases */
 export function mcpServerCommand(): { command: string; args: string[] } {
   const bin = process.env.LITEBUDDY_MCP_BIN;
   if (bin) return { command: bin, args: [] };

@@ -10,8 +10,8 @@ export function nowHM() {
 }
 
 export function fmtDur(ms) {
-  if (!Number.isFinite(ms) || ms < 0) return '0 秒';
-  return ms < 60000 ? (ms / 1000).toFixed(1) + ' 秒' : Math.floor(ms / 60000) + ' 分 ' + Math.round((ms % 60000) / 1000) + ' 秒';
+  if (!Number.isFinite(ms) || ms < 0) return '0s';
+  return ms < 60000 ? (ms / 1000).toFixed(1) + 's' : Math.floor(ms / 60000) + 'm ' + Math.round((ms % 60000) / 1000) + 's';
 }
 
 export function scrollBottom(chat, smooth = true) {
@@ -58,8 +58,8 @@ export function renderWelcome(chat) {
       <div class="empty-logo">
         <svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
       </div>
-      <h3>有什么可以帮你？</h3>
-      <p>把文件或截图拖进来，或者直接告诉我要做什么。例如：「打开备忘录，新建一条今天待办」。</p>
+      <h3>What can I help with?</h3>
+      <p>Drop files or screenshots here, or just tell me what to do. For example: "Open Notes and create a todo for today".</p>
     </div>`;
 }
 
@@ -72,12 +72,12 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {} } =
       <div class="agent-head">
         <span class="agent-name">LiteBuddy</span>
         <span class="agent-time">${nowHM()}</span>
-        <span class="agent-badge" style="display:none">已完成</span>
+        <span class="agent-badge" style="display:none">Done</span>
       </div>
       <div class="run">
         <div class="run-head">
           <span class="run-ico"><span class="spinner"></span></span>
-          <span class="run-status">运行中 · 正在处理</span>
+          <span class="run-status">Running · working</span>
           <span class="run-model">${esc(model)}</span>
         </div>
         <div class="steps"></div>
@@ -185,12 +185,12 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {} } =
             <span class="live-tag"></span>
           </div>
           <div class="live-body" style="padding:0;background:#0f0e0d">
-            <img alt="实时预览" style="display:block;width:100%;height:auto;max-height:260px;object-fit:contain">
+            <img alt="Live preview" style="display:block;width:100%;height:auto;max-height:260px;object-fit:contain">
           </div>`;
         answerSlot.prepend(live);
       }
       live.querySelector('.live-url').textContent = frame.caption || '';
-      live.querySelector('.live-tag').textContent = (frame.kind === 'screen' ? 'screen' : 'browser') + ' · 实时';
+      live.querySelector('.live-tag').textContent = (frame.kind === 'screen' ? 'screen' : 'browser') + ' · live';
       const img = live.querySelector('img');
       if (frame.dataUrl) img.src = frame.dataUrl;
       scrollBottom(chat);
@@ -200,8 +200,8 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {} } =
         ? '<span class="run-ok">✓</span>'
         : '<span class="run-ok" style="color:var(--danger)">✕</span>';
       runStatus.textContent = ok
-        ? `已完成 · ${steps ?? stepCount} 步 · ${fmtDur(durationMs)}`
-        : `失败 · ${error || '运行出错'}`;
+        ? `Done · ${steps ?? stepCount} steps · ${fmtDur(durationMs)}`
+        : `Failed · ${error || 'Run failed'}`;
       if (ok) badge.style.display = '';
     },
   };
@@ -213,15 +213,15 @@ export function createApprovalCard(req, onRespond) {
   wrap.innerHTML = `<div class="perm ${isMemory ? 'memory' : ''}">
     <div class="perm-top">
       <span class="perm-ico">${isMemory ? 'M' : '!'}</span>
-      <span class="perm-heading">${isMemory ? '长期记忆 · 需要你的确认' : '高风险操作 · 需要你的确认'}</span>
+      <span class="perm-heading">${isMemory ? 'Long-term memory · needs your confirmation' : 'High-risk action · needs your confirmation'}</span>
       <span class="perm-tool">${esc(isMemory ? 'memory' : req.tool)}</span>
     </div>
     <div class="perm-title">${esc(req.title)}</div>
     <div class="perm-target">${esc(req.target)}</div>
     ${req.detail ? `<div class="toast-body" style="margin-top:7px">${esc(req.detail)}</div>` : ''}
     <div class="perm-actions">
-      <button class="pbtn primary" type="button" data-act="allow">${isMemory ? '同意写入' : '允许执行'}</button>
-      <button class="pbtn ghost" type="button" data-act="deny">${isMemory ? '忽略' : '拒绝'}</button>
+      <button class="pbtn primary" type="button" data-act="allow">${isMemory ? 'Approve write' : 'Allow'}</button>
+      <button class="pbtn ghost" type="button" data-act="deny">${isMemory ? 'Ignore' : 'Deny'}</button>
     </div>
   </div>`;
   const card = wrap.firstElementChild;
@@ -241,33 +241,33 @@ export function resolveApprovalCard(card, action) {
   resolved.className = 'perm-resolved' + (allow ? '' : ' deny');
   const label = allow
     ? isMemory
-      ? '已确认写入记忆'
-      : '已允许'
+      ? 'Memory write approved'
+      : 'Allowed'
     : action === 'timeout'
       ? isMemory
-        ? '确认超时，未修改记忆'
-        : '确认超时已拒绝'
+        ? 'Timed out; memory unchanged'
+        : 'Timed out; denied'
       : action === 'cancelled'
-        ? '已取消'
+        ? 'Cancelled'
         : isMemory
-          ? '已忽略，未修改记忆'
-          : '已拒绝';
-  resolved.innerHTML = `<span>${allow ? '✓' : '✕'}</span>${label}：${esc(card.__req?.title ?? '')}`;
+          ? 'Ignored; memory unchanged'
+          : 'Denied';
+  resolved.innerHTML = `<span>${allow ? '✓' : '✕'}</span>${label}: ${esc(card.__req?.title ?? '')}`;
   card.replaceWith(resolved);
 }
 
 
 const ART_LABELS = {
-  image: '图片',
+  image: 'Image',
   pdf: 'PDF',
-  doc: '文档',
-  sheet: '表格',
-  slide: '演示文稿',
-  code: '代码',
-  archive: '压缩包',
-  audio: '音频',
-  video: '视频',
-  other: '文件',
+  doc: 'Document',
+  sheet: 'Spreadsheet',
+  slide: 'Slides',
+  code: 'Code',
+  archive: 'Archive',
+  audio: 'Audio',
+  video: 'Video',
+  other: 'File',
 };
 
 function fmtSize(bytes) {
@@ -299,8 +299,8 @@ export function renderArtifactList(container, items, handlers = {}) {
         <div class="art-meta">${esc([label, size].filter(Boolean).join(' · '))}</div>
       </div>
       <div class="art-actions">
-        <button class="pbtn primary art-open" type="button">打开</button>
-        <button class="pbtn art-download" type="button">下载</button>
+        <button class="pbtn primary art-open" type="button">Open</button>
+        <button class="pbtn art-download" type="button">Download</button>
       </div>`;
     card.addEventListener('click', (e) => {
       if (e.target.closest('.art-download')) {

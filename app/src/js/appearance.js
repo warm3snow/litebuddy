@@ -1,4 +1,4 @@
-const LABELS = { system: '跟随系统', light: '浅色', dark: '深色' };
+const LABELS = { system: 'System', light: 'Light', dark: 'Dark' };
 
 export function initAppearance({ saveConfig }) {
   const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -15,8 +15,8 @@ export function initAppearance({ saveConfig }) {
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
     const label = LABELS[mode] ?? LABELS.system;
-    btn.title = `外观：${label}`;
-    btn.setAttribute('aria-label', `外观：${label}`);
+    btn.title = `Appearance: ${label}`;
+    btn.setAttribute('aria-label', `Appearance: ${label}`);
     pop.querySelectorAll('.ap-item').forEach((b) => {
       const on = b.dataset.mode === mode;
       b.classList.toggle('on', on);

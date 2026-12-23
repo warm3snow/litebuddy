@@ -104,7 +104,7 @@ function extractPathCandidates(text: string): string[] {
   const candidates: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(cleaned))) {
-    let raw = m[0].replace(/[.,;:!?，。；：！？)）\]】"'`]+$/g, '');
+    let raw = m[0].replace(/[.,;:!?)\]"'`]+$/g, '');
     if (!raw) continue;
     if (raw.startsWith('~/.litebuddy/')) raw = join(base, raw.slice('~/.litebuddy/'.length));
     else if (raw.startsWith('$HOME/.litebuddy/')) raw = join(base, raw.slice('$HOME/.litebuddy/'.length));
@@ -123,10 +123,10 @@ export interface CollectArtifactsOptions {
 }
 
 /**
- * 收集本次对话的产物：
- * 1) 会话 outputs 目录下的文件（递归、按修改时间倒序）；
- * 2) 回答文本中提到的 ~/.litebuddy/... 本地文件路径。
- * 仅接受 litebuddy 数据目录内真实存在的文件，避免把任意系统路径变成可点击产物。
+ * Collect artifacts for this conversation:
+ * 1) files under the session outputs directory (recursive, newest first);
+ * 2) local ~/.litebuddy/... paths mentioned in answer text.
+ * Only accept real files inside the litebuddy data directory so arbitrary system paths never become clickable artifacts.
  */
 export function collectArtifacts(opts: CollectArtifactsOptions): Artifact[] {
   const root = resolve(dataDir());
@@ -134,7 +134,7 @@ export function collectArtifacts(opts: CollectArtifactsOptions): Artifact[] {
   try {
     rootReal = realpathSync(root);
   } catch {
-    /* 数据目录尚未创建时仍按 resolve 路径校验 */
+    /* Data directory may not exist yet; validate against the resolved path */
   }
   const limit = opts.limit ?? 20;
   const found = new Map<string, Artifact>();
@@ -149,7 +149,7 @@ export function collectArtifacts(opts: CollectArtifactsOptions): Artifact[] {
       const name = basename(real);
       found.set(real, { path: real, name, kind: artifactKind(name), size: st.size });
     } catch {
-      /* 文件不存在或不可访问时忽略 */
+      /* Ignore missing or inaccessible files */
     }
   };
 

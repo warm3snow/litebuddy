@@ -33,7 +33,7 @@ export function readDreamState(file: string = paths.dreamStateFile()): DreamStat
   };
 }
 
-/** 距离下一次本地 03:00 的毫秒数 */
+/** Milliseconds until the next 03:00 local time */
 export function msUntilNextDream(now: Date = new Date()): number {
   const next = new Date(now);
   next.setHours(DREAM_HOUR, 0, 0, 0);
@@ -64,14 +64,14 @@ export interface DreamResult {
 
 function logLine(ch: DreamChange): string {
   const label = MEMORY_CATEGORY_LABELS[ch.category] ?? ch.category;
-  return `- ${ch.action} [${label}] ${ch.text}（topic: ${ch.topic}）\n`;
+  return `- ${ch.action} [${label}] ${ch.text} (topic: ${ch.topic})\n`;
 }
 
 /**
- * Dream：把尚未沉淀的用户决策合并进 MEMORY.md。
- * - 同一 topic 以最新决定为准，更新旧条目（固定 id，不堆叠）；
- * - 重复文本合并；单次高风险操作审批不进入长期记忆；
- * - 容量满时跳过并记录；不删除用户已有记忆。
+ * Dream: merge undigested user decisions into MEMORY.md.
+ * - Latest decision per topic wins and updates the old entry (stable id, no stacking);
+ * - Duplicate text is merged; one-off high-risk approvals stay out of long-term memory;
+ * - When capacity is full, skip and log; never delete existing user memory.
  */
 export function runDream(opts: DreamOptions): DreamResult {
   const now = opts.now ?? new Date();
@@ -133,7 +133,7 @@ export function runDream(opts: DreamOptions): DreamResult {
   else lines.push('\n');
   lines.push(`## ${summary.date} ${time}\n`);
   lines.push(
-    `- 读取未沉淀决策 ${summary.decisions} 条，涉及 ${summary.topics} 个主题：新增 ${summary.added} · 更新 ${summary.updated} · 无变化 ${summary.unchanged} · 跳过一次性 ${summary.skippedOneOff} · 容量已满跳过 ${summary.skippedFull}\n`
+    `- Processed ${summary.decisions} undigested decisions across ${summary.topics} topics: added ${summary.added} · updated ${summary.updated} · unchanged ${summary.unchanged} · skipped one-off ${summary.skippedOneOff} · skipped full ${summary.skippedFull}\n`
   );
   for (const ch of changes) {
     if (ch.action === 'added' || ch.action === 'updated' || ch.action === 'skipped-full') lines.push(logLine(ch));
@@ -165,7 +165,7 @@ export interface DreamRunnerOptions {
 }
 
 /**
- * 每晚本地 03:00 运行 Dream；启动时若发现错过 03:00 的未沉淀决策会补跑一次。
+ * Runs Dream at 03:00 local time every night; on startup, catches up once if decisions before 03:00 were missed.
  */
 export class DreamRunner {
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -199,7 +199,7 @@ export class DreamRunner {
     try {
       runDream({ memory: this.opts.memory, decisions: this.opts.decisions, stateFile: this.opts.stateFile, logFile: this.opts.logFile, now: this.now() });
     } catch (err) {
-      console.error('[dream] 运行失败：', err instanceof Error ? err.message : err);
+      console.error('[dream] run failed:', err instanceof Error ? err.message : err);
     }
     this.opts.onState?.(this.state());
   }

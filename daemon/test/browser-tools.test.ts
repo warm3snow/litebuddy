@@ -2,19 +2,19 @@ import { describe, expect, test } from 'bun:test';
 import { buildBrowserTools, formatSnapshot, refSelector, truncateText, BrowserSession } from '../src/tools/browser';
 
 describe('browser helpers', () => {
-  test('refSelector 生成安全选择器', () => {
+  test('refSelector builds a safe selector', () => {
     expect(refSelector('e12')).toBe('[data-lb-ref="e12"]');
     expect(refSelector('e"1')).toBe('[data-lb-ref="e\\"1"]');
   });
 
-  test('truncateText 按长度截断并追加标记', () => {
+  test('truncateText truncates by length and appends marker', () => {
     expect(truncateText('hello', 10)).toBe('hello');
     const out = truncateText('abcdefghijklmnopqrstuvwxyz', 10);
     expect(out.startsWith('abcdefghij')).toBe(true);
-    expect(out).toContain('已截断');
+    expect(out).toContain('truncated');
   });
 
-  test('formatSnapshot 包含 URL、标题、元素与正文', () => {
+  test('formatSnapshot includes URL, title, elements and body', () => {
     const s = formatSnapshot({
       url: 'https://example.com',
       title: 'Example Domain',
@@ -22,13 +22,13 @@ describe('browser helpers', () => {
       bodyText: 'This domain is for use in examples.',
     });
     expect(s).toContain('URL: https://example.com');
-    expect(s).toContain('标题: Example Domain');
+    expect(s).toContain('Title: Example Domain');
     expect(s).toContain('[e0] a "Learn more"');
     expect(s).toContain('This domain is for use in examples.');
-    expect(formatSnapshot({ url: 'x', title: 'y', elements: [], bodyText: '' })).toContain('(无)');
+    expect(formatSnapshot({ url: 'x', title: 'y', elements: [], bodyText: '' })).toContain('(none)');
   });
 
-  test('buildBrowserTools 暴露 9 个工具且 schema 正确', () => {
+  test('buildBrowserTools exposes 9 tools with correct schemas', () => {
     const tools = buildBrowserTools(new BrowserSession());
     expect(tools.map((t) => t.name)).toEqual([
       'browser_open',
@@ -49,7 +49,7 @@ describe('browser helpers', () => {
     expect(open.inputSchema).toMatchObject({ required: ['url'] });
   });
 
-  test('参数校验：browser_open 只接受 http/https；browser_click 需要 ref', async () => {
+  test('validation: browser_open accepts only http/https; browser_click requires ref', async () => {
     const session = new BrowserSession();
     const tools = buildBrowserTools(session);
     const open = tools.find((t) => t.name === 'browser_open')!;

@@ -8,17 +8,17 @@ export function clipSummary(text, max = 20) {
   return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : chars.join('');
 }
 
-/** 系统通知简介（≤20 字）：任务标题 + 任务状态 */
+/** Short system notification summary (<=20 chars): status + task title */
 export function notificationSummary(msg) {
-  const status = msg.kind === 'done' ? '已完成' : msg.kind === 'error' ? '出错' : '需确认';
+  const status = msg.kind === 'done' ? 'Done' : msg.kind === 'error' ? 'Error' : 'Confirm';
   const raw = String(msg.taskTitle || msg.sessionTitle || '').replace(/\s+/g, ' ').trim();
   const task =
-    raw && !['任务完成', '任务出错', '需要你确认一项高风险操作'].includes(raw)
+    raw && !['Task complete', 'Task failed', 'High-risk action needs your confirmation'].includes(raw)
       ? raw
       : msg.kind === 'approval'
-        ? '操作审批'
-        : '任务';
-  return clipSummary(`${task} · ${status}`, 20);
+        ? 'approval'
+        : 'task';
+  return clipSummary(`${status}: ${task}`, 20);
 }
 
 function systemNotify(msg, summary) {
@@ -63,14 +63,14 @@ export function createNotifier({ onRespond, onOpenSession, onOpenApproval }) {
     if (key && approvalToasts.has(key)) return approvalToasts.get(key);
     const node = document.createElement('div');
     node.className = 'toast ' + kind;
-    const label = kindText || (kind === 'approve' ? '需要确认' : kind === 'error' ? '出错' : '已完成');
+    const label = kindText || (kind === 'approve' ? 'Confirmation' : kind === 'error' ? 'Error' : 'Done');
     node.innerHTML = `
       <div class="toast-head">
         <span class="toast-logo">${SPARK_SMALL}</span>
         <span class="toast-app">LiteBuddy</span>
         <span class="toast-kind">${label}</span>
       </div>
-      ${kind === 'approve' ? '<button class="toast-x" type="button" title="收起">×</button>' : ''}
+      ${kind === 'approve' ? '<button class="toast-x" type="button" title="Dismiss">×</button>' : ''}
       <div class="toast-main">
         <div class="toast-title">${esc(title)}</div>
         ${body ? `<div class="toast-body">${esc(body)}</div>` : ''}
@@ -124,18 +124,18 @@ export function createNotifier({ onRespond, onOpenSession, onOpenApproval }) {
 
   function approvalToast({ approvalId, title, body, sessionId, approvalKind = 'risk' }) {
     if (!approvalId) {
-      return pushToast({ kind: 'error', title: title || '需要确认', body, autoDismiss: 10000 });
+      return pushToast({ kind: 'error', title: title || 'Confirmation needed', body, autoDismiss: 10000 });
     }
     const isMemory = approvalKind === 'memory';
     return pushToast({
       kind: 'approve',
       key: approvalId,
-      kindText: isMemory ? '长期记忆' : '需要确认',
-      title: title || (isMemory ? '需要你确认一条长期记忆' : '需要你确认一项高风险操作'),
+      kindText: isMemory ? 'Memory' : 'Confirmation',
+      title: title || (isMemory ? 'Confirm a long-term memory change' : 'High-risk action needs your confirmation'),
       body,
       actions: [
-        { label: isMemory ? '同意写入' : '允许执行', primary: true, onClick: () => onRespond(approvalId, 'allow') },
-        { label: isMemory ? '忽略' : '拒绝', ghost: true, onClick: () => onRespond(approvalId, 'deny') },
+        { label: isMemory ? 'Approve write' : 'Allow', primary: true, onClick: () => onRespond(approvalId, 'allow') },
+        { label: isMemory ? 'Ignore' : 'Deny', ghost: true, onClick: () => onRespond(approvalId, 'deny') },
       ],
       mainClick: () => onOpenApproval(approvalId),
     });
@@ -143,12 +143,12 @@ export function createNotifier({ onRespond, onOpenSession, onOpenApproval }) {
 
   function handleNotify(msg) {
     if (!msg) return;
-    // 任务完成、需要审批、出错都发系统通知（简介 ≤20 字），应用内 toast 保留
+    // Task complete, approval needed, and errors all send a system notification (<=20 chars); in-app toast is kept
     systemNotify(msg, notificationSummary(msg));
     if (msg.kind === 'done') {
       pushToast({
         kind: 'done',
-        title: msg.title || '任务完成',
+        title: msg.title || 'Task complete',
         body: msg.body || '',
         autoDismiss: 6000,
         mainClick: () => onOpenSession(msg.sessionId),
@@ -158,7 +158,7 @@ export function createNotifier({ onRespond, onOpenSession, onOpenApproval }) {
     } else if (msg.kind === 'error') {
       pushToast({
         kind: 'error',
-        title: msg.title || '任务出错',
+        title: msg.title || 'Task failed',
         body: msg.body || '',
         autoDismiss: 10000,
         mainClick: () => onOpenSession(msg.sessionId),

@@ -41,7 +41,7 @@ async function waitFor(cond: () => boolean, ms = 1000): Promise<void> {
 }
 
 describe('hook endpoint', () => {
-  test('PreToolUse hook 对常规 Write 立即返回 allow', async () => {
+  test('PreToolUse hook immediately allows normal Write', async () => {
     const { srv, audit } = setup();
     try {
       const res = await post(`${srv.url}/hook/codebuddy`, {
@@ -58,7 +58,7 @@ describe('hook endpoint', () => {
     }
   });
 
-  test('PreToolUse hook 对 sudo 命令立即返回 deny 并带原因', async () => {
+  test('PreToolUse hook immediately denies sudo with a reason', async () => {
     const { srv, audit } = setup();
     try {
       const res = await post(`${srv.url}/hook/codebuddy`, {
@@ -76,7 +76,7 @@ describe('hook endpoint', () => {
     }
   });
 
-  test('PreToolUse hook 对高风险 rm 挂起，直到 approval.respond(allow) 返回 allow', async () => {
+  test('PreToolUse hook suspends high-risk rm until approval.respond(allow)', async () => {
     const { srv, approvals, msgs, notes, audit } = setup();
     try {
       const fetchPromise = post(`${srv.url}/hook/codebuddy`, {
@@ -99,7 +99,7 @@ describe('hook endpoint', () => {
     }
   });
 
-  test('PreToolUse hook 对高风险操作 respond(deny) 返回 deny', async () => {
+  test('PreToolUse hook denies after respond(deny)', async () => {
     const { srv, approvals } = setup();
     try {
       const fetchPromise = post(`${srv.url}/hook/codebuddy`, {
@@ -113,17 +113,17 @@ describe('hook endpoint', () => {
       const res = await fetchPromise;
       const body = (await res.json()) as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } };
       expect(body.hookSpecificOutput?.permissionDecision).toBe('deny');
-      expect(body.hookSpecificOutput?.permissionDecisionReason).toContain('拒绝');
+      expect(body.hookSpecificOutput?.permissionDecisionReason).toContain('denied');
     } finally {
       srv.stop();
     }
   });
 
-  test('/mcp/authorize 覆盖 allow / deny / confirm', async () => {
+  test('/mcp/authorize covers allow / deny / confirm', async () => {
     const { srv, approvals } = setup();
     try {
       const ok = (await (
-        await post(`${srv.url}/mcp/authorize`, { provider: 'codebuddy', sessionId: 's1', tool: 'computer_click', input: { x: 1, y: 2, app: '备忘录' } })
+        await post(`${srv.url}/mcp/authorize`, { provider: 'codebuddy', sessionId: 's1', tool: 'computer_click', input: { x: 1, y: 2, app: 'Notes' } })
       ).json()) as { allow: boolean };
       expect(ok.allow).toBe(true);
 
@@ -143,13 +143,13 @@ describe('hook endpoint', () => {
       approvals.respond(approvals.pending()[0].id, 'deny');
       const confirmDeny = (await (await pendingFetch).json()) as { allow: boolean; reason?: string };
       expect(confirmDeny.allow).toBe(false);
-      expect(confirmDeny.reason).toContain('拒绝');
+      expect(confirmDeny.reason).toContain('denied');
     } finally {
       srv.stop();
     }
   });
 
-  test('无 token 返回 401；PostToolUse 转发工具事件；/live/frame 广播', async () => {
+  test('returns 401 without token; forwards PostToolUse events; broadcasts /live/frame', async () => {
     const { srv, events, msgs } = setup();
     try {
       const unauth = await fetch(`${srv.url}/hook/codebuddy`, { method: 'POST', body: '{}' });
@@ -173,7 +173,7 @@ describe('hook endpoint', () => {
     }
   });
 
-  test('normalizeHookPayload 兼容多种字段命名', () => {
+  test('normalizeHookPayload supports multiple field naming styles', () => {
     expect(
       normalizeHookPayload({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, session_id: 's' })
     ).toMatchObject({ event: 'PreToolUse', tool: 'Bash', input: { command: 'ls' }, sessionId: 's' });

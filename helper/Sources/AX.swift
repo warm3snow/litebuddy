@@ -138,7 +138,7 @@ private func axActions(_ el: AXUIElement) -> [String] {
 
 func uiTree(app: String?, maxDepth: Int, maxNodes: Int) -> [String: Any] {
     guard let pid = app.flatMap({ findRunningApp(name: $0)?.processIdentifier }) ?? NSWorkspace.shared.frontmostApplication?.processIdentifier else {
-        return ["app": "", "nodes": [], "error": "找不到目标 App"]
+        return ["app": "", "nodes": [], "error": "Target app not found"]
     }
     let appName = NSRunningApplication(processIdentifier: pid)?.localizedName ?? app ?? ""
     axCache.removeAll()

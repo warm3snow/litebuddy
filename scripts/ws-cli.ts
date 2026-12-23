@@ -1,7 +1,7 @@
 /**
- * 简易 WS 调试客户端：
+ * Simple WS debug client:
  *   bun run scripts/ws-cli.ts "<ws url with token>" "<prompt>" [allow|deny]
- * 收到 approval.request 时按第三个参数自动回复（默认不回复）。
+ * Auto-replies to approval.request with the third argument (does not reply by default).
  */
 const [, , wsUrl, prompt, approvalAction] = process.argv;
 if (!wsUrl || !prompt) {

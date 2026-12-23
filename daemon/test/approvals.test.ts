@@ -12,15 +12,15 @@ function setup(opts: { timeoutMs?: number } = {}) {
 }
 
 describe('ApprovalQueue', () => {
-  test('confirm 推送 approval.request 与 notify，respond(allow) 返回 allow', async () => {
+  test('confirm broadcasts approval.request and notify; respond(allow) returns allow', async () => {
     const { msgs, notes, queue } = setup();
     const p = queue.ask({
       sessionId: 's1',
       provider: 'codebuddy',
       tool: 'Bash',
-      title: '执行终端命令',
+      title: 'Run terminal command',
       target: 'rm -rf ~/Downloads/old.dmg',
-      detail: '将删除含高风险',
+      detail: 'Will delete a high-risk file',
     });
     const req = msgs.find((m) => m.type === 'approval.request');
     expect(req).toMatchObject({ type: 'approval.request', tool: 'Bash', sessionId: 's1' });
@@ -33,7 +33,7 @@ describe('ApprovalQueue', () => {
     expect(msgs.some((m) => m.type === 'approval.resolved' && m.action === 'allow')).toBe(true);
   });
 
-  test('respond(deny) 返回 deny 并广播 resolved', async () => {
+  test('respond(deny) returns deny and broadcasts resolved', async () => {
     const { msgs, queue } = setup();
     const p = queue.ask({ sessionId: 's1', provider: 'claude', tool: 'Bash', title: 't', target: 'x' });
     const req = msgs.find((m) => m.type === 'approval.request');
@@ -43,7 +43,7 @@ describe('ApprovalQueue', () => {
     expect(msgs.some((m) => m.type === 'approval.resolved' && m.action === 'deny')).toBe(true);
   });
 
-  test('超时自动拒绝并通知', async () => {
+  test('timeout auto-denies and notifies', async () => {
     const { msgs, notes, queue } = setup({ timeoutMs: 20 });
     const action = await queue.ask({ sessionId: 's1', provider: 'codex', tool: 'Bash', title: 't', target: 'x' });
     expect(action).toBe('timeout');
@@ -52,7 +52,7 @@ describe('ApprovalQueue', () => {
     expect(queue.pending()).toHaveLength(0);
   });
 
-  test('cancel(sessionId) 清理该会话挂起项', async () => {
+  test('cancel(sessionId) clears pending items for that session', async () => {
     const { msgs, queue } = setup();
     const p1 = queue.ask({ sessionId: 's1', provider: 'codebuddy', tool: 'Bash', title: 't', target: 'x' });
     const p2 = queue.ask({ sessionId: 's2', provider: 'codebuddy', tool: 'Bash', title: 't', target: 'y' });
@@ -65,7 +65,7 @@ describe('ApprovalQueue', () => {
     expect(await p2).toBe('allow');
   });
 
-  test('onRequest 监听器收到 approval.request（兼容旧用法）', async () => {
+  test('onRequest listener receives approval.request (legacy compatibility)', async () => {
     const { queue } = setup();
     const pushed: ServerMsg[] = [];
     queue.onRequest((m) => pushed.push(m));
@@ -75,7 +75,7 @@ describe('ApprovalQueue', () => {
     expect(await p).toBe('allow');
   });
 
-  test('onUserDecision 只在用户 respond 时触发（超时/取消不触发）', async () => {
+  test('onUserDecision fires only on user respond, not timeout/cancel', async () => {
     const seen: Array<{ tool: string; action: string }> = [];
     const notifier = new Notifier();
     const queue = new ApprovalQueue({
@@ -86,7 +86,7 @@ describe('ApprovalQueue', () => {
     const p = queue.ask({ sessionId: 's1', provider: 'codebuddy', tool: 'Bash', title: 't', target: 'x' });
     const pushed: ServerMsg[] = [];
     queue.onRequest((m) => pushed.push(m));
-    // 重新获取 id：request 已在 ask 内广播；直接用 pending
+    // Get id again: request was already broadcast in ask; read from pending
     const id = queue.pending()[0].id;
     queue.respond(id, 'deny');
     expect(await p).toBe('deny');

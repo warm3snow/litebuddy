@@ -27,7 +27,7 @@ function messagesFor(sid: string) {
   }
   return list;
 }
-let memorySoul = '# LiteBuddy\n\n我是 LiteBuddy，先理解目标，再直接动手把事情做完。\n';
+let memorySoul = '# LiteBuddy\n\nI am LiteBuddy: understand the goal first, then get things done.\n';
 let memoryEntries: MemoryEntry[] = [];
 let pendingDecisions: Array<{ topic: string; category: MemoryCategory; decision: string }> = [];
 let lastDream: DreamSummary | null = null;
@@ -80,7 +80,7 @@ const srv = startServer({
       case 'session.resume': {
         const s = sessions.find((x) => x.id === msg.id);
         if (!s) {
-          srv.send(ws, { type: 'error', code: 'session_not_found', message: '会话不存在' });
+          srv.send(ws, { type: 'error', code: 'session_not_found', message: 'Session not found' });
         } else {
           srv.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: s.running });
           srv.send(ws, {
@@ -105,7 +105,7 @@ const srv = startServer({
           };
           srv.broadcast(memoryState());
         } else {
-          srv.send(ws, { type: 'error', code: 'memory_failed', message: '记忆不存在' });
+          srv.send(ws, { type: 'error', code: 'memory_failed', message: 'Memory not found' });
         }
         break;
       }
@@ -147,7 +147,7 @@ function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assista
   srv.broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: 1200, steps });
   if (assistantContent) messagesFor(sid).push({ role: 'assistant', content: assistantContent, createdAt: Date.now() });
   const s = sessions.find((x) => x.id === sid);
-  srv.broadcast({ type: 'notify', kind: 'done', sessionId: sid, taskTitle: s?.title || '', title: '任务完成', body: `已完成 ${steps} 个步骤` });
+  srv.broadcast({ type: 'notify', kind: 'done', sessionId: sid, taskTitle: s?.title || '', title: 'Task complete', body: `Completed ${steps} steps` });
   if (s) s.running = false;
   srv.send(ws, { type: 'sessions.state', sessions });
 }
@@ -155,21 +155,21 @@ function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assista
 async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.send' }>) {
   const sid = msg.sessionId ?? `s-${Date.now()}`;
   if (!msg.sessionId) {
-    sessions.unshift({ id: sid, provider: msg.provider ?? 'codebuddy', title: msg.text.slice(0, 24) || '新对话', running: true, createdAt: Date.now() });
+    sessions.unshift({ id: sid, provider: msg.provider ?? 'codebuddy', title: msg.text.slice(0, 24) || 'New chat', running: true, createdAt: Date.now() });
   }
   const provider = msg.provider ?? sessions.find((s) => s.id === sid)?.provider ?? 'codebuddy';
   messagesFor(sid).push({ role: 'user', content: msg.text, createdAt: Date.now() });
-  if (/生成.*(文件|报告)|artifact/i.test(msg.text)) {
+  if (/generate.*(file|report)|artifact/i.test(msg.text)) {
     const home = process.env.HOME || '/Users/demo';
     sessionArtifacts.set(sid, [
-      { path: `${home}/.litebuddy/outputs/${sid}/季度报告.md`, name: '季度报告.md', kind: 'doc', size: 2048 },
+      { path: `${home}/.litebuddy/outputs/${sid}/quarterly-report.md`, name: 'quarterly-report.md', kind: 'doc', size: 2048 },
       { path: `${home}/.litebuddy/outputs/${sid}/chart.png`, name: 'chart.png', kind: 'image', size: 4096 },
     ]);
   }
   srv.broadcast({ type: 'run.start', sessionId: sid, provider });
 
-  if (/dream|沉淀/i.test(msg.text)) {
-    srv.broadcast({ type: 'step.start', id: `dream-${sid}`, code: 'think', title: 'Dream 沉淀记忆', meta: 'dream', detail: `处理 ${pendingDecisions.length} 条决策` });
+  if (/dream|distill/i.test(msg.text)) {
+    srv.broadcast({ type: 'step.start', id: `dream-${sid}`, code: 'think', title: 'Dream memory consolidation', meta: 'dream', detail: `Processing ${pendingDecisions.length} decisions` });
     await sleep(100);
     let added = 0;
     const seenTopics = new Set<string>();
@@ -193,28 +193,28 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
       skippedOneOff: 0,
     };
     srv.broadcast(memoryState());
-    srv.broadcast({ type: 'step.update', id: `dream-${sid}`, status: 'done', meta: `新增 ${added} 条` });
-    srv.broadcast({ type: 'text.done', html: `<p>Dream 完成：新增 ${added} 条记忆。</p>` });
-    finish(ws, sid, 1, true, `<p>Dream 完成：新增 ${added} 条记忆。</p>`);
+    srv.broadcast({ type: 'step.update', id: `dream-${sid}`, status: 'done', meta: `Added ${added}` });
+    srv.broadcast({ type: 'text.done', html: `<p>Dream complete: added ${added} memories.</p>` });
+    finish(ws, sid, 1, true, `<p>Dream complete: added ${added} memories.</p>`);
     return;
   }
 
-  if (/决定|记住|用分段/.test(msg.text)) {
-    const fact = msg.text.replace(/[，,]?\s*(就这样|已经)?决定.*$/, '').trim() || msg.text;
-    srv.broadcast({ type: 'step.start', id: `m1-${sid}`, code: 'think', title: '记录用户决策', meta: 'decision_record', detail: fact });
+  if (/decide|remember|paragraph/i.test(msg.text)) {
+    const fact = msg.text.replace(/[,.]?\s*(final decision|decided)\.?.*$/i, '').trim() || msg.text;
+    srv.broadcast({ type: 'step.start', id: `m1-${sid}`, code: 'think', title: 'Record user decision', meta: 'decision_record', detail: fact });
     await sleep(100);
     pendingDecisions.push({ topic: `decision-${pendingDecisions.length + 1}`, category: 'preference', decision: fact });
     srv.broadcast(memoryState());
-    srv.broadcast({ type: 'step.update', id: `m1-${sid}`, status: 'done', meta: '已写入决策日志' });
-    srv.broadcast({ type: 'text.done', html: `<p>已记录这个决策：<strong>${fact}</strong>。今晚 03:00 的 Dream 会沉淀到长期记忆。</p>` });
-    finish(ws, sid, 1, true, `<p>已记录这个决策：<strong>${fact}</strong>。今晚 03:00 的 Dream 会沉淀到长期记忆。</p>`);
+    srv.broadcast({ type: 'step.update', id: `m1-${sid}`, status: 'done', meta: 'Written to decision log' });
+    srv.broadcast({ type: 'text.done', html: `<p>Recorded this decision: <strong>${fact}</strong>. Tonight's 03:00 Dream will distill it into long-term memory.</p>` });
+    finish(ws, sid, 1, true, `<p>Recorded this decision: <strong>${fact}</strong>. Tonight's 03:00 Dream will distill it into long-term memory.</p>`);
     return;
   }
 
-  if (/删除/.test(msg.text)) {
-    srv.broadcast({ type: 'step.start', id: `s1-${sid}`, code: 'sh', title: '执行终端命令', meta: 'Bash', detail: 'rm -rf ~/Downloads/old.dmg' });
+  if (/delete/i.test(msg.text)) {
+    srv.broadcast({ type: 'step.start', id: `s1-${sid}`, code: 'sh', title: 'Run command', meta: 'Bash', detail: 'rm -rf ~/Downloads/old.dmg' });
     await sleep(120);
-    srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'waiting', meta: '等待确认' });
+    srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'waiting', meta: 'Waiting for confirmation' });
     const id = `ap-${Date.now()}`;
     const request = {
       type: 'approval.request' as const,
@@ -222,9 +222,9 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
       sessionId: sid,
       provider,
       tool: 'Bash',
-      title: '执行终端命令',
+      title: 'Run command',
       target: 'rm -rf ~/Downloads/old.dmg',
-      detail: '将删除 ~/.litebuddy 之外的旧安装包',
+      detail: 'Will delete an old installer outside ~/.litebuddy',
       createdAt: Date.now(),
     };
     srv.broadcast(request);
@@ -234,38 +234,38 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
       sessionId: sid,
       approvalId: id,
       taskTitle: request.title,
-      title: '需要你确认一项高风险操作',
+      title: 'High-risk action needs your confirmation',
       body: `${request.title}\n${request.target}`,
     });
     const action = await new Promise<'allow' | 'deny'>((resolve) => pending.set(id, resolve));
     srv.broadcast({ type: 'approval.resolved', id, action });
     if (action === 'allow') {
-      srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'done', meta: '已执行 · 释放 412 MB' });
-      srv.broadcast({ type: 'text.done', html: '<p>已删除 <strong>~/Downloads</strong> 下的旧安装包，释放 412 MB。</p>' });
-      finish(ws, sid, 1, true, '<p>已删除 <strong>~/Downloads</strong> 下的旧安装包，释放 412 MB。</p>');
+      srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'done', meta: 'Executed · freed 412 MB' });
+      srv.broadcast({ type: 'text.done', html: '<p>Deleted the old installer in <strong>~/Downloads</strong>, freeing 412 MB.</p>' });
+      finish(ws, sid, 1, true, '<p>Deleted the old installer in <strong>~/Downloads</strong>, freeing 412 MB.</p>');
     } else {
-      srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'denied', meta: '已拒绝 · 未执行' });
-      srv.broadcast({ type: 'text.done', html: '<p>好的，删除旧安装包这一步已跳过，没有删除任何文件。</p>' });
-      finish(ws, sid, 1, true, '<p>好的，删除旧安装包这一步已跳过，没有删除任何文件。</p>');
+      srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'denied', meta: 'Denied · not executed' });
+      srv.broadcast({ type: 'text.done', html: '<p>Okay, skipped deleting the old installer; no files were removed.</p>' });
+      finish(ws, sid, 1, true, '<p>Okay, skipped deleting the old installer; no files were removed.</p>');
     }
     return;
   }
 
-  srv.broadcast({ type: 'step.start', id: `s1-${sid}`, code: 'fs', title: '读取文件', meta: 'Read', detail: '/tmp/x' });
+  srv.broadcast({ type: 'step.start', id: `s1-${sid}`, code: 'fs', title: 'Read file', meta: 'Read', detail: '/tmp/x' });
   await sleep(120);
   srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'done', meta: 'ok' });
-  srv.broadcast({ type: 'step.start', id: `s2-${sid}`, code: 'cpu', title: '打开备忘录并新建待办', meta: 'computer_use' });
+  srv.broadcast({ type: 'step.start', id: `s2-${sid}`, code: 'cpu', title: 'Open Notes and create a todo', meta: 'computer_use' });
   await sleep(120);
   srv.broadcast({
     type: 'live.frame',
     kind: 'browser',
     dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-    caption: 'notes.app/今天待办',
+    caption: 'notes.app/today-todo',
   });
-  srv.broadcast({ type: 'step.update', id: `s2-${sid}`, status: 'done', meta: '完成' });
+  srv.broadcast({ type: 'step.update', id: `s2-${sid}`, status: 'done', meta: 'Done' });
   await sleep(100);
-  srv.broadcast({ type: 'text.done', html: '<p>已按你的要求处理完成。</p><ul><li>备忘录已写入 1 条待办</li></ul>' });
-  finish(ws, sid, 2, true, '<p>已按你的要求处理完成。</p><ul><li>备忘录已写入 1 条待办</li></ul>');
+  srv.broadcast({ type: 'text.done', html: '<p>Done as requested.</p><ul><li>1 todo added to Notes</li></ul>' });
+  finish(ws, sid, 2, true, '<p>Done as requested.</p><ul><li>1 todo added to Notes</li></ul>');
 }
 
 process.stdout.write(`MOCK_WS=${srv.url}?token=${token}\n`);

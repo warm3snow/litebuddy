@@ -6,7 +6,7 @@ const DEFAULT_HOTKEYS = {
   newChat: 'Alt+Shift+N',
   sessions: 'Alt+Shift+L',
 };
-const ACTION_LABELS = { toggle: '唤起面板', screenshot: '截取屏幕', file: '添加文件', newChat: '新建会话', sessions: '会话列表' };
+const ACTION_LABELS = { toggle: 'Toggle panel', screenshot: 'Capture screen', file: 'Add file', newChat: 'New chat', sessions: 'Session list' };
 const CONFIG_KEYS = {
   toggle: 'hotkey',
   screenshot: 'screenshotHotkey',
@@ -114,7 +114,7 @@ export function initHotkey({ saveHotkey }) {
   const resetBtn = document.getElementById('hotkeyReset');
   const hint = document.getElementById('hotkeyHint');
   const DEFAULT_HINT =
-    '默认：面板 ⌥⇧Space · 截屏 ⌥⇧S · 文件 ⌥⇧F · 新会话 ⌥⇧N · 列表 ⌥⇧L。窗口内：⌘N 新会话 · ⌘L 会话列表。Esc 取消录制。';
+    'Defaults: panel ⌥⇧Space · screenshot ⌥⇧S · file ⌥⇧F · new chat ⌥⇧N · sessions ⌥⇧L. In window: ⌘N new chat · ⌘L session list. Esc cancels recording.';
   let current = { ...DEFAULT_HOTKEYS };
   let recordingAction = null;
 
@@ -125,19 +125,19 @@ export function initHotkey({ saveHotkey }) {
 
   function updateTitles() {
     const shot = document.getElementById('btnShot');
-    if (shot) shot.title = `截取屏幕（${formatHotkey(current.screenshot)}）`;
+    if (shot) shot.title = `Capture screen (${formatHotkey(current.screenshot)})`;
     const file = document.getElementById('btnFile');
-    if (file) file.title = `添加文件（${formatHotkey(current.file)}）`;
+    if (file) file.title = `Add file (${formatHotkey(current.file)})`;
     const expand = document.getElementById('expandBtn');
     if (expand) {
       const expanded = document.body.dataset.mode === 'expanded';
-      expand.title = expanded ? `收起会话列表（${formatHotkey(current.sessions)}）` : `会话列表（${formatHotkey(current.sessions)}）`;
+      expand.title = expanded ? `Collapse session list (${formatHotkey(current.sessions)})` : `Session list (${formatHotkey(current.sessions)})`;
     }
     const newChat = document.getElementById('newChat');
-    if (newChat) newChat.title = `新建会话（⌘N / ${formatHotkey(current.newChat)}）`;
+    if (newChat) newChat.title = `New chat (⌘N / ${formatHotkey(current.newChat)})`;
     const shortcutHint = document.getElementById('shortcutHint');
     if (shortcutHint) {
-      shortcutHint.textContent = `${formatHotkey(current.screenshot)} 截屏 · ${formatHotkey(current.file)} 文件 · ⌘N 新会话 · ⌘L 列表`;
+      shortcutHint.textContent = `${formatHotkey(current.screenshot)} screenshot · ${formatHotkey(current.file)} file · ⌘N new chat · ⌘L list`;
     }
   }
 
@@ -150,9 +150,9 @@ export function initHotkey({ saveHotkey }) {
       const active = recordingAction === action;
       b.classList.toggle('recording', active);
       if (action === 'toggle') {
-        if (recordLabel) recordLabel.textContent = active ? '请按下快捷键…' : '重新录制';
+        if (recordLabel) recordLabel.textContent = active ? 'Press shortcut…' : 'Record again';
       } else {
-        b.textContent = active ? '请按下快捷键…' : '录制';
+        b.textContent = active ? 'Press shortcut…' : 'Record';
       }
     }
     updateTitles();
@@ -167,13 +167,13 @@ export function initHotkey({ saveHotkey }) {
   async function apply(action, accel) {
     const res = await saveHotkey(action, accel);
     if (res && res.ok === false) {
-      setHint(res.error || '快捷键不可用', 'error');
+      setHint(res.error || 'Shortcut unavailable', 'error');
       render();
       return false;
     }
     current[action] = accel;
     render();
-    setHint(`已保存：${ACTION_LABELS[action]} ${formatHotkey(accel)}`);
+    setHint(`Saved: ${ACTION_LABELS[action]} ${formatHotkey(accel)}`);
     return true;
   }
 
@@ -189,11 +189,11 @@ export function initHotkey({ saveHotkey }) {
     if (isModifierKey(e.key)) return;
     const parsed = acceleratorFromEvent(e);
     if (!parsed) {
-      setHint('不支持的按键，请换一个', 'warn');
+      setHint('Unsupported key; please try another', 'warn');
       return;
     }
     if (parsed.mods.length === 0) {
-      setHint('至少需要一个修饰键（⌥ / ⌘ / ⌃ / ⇧）', 'warn');
+      setHint('At least one modifier key is required (⌥ / ⌘ / ⌃ / ⇧)', 'warn');
       return;
     }
     const hasStrongMod = parsed.mods.includes('Cmd') || parsed.mods.includes('Ctrl');
@@ -201,7 +201,7 @@ export function initHotkey({ saveHotkey }) {
     stopRecording(false);
     apply(action, parsed.accelerator).then((ok) => {
       if (ok && riskyLetter) {
-        setHint('已保存。注意：仅 ⇧ / ⌥ + 字母 会占用该字母的正常输入，建议搭配 ⌘ 或 ⌃。', 'warn');
+        setHint('Saved. Note: ⇧ / ⌥ + letter captures normal typing of that letter; combine with ⌘ or ⌃ instead.', 'warn');
       }
     });
   }
@@ -217,7 +217,7 @@ export function initHotkey({ saveHotkey }) {
       const action = b.dataset.action || 'toggle';
       recordingAction = action;
       render();
-      setHint(`请按下「${ACTION_LABELS[action]}」的新快捷键组合…按 Esc 取消`);
+      setHint(`Press the new shortcut for "${ACTION_LABELS[action]}"… Esc to cancel`);
     });
   }
   resetBtn.addEventListener('click', async (e) => {
@@ -236,7 +236,7 @@ export function initHotkey({ saveHotkey }) {
         }
       } catch (err) {
         const msg = err && typeof err === 'object' && 'message' in err ? err.message : err;
-        setHint(String(msg || '恢复默认快捷键失败'), 'error');
+        setHint(String(msg || 'Failed to restore default shortcuts'), 'error');
         return;
       }
     } else {
@@ -246,7 +246,7 @@ export function initHotkey({ saveHotkey }) {
       await saveHotkey(action, current[action]);
     }
     render();
-    setHint('已恢复默认快捷键');
+    setHint('Restored default shortcuts');
   });
   pop.addEventListener('click', (e) => e.stopPropagation());
   document.addEventListener('click', (e) => {
@@ -291,7 +291,7 @@ export function initHotkey({ saveHotkey }) {
             }
           }
         } catch {
-          /* 非 Tauri 或命令不可用 */
+          /* Not running under Tauri or command unavailable */
         }
       }
       if (cfg) {

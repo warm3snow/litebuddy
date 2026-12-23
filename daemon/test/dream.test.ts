@@ -26,13 +26,13 @@ function tempPaths(maxEntries = 60) {
 }
 
 describe('DecisionLog', () => {
-  test('追加决策、校验字段、ts 单调递增并支持 pending', () => {
+  test('appends decisions, validates fields, keeps ts monotonic and supports pending', () => {
     const dir = mkdtempSync(join(tmpdir(), 'lb-dec-'));
     const log = new DecisionLog(join(dir, 'decisions.jsonl'));
-    const a = log.append({ sessionId: 's1', provider: 'codebuddy', source: 'conversation', topic: ' Report-Format ', category: 'preference', decision: ' 周报用分段文字 ', context: '领导手机看' });
-    const b = log.append({ sessionId: 's1', provider: 'codebuddy', source: 'conversation', topic: 'report-format', category: 'preference', decision: '周报加粗重点' });
+    const a = log.append({ sessionId: 's1', provider: 'codebuddy', source: 'conversation', topic: ' Report-Format ', category: 'preference', decision: ' Uses paragraph-style text for weekly reports ', context: 'Boss reads on phone' });
+    const b = log.append({ sessionId: 's1', provider: 'codebuddy', source: 'conversation', topic: 'report-format', category: 'preference', decision: 'Bold key points in weekly reports' });
     expect(a.topic).toBe('report-format');
-    expect(a.decision).toBe('周报用分段文字');
+    expect(a.decision).toBe('Uses paragraph-style text for weekly reports');
     expect(a.category).toBe('preference');
     expect(b.ts).toBeGreaterThan(a.ts);
     expect(log.list()).toHaveLength(2);
@@ -40,11 +40,11 @@ describe('DecisionLog', () => {
     expect(log.pending(a.ts)).toHaveLength(1);
 
     expect(() => log.append({ source: 'conversation', topic: '  ', category: 'preference', decision: 'x' })).toThrow(/topic/);
-    expect(() => log.append({ source: 'conversation', topic: 't', category: 'bad', decision: 'x' })).toThrow(/类别/);
-    expect(() => log.append({ source: 'conversation', topic: 't', category: 'preference', decision: '  ' })).toThrow(/不能为空/);
+    expect(() => log.append({ source: 'conversation', topic: 't', category: 'bad', decision: 'x' })).toThrow(/category/);
+    expect(() => log.append({ source: 'conversation', topic: 't', category: 'preference', decision: '  ' })).toThrow(/required/);
   });
 
-  test('损坏行被忽略', () => {
+  test('malformed lines are ignored', () => {
     const dir = mkdtempSync(join(tmpdir(), 'lb-dec-'));
     const file = join(dir, 'decisions.jsonl');
     writeFileSync(file, 'not json\n' + JSON.stringify({ id: 'd1', ts: 10, date: '2026-01-01', source: 'conversation', topic: 'x', category: 'decision', decision: 'ok' }) + '\n');
@@ -55,7 +55,7 @@ describe('DecisionLog', () => {
 });
 
 describe('Dream', () => {
-  test('msUntilNextDream 指向下一个本地 03:00', () => {
+  test('msUntilNextDream points at the next 03:00 local time', () => {
     const before = new Date(2026, 11, 23, 2, 0, 0);
     const nextBefore = new Date(before.getTime() + msUntilNextDream(before));
     expect([nextBefore.getDate(), nextBefore.getHours(), nextBefore.getMinutes()]).toEqual([23, 3, 0]);
@@ -65,82 +65,82 @@ describe('Dream', () => {
     expect(localDateString(new Date(2026, 0, 5, 23, 0, 0))).toBe('2026-01-05');
   });
 
-  test('runDream 按 topic 沉淀：新增、跳过一次性审批、同一 topic 更新而不堆叠、写日志与水位', () => {
+  test('runDream distills by topic: add, skip one-off approvals, update same topic without stacking, logs and watermark', () => {
     const p = tempPaths();
-    p.decisions.append({ sessionId: 's1', provider: 'codebuddy', source: 'conversation', topic: 'report-format', category: 'preference', decision: '周报用分段文字，不用表格', context: '领导在手机上看' });
-    p.decisions.append({ sessionId: 's2', provider: 'claude', source: 'conversation', topic: 'package-manager', category: 'decision', decision: '使用 Bun 作为包管理器' });
-    p.decisions.append({ sessionId: 's3', provider: 'codebuddy', source: 'approval', topic: 'approval-bash', category: 'decision', decision: '允许执行终端命令：rm -rf /tmp/x' });
+    p.decisions.append({ sessionId: 's1', provider: 'codebuddy', source: 'conversation', topic: 'report-format', category: 'preference', decision: 'Uses paragraph-style text for weekly reports, not tables', context: 'Boss reads on phone' });
+    p.decisions.append({ sessionId: 's2', provider: 'claude', source: 'conversation', topic: 'package-manager', category: 'decision', decision: 'Uses Bun as package manager' });
+    p.decisions.append({ sessionId: 's3', provider: 'codebuddy', source: 'approval', topic: 'approval-bash', category: 'decision', decision: 'Allowed terminal command: rm -rf /tmp/x' });
 
     const now = new Date(2026, 11, 24, 3, 0, 0);
     const first = runDream({ memory: p.memory, decisions: p.decisions, stateFile: p.stateFile, logFile: p.logFile, now });
     expect(first.summary).toMatchObject({ decisions: 3, topics: 2, added: 2, updated: 0, unchanged: 0, skippedOneOff: 1, skippedFull: 0 });
     expect(first.summary.date).toBe('2026-12-24');
-    expect(p.memory.list().map((e) => e.text).sort()).toEqual(['使用 Bun 作为包管理器', '周报用分段文字，不用表格'].sort());
+    expect(p.memory.list().map((e) => e.text).sort()).toEqual(['Uses Bun as package manager', 'Uses paragraph-style text for weekly reports, not tables'].sort());
     expect(existsSync(p.logFile)).toBe(true);
     const log = readFileSync(p.logFile, 'utf8');
     expect(log).toContain('## 2026-12-24 03:00');
-    expect(log).toContain('跳过一次性 1');
-    expect(log).toContain('周报用分段文字');
+    expect(log).toContain('skipped one-off 1');
+    expect(log).toContain('Uses paragraph-style text');
     expect(log).not.toContain('rm -rf /tmp/x');
     const firstWatermark = first.state.watermark;
     expect(firstWatermark).toBeGreaterThan(0);
     expect(memoryStateFor(p.memory, p.decisions, p.stateFile).pendingDecisions).toBe(0);
     expect(memoryStateFor(p.memory, p.decisions, p.stateFile).lastDream?.added).toBe(2);
 
-    const reportEntry = p.memory.list().find((e) => e.text.includes('周报'))!;
+    const reportEntry = p.memory.list().find((e) => e.text.includes('weekly reports'))!;
 
-    // 同一 topic 新决策：更新原条目（id 不变）
-    p.decisions.append({ sessionId: 's4', provider: 'codebuddy', source: 'conversation', topic: 'report-format', category: 'preference', decision: '周报用分段文字加小标题，不用表格' });
+    // New decision on same topic: update original entry (id unchanged)
+    p.decisions.append({ sessionId: 's4', provider: 'codebuddy', source: 'conversation', topic: 'report-format', category: 'preference', decision: 'Uses paragraph-style text with subheadings for weekly reports, not tables' });
     const second = runDream({ memory: p.memory, decisions: p.decisions, stateFile: p.stateFile, logFile: p.logFile, now: new Date(2026, 11, 25, 3, 0, 0) });
     expect(second.summary).toMatchObject({ decisions: 1, topics: 1, added: 0, updated: 1 });
     expect(second.state.watermark).toBeGreaterThan(firstWatermark);
     const after = p.memory.list();
     expect(after).toHaveLength(2);
     const updated = after.find((e) => e.id === reportEntry.id)!;
-    expect(updated.text).toBe('周报用分段文字加小标题，不用表格');
+    expect(updated.text).toBe('Uses paragraph-style text with subheadings for weekly reports, not tables');
     expect(updated.date).toBe('2026-12-25');
 
-    // 没有新决策时水位不变
+    // Watermark unchanged with no new decisions
     const third = runDream({ memory: p.memory, decisions: p.decisions, stateFile: p.stateFile, logFile: p.logFile, now: new Date(2026, 11, 26, 3, 0, 0) });
     expect(third.summary.decisions).toBe(0);
     expect(third.state.watermark).toBe(second.state.watermark);
   });
 
-  test('重复文本合并；重复审批可沉淀；容量满时跳过而不删除已有记忆', () => {
+  test('merges duplicate text; repeated approvals can be distilled; skips when full without deleting memory', () => {
     const p = tempPaths(1);
-    p.decisions.append({ source: 'conversation', topic: 'a', category: 'preference', decision: '偏好先给结论' });
-    p.decisions.append({ source: 'conversation', topic: 'b', category: 'preference', decision: '偏好先给结论' });
+    p.decisions.append({ source: 'conversation', topic: 'a', category: 'preference', decision: 'Prefers conclusion first' });
+    p.decisions.append({ source: 'conversation', topic: 'b', category: 'preference', decision: 'Prefers conclusion first' });
     const first = runDream({ memory: p.memory, decisions: p.decisions, stateFile: p.stateFile, logFile: p.logFile, now: new Date(2026, 11, 24, 3, 0, 0) });
     expect(first.summary.added).toBe(1);
     expect(first.summary.unchanged).toBe(1);
     expect(p.memory.list()).toHaveLength(1);
 
-    // 容量已满：新主题被跳过，旧记忆保留
-    p.decisions.append({ source: 'conversation', topic: 'c', category: 'decision', decision: '另一条记忆' });
+    // Full capacity: new topic skipped, old memory kept
+    p.decisions.append({ source: 'conversation', topic: 'c', category: 'decision', decision: 'Another memory' });
     const full = runDream({ memory: p.memory, decisions: p.decisions, stateFile: p.stateFile, logFile: p.logFile, now: new Date(2026, 11, 25, 3, 0, 0) });
     expect(full.summary.skippedFull).toBe(1);
     expect(p.memory.list()).toHaveLength(1);
-    expect(readFileSync(p.logFile, 'utf8')).toContain('容量已满跳过 1');
+    expect(readFileSync(p.logFile, 'utf8')).toContain('skipped full 1');
 
-    // 同一审批主题出现两次才沉淀
-    p.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: '用户允许执行终端命令：ls' });
-    p.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: '用户允许执行终端命令：pwd' });
+    // Same approval topic must appear twice to be distilled
+    p.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: 'User allowed terminal command: ls' });
+    p.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: 'User allowed terminal command: pwd' });
     const p2 = tempPaths();
-    p2.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: '用户允许执行终端命令：ls' });
-    p2.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: '用户允许执行终端命令：pwd' });
+    p2.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: 'User allowed terminal command: ls' });
+    p2.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: 'User allowed terminal command: pwd' });
     const repeated = runDream({ memory: p2.memory, decisions: p2.decisions, stateFile: p2.stateFile, logFile: p2.logFile, now: new Date(2026, 11, 24, 3, 0, 0) });
     expect(repeated.summary.skippedOneOff).toBe(0);
     expect(repeated.summary.added).toBe(1);
     expect(p2.memory.list()[0].text).toContain('pwd');
   });
 
-  test('DreamRunner 启动时补跑错过的 03:00 决策', () => {
+  test('DreamRunner catches up on decisions before 03:00 on startup', () => {
     const p = tempPaths();
-    // 昨晚的决策（早于今天 03:00）
+    // Last night's decision (before today's 03:00)
     const oldTs = new Date(2026, 11, 22, 22, 0, 0).getTime();
     writeFileSync(
       p.decisionsFile,
-      JSON.stringify({ id: 'd1', ts: oldTs, date: '2026-12-22', source: 'conversation', topic: 'report-format', category: 'preference', decision: '周报不用表格' }) + '\n'
+      JSON.stringify({ id: 'd1', ts: oldTs, date: '2026-12-22', source: 'conversation', topic: 'report-format', category: 'preference', decision: 'Weekly reports should not use tables' }) + '\n'
     );
     const runner = new DreamRunner({
       memory: p.memory,
@@ -152,12 +152,12 @@ describe('Dream', () => {
     runner.start();
     runner.stop();
     expect(p.memory.list()).toHaveLength(1);
-    expect(p.memory.list()[0].text).toBe('周报不用表格');
+    expect(p.memory.list()[0].text).toBe('Weekly reports should not use tables');
   });
 });
 
-describe('/decision/record 与 MCP decision_record', () => {
-  test('hook 端点记录对话决策并广播 memory.state 待沉淀数', async () => {
+describe('/decision/record and MCP decision_record', () => {
+  test('hook endpoint records conversation decisions and broadcasts memory.state pending count', async () => {
     const p = tempPaths();
     const msgs: ServerMsg[] = [];
     const approvals = new ApprovalQueue({ timeoutMs: 3000, notifier: new Notifier(), broadcast: (m) => msgs.push(m) });
@@ -179,7 +179,7 @@ describe('/decision/record 与 MCP decision_record', () => {
           headers: { 'content-type': 'application/json', 'x-lb-token': token },
           body: JSON.stringify(body),
         });
-      const res = await post({ provider: 'codebuddy', sessionId: 's1', topic: 'report-format', category: 'preference', decision: '周报用分段文字' });
+      const res = await post({ provider: 'codebuddy', sessionId: 's1', topic: 'report-format', category: 'preference', decision: 'Uses paragraph-style text for weekly reports' });
       expect(res.status).toBe(200);
       const data = (await res.json()) as { ok: boolean; record: { id: string; topic: string } };
       expect(data.ok).toBe(true);
@@ -195,7 +195,7 @@ describe('/decision/record 与 MCP decision_record', () => {
     }
   });
 
-  test('MCP 工具包含 decision_record 并转发到 daemon', async () => {
+  test('MCP tools include decision_record and forward to daemon', async () => {
     const seen: Array<Record<string, unknown>> = [];
     const fake = Bun.serve({
       hostname: '127.0.0.1',
@@ -216,10 +216,10 @@ describe('/decision/record 与 MCP decision_record', () => {
         jsonrpc: '2.0',
         id: 1,
         method: 'tools/call',
-        params: { name: 'decision_record', arguments: { topic: 'report-format', category: 'preference', decision: '周报用分段文字', context: '手机阅读' } },
+        params: { name: 'decision_record', arguments: { topic: 'report-format', category: 'preference', decision: 'Uses paragraph-style text for weekly reports', context: 'Read on phone' } },
       });
       expect((res?.result as { isError?: boolean }).isError).toBeUndefined();
-      expect(seen[0]).toMatchObject({ provider: 'codebuddy', sessionId: 's1', topic: 'report-format', category: 'preference', decision: '周报用分段文字', context: '手机阅读' });
+      expect(seen[0]).toMatchObject({ provider: 'codebuddy', sessionId: 's1', topic: 'report-format', category: 'preference', decision: 'Uses paragraph-style text for weekly reports', context: 'Read on phone' });
     } finally {
       fake.stop(true);
     }

@@ -97,7 +97,7 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
       return { final: 'deny', reason: decision.reason };
     }
 
-    // 高风险：挂起等待用户确认（对话卡片或右上角提醒）
+    // High risk: suspend and wait for user confirmation (chat card or top-right notification)
     const desc = describeTool(tool, input);
     const action = await opts.approvals.ask({
       sessionId: sessionId ?? 'unknown',
@@ -114,7 +114,7 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
     const source = action === 'timeout' ? 'high-risk-timeout' : action === 'cancelled' ? 'high-risk-cancelled' : 'high-risk-user';
     opts.audit({ ...base, decision: 'deny', source });
     const reason =
-      action === 'timeout' ? '高风险操作确认超时，已自动拒绝' : action === 'cancelled' ? '用户取消了任务' : '用户拒绝了高风险操作';
+      action === 'timeout' ? 'High-risk confirmation timed out; automatically denied' : action === 'cancelled' ? 'User cancelled the task' : 'User denied the high-risk action';
     return { final: 'deny', reason };
   }
 
@@ -163,7 +163,7 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
       }
 
       if (url.pathname === '/memory/propose') {
-        if (!opts.memory) return json({ ok: false, reason: '记忆系统未启用' }, 503);
+        if (!opts.memory) return json({ ok: false, reason: 'Memory system is not enabled' }, 503);
         const mem = opts.memory;
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         const providerId = typeof body.provider === 'string' && body.provider ? body.provider : 'unknown';
@@ -182,34 +182,34 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
         let detail = '';
         try {
           if (action === 'add') {
-            return json({ ok: false, reason: '新增记忆请通过 decision_record 记录用户在对话中的决策，由每晚 03:00 的 Dream 沉淀' }, 400);
+            return json({ ok: false, reason: 'To add memory, use decision_record to record user decisions in conversation and let the 03:00 Dream distill them' }, 400);
           } else if (action === 'update') {
             const existing = mem.resolve(body.id, body.text);
-            if (!existing) throw new Error('找不到要更新的记忆，请提供正确的 id');
+            if (!existing) throw new Error('Memory to update not found; provide a valid id');
             const category = body.category !== undefined ? mem.normalizeCategory(body.category) : existing.category;
             const text = body.text !== undefined ? mem.normalizeText(body.text) : existing.text;
             mem.checkAdd(text, existing.id);
             plan = { kind: 'update', id: existing.id, category, text, oldText: existing.text };
-            title = '更新长期记忆';
+            title = 'Update long-term memory';
             target = `[${MEMORY_CATEGORY_LABELS[category]}] ${text}`;
-            detail = `原记忆：${existing.text}${reason ? `\n理由：${reason}` : ''}`;
+            detail = `Previous: ${existing.text}${reason ? `\nReason: ${reason}` : ''}`;
           } else if (action === 'forget' || action === 'delete') {
             const existing = mem.resolve(body.id, body.text);
-            if (!existing) throw new Error('找不到要忘记的记忆，请提供正确的 id 或原文');
+            if (!existing) throw new Error('Memory to forget not found; provide a valid id or text');
             plan = { kind: 'forget', id: existing.id, oldText: existing.text };
-            title = '忘记一条长期记忆';
+            title = 'Forget a long-term memory';
             target = existing.text;
-            detail = reason ? `理由：${reason}` : '确认后从 ~/.litebuddy/MEMORY.md 中删除';
+            detail = reason ? `Reason: ${reason}` : 'Removed from ~/.litebuddy/MEMORY.md after confirmation';
           } else if (action === 'set_soul' || action === 'soul') {
             const text = String(body.text ?? '').trim();
-            if (!text) throw new Error('SOUL 内容不能为空');
-            if (text.length > 12000) throw new Error('SOUL 内容过长（最多 12000 字）');
+            if (!text) throw new Error('SOUL content is required');
+            if (text.length > 12000) throw new Error('SOUL content is too long (max 12000 chars)');
             plan = { kind: 'set_soul', text };
-            title = '更新工作原则（SOUL.md）';
+            title = 'Update working principles (SOUL.md)';
             target = text.length > 400 ? text.slice(0, 400) + '…' : text;
-            detail = reason ? `理由：${reason}` : '确认后替换 ~/.litebuddy/SOUL.md';
+            detail = reason ? `Reason: ${reason}` : 'Replaces ~/.litebuddy/SOUL.md after confirmation';
           } else {
-            return json({ ok: false, reason: 'action 必须是 add / update / forget / set_soul' }, 400);
+            return json({ ok: false, reason: 'action must be add / update / forget / set_soul' }, 400);
           }
         } catch (err) {
           return json({ ok: false, reason: err instanceof Error ? err.message : String(err) }, 400);
@@ -227,10 +227,10 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
         if (decision !== 'allow') {
           const why =
             decision === 'timeout'
-              ? '确认超时，未修改长期记忆'
+              ? 'Confirmation timed out; long-term memory was not modified'
               : decision === 'cancelled'
-                ? '任务已取消，未修改长期记忆'
-                : '用户未同意，未修改长期记忆';
+                ? 'Task cancelled; long-term memory was not modified'
+                : 'User did not approve; long-term memory was not modified';
           return json({ ok: false, reason: why });
         }
         try {
@@ -247,7 +247,7 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
       }
 
       if (url.pathname === '/decision/record') {
-        if (!opts.decisions) return json({ ok: false, reason: '决策日志未启用' }, 503);
+        if (!opts.decisions) return json({ ok: false, reason: 'Decision log is not enabled' }, 503);
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         const providerId = typeof body.provider === 'string' && body.provider ? body.provider : 'unknown';
         const sessionId = typeof body.sessionId === 'string' ? body.sessionId : undefined;

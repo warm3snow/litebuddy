@@ -59,7 +59,7 @@ function persistProvidersConfig() {
 
 function syncProviders(list) {
   const incoming = Array.isArray(list) ? list : [];
-  // 后端已按「已就绪优先 + 内置顺序」排好序；这里只做就绪优先的稳定排序
+  // Backend already sorts ready-first + built-in priority; keep a stable ready-first sort here
   const sorted = incoming
     .map((p, i) => ({ p, i }))
     .sort((a, b) => {
@@ -96,7 +96,7 @@ const hotkey = initHotkey({
         await tauri.core.invoke('set_hotkey', { action: act, shortcut: accelerator });
       } catch (err) {
         const msg = err && typeof err === 'object' && 'message' in err ? err.message : err;
-        return { ok: false, error: String(msg || '快捷键不可用') };
+        return { ok: false, error: String(msg || 'Shortcut unavailable') };
       }
     }
     const key =
@@ -185,7 +185,7 @@ function applyLocalMode(next) {
   const expandBtn = $('#expandBtn');
   if (expandBtn) {
     expandBtn.classList.toggle('active', mode === 'expanded');
-    expandBtn.title = mode === 'expanded' ? '收起为悬浮面板' : '展开为完整窗口';
+    expandBtn.title = mode === 'expanded' ? 'Collapse to panel' : 'Expand full window';
   }
   hotkey?.refreshTitles?.();
   if (mode === 'launcher') {
@@ -203,7 +203,7 @@ async function setMode(next) {
     try {
       await tauri.core.invoke('set_window_mode', { mode: next });
     } catch {
-      /* 浏览器调试环境或窗口命令不可用时仅切换 CSS */
+      /* Browser dev or window command unavailable: CSS-only mode switch */
     }
   }
 }
@@ -252,7 +252,7 @@ function currentModelId(providerId = currentProviderId()) {
 
 function modelLabel(providerId) {
   const model = currentModelId(providerId);
-  return model ? `${providerId} · ${model}` : `${providerId} · 默认`;
+  return model ? `${providerId} · ${model}` : `${providerId} · default`;
 }
 
 async function openArtifact(a) {
@@ -262,7 +262,7 @@ async function openArtifact(a) {
     await tauri.core.invoke('open_artifact', { path: a.path });
   } catch (err) {
     const msg = err && typeof err === 'object' && 'message' in err ? err.message : err;
-    appendSystem(chat, `打开失败：${msg || '无法打开文件'}`, true);
+    appendSystem(chat, `Failed to open: ${msg || 'Unable to open file'}`, true);
   }
 }
 
@@ -271,10 +271,10 @@ async function downloadArtifact(a) {
   if (!tauri?.core?.invoke) return;
   try {
     const dest = await tauri.core.invoke('download_artifact', { path: a.path, name: a.name });
-    if (dest) appendSystem(chat, `已保存到：${dest}`);
+    if (dest) appendSystem(chat, `Saved to: ${dest}`);
   } catch (err) {
     const msg = String(err && typeof err === 'object' && 'message' in err ? err.message : err || '');
-    if (!msg.includes('取消')) appendSystem(chat, `下载失败：${msg || '保存失败'}`, true);
+    if (!msg.toLowerCase().includes('cancel')) appendSystem(chat, `Download failed: ${msg || 'Save failed'}`, true);
   }
 }
 
@@ -300,14 +300,14 @@ function openSessionById(id, force = false) {
   store.state.activeSessionId = id;
   currentAgent = null;
   renderSessions();
-  chat.innerHTML = '<div class="sys-msg">正在加载会话…</div>';
+  chat.innerHTML = '<div class="sys-msg">Loading session…</div>';
   transport.send({ type: 'session.resume', id });
 }
 
 function renderHistory(sessionId, messages, artifacts = []) {
   if (activeSessionId !== sessionId) return;
   chat.innerHTML = '';
-  if (!messages.length) appendSystem(chat, '这个会话还没有消息。');
+  if (!messages.length) appendSystem(chat, 'This session has no messages yet.');
   for (const m of messages) {
     if (m.role === 'user') {
       appendUser(chat, m.content, []);
@@ -331,7 +331,7 @@ function renderHistory(sessionId, messages, artifacts = []) {
     chat.append(artSlot);
     renderArtifactList(artSlot, artifacts, artifactHandlers);
   }
-  // 把该会话仍未处理的确认卡片挂回来（切换会话或点击通知后仍可见）
+  // Reattach still-pending approval cards for this session (visible after switching or notification click)
   let slot = null;
   let targetCard = null;
   for (const [id, req] of pendingApprovalReqs) {
@@ -390,18 +390,18 @@ function renderSessions() {
   if (clearBtn) {
     clearBtn.disabled = store.state.sessions.length === 0;
     clearBtn.classList.remove('confirm');
-    clearBtn.textContent = '清空';
+    clearBtn.textContent = 'Clear';
   }
   if (!store.state.sessions.length) {
-    list.innerHTML = '<div class="grants-empty" style="padding:6px 8px">暂无会话</div>';
+    list.innerHTML = '<div class="grants-empty" style="padding:6px 8px">No sessions yet</div>';
     return;
   }
   list.innerHTML = store.state.sessions
     .map(
       (s) => `<div class="session ${s.id === activeSessionId ? 'active' : ''}" data-id="${esc(s.id)}">
         <span class="s-ico">✦</span>
-        <div class="s-main"><div class="s-title">${esc(s.title)}</div><div class="s-meta">${esc(s.provider)}${s.running ? ' · 运行中' : ''}</div></div>
-        <button class="s-del" type="button" data-id="${esc(s.id)}" title="删除会话">×</button>
+        <div class="s-main"><div class="s-title">${esc(s.title)}</div><div class="s-meta">${esc(s.provider)}${s.running ? ' · running' : ''}</div></div>
+        <button class="s-del" type="button" data-id="${esc(s.id)}" title="Delete session">×</button>
       </div>`
     )
     .join('');
@@ -436,7 +436,7 @@ function handleApprovalRequest(msg) {
   notifier.approvalToast({
     approvalId: msg.id,
     approvalKind: msg.kind === 'memory' ? 'memory' : 'risk',
-    title: msg.kind === 'memory' ? msg.title || '需要你确认一条长期记忆' : '需要你确认一项高风险操作',
+    title: msg.kind === 'memory' ? msg.title || 'Confirm a long-term memory change' : 'High-risk action needs your confirmation',
     body: msg.kind === 'memory' ? [msg.target, msg.detail].filter(Boolean).join('\n') : [msg.title, msg.target].filter(Boolean).join('\n'),
   });
   scrollBottom(chat);
@@ -467,7 +467,7 @@ function classifyFile(name) {
 async function captureScreen(captureMode) {
   const tauri = window.__TAURI__;
   if (!tauri?.core?.invoke) {
-    const name = `截图 ${nowHM()}.png`;
+    const name = `Screenshot ${nowHM()}.png`;
     composer.addAttachment({ kind: 'shot', name, path: '' });
     return;
   }
@@ -506,11 +506,11 @@ async function pickFiles() {
 function wireTransport() {
   transport.on('connection', (msg) => {
     const hint = $('#providerHint');
-    if (hint) hint.textContent = msg.state === 'disconnected' ? '连接中断，正在重连…' : '已连接';
+    if (hint) hint.textContent = msg.state === 'disconnected' ? 'Disconnected, reconnecting…' : 'Connected';
   });
 
   transport.on('hello.ok', (msg) => {
-    if (hintEl()) hintEl().textContent = `已连接 · v${msg.version ?? ''}`;
+    if (hintEl()) hintEl().textContent = `Connected · v${msg.version ?? ''}`;
     if (msg.providers?.length) syncProviders(msg.providers);
     transport.send({ type: 'providers.list' });
     transport.send({ type: 'session.list' });
@@ -616,8 +616,8 @@ function wireTransport() {
   transport.on('approval.resolved', handleApprovalResolved);
   transport.on('notify', (msg) => notifier.handleNotify(msg));
   transport.on('error', (msg) => {
-    appendSystem(chat, `出错：${msg.message || msg.code || '未知错误'}`, true);
-    if (msg.code === 'memory_failed') memoryUI.showError(msg.message || '记忆操作失败');
+    appendSystem(chat, `Error: ${msg.message || msg.code || 'Unknown error'}`, true);
+    if (msg.code === 'memory_failed') memoryUI.showError(msg.message || 'Memory operation failed');
     if (msg.code === 'busy') {
       store.state.running = false;
       composer.setBusy(false);
@@ -645,17 +645,17 @@ function wireInteractions() {
     if (btn.disabled) return;
     if (!btn.classList.contains('confirm')) {
       btn.classList.add('confirm');
-      btn.textContent = '确认清空？';
+      btn.textContent = 'Confirm clear?';
       clearTimeout(clearConfirmTimer);
       clearConfirmTimer = setTimeout(() => {
         btn.classList.remove('confirm');
-        btn.textContent = '清空';
+        btn.textContent = 'Clear';
       }, 3000);
       return;
     }
     clearTimeout(clearConfirmTimer);
     btn.classList.remove('confirm');
-    btn.textContent = '清空';
+    btn.textContent = 'Clear';
     transport.send({ type: 'session.delete_all' });
   });
   $('#sessionList').addEventListener('click', (e) => {
@@ -672,7 +672,7 @@ function wireInteractions() {
     openSessionById(s.id);
   });
 
-  // 浏览器文件选择回退（Tauri 下走 pick_files）
+  // Browser file picker fallback (Tauri uses pick_files)
   $('#fileInput').addEventListener('change', (e) => {
     for (const f of e.target.files ?? []) {
       composer.addAttachment({ kind: classifyFile(f.name), name: f.name, path: f.name });
@@ -680,7 +680,7 @@ function wireInteractions() {
     e.target.value = '';
   });
 
-  // HTML5 拖拽覆盖层（浏览器调试与降级）；Tauri 原生拖拽见 files-dropped
+  // HTML5 drag overlay (browser dev/fallback); Tauri native drag uses files-dropped
   let dragDepth = 0;
   const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   panel.addEventListener('dragenter', (e) => {
@@ -817,8 +817,8 @@ let permBannerDismissed = false;
 
 function renderPermissionBanner(perms) {
   const needs = [];
-  if (!perms.accessibility) needs.push({ kind: 'accessibility', label: '辅助功能' });
-  if (!perms.screenRecording) needs.push({ kind: 'screenRecording', label: '屏幕录制' });
+  if (!perms.accessibility) needs.push({ kind: 'accessibility', label: 'Accessibility' });
+  if (!perms.screenRecording) needs.push({ kind: 'screenRecording', label: 'Screen Recording' });
   const existing = $('#sysBanner');
   if (needs.length === 0) {
     existing?.remove();
@@ -852,9 +852,9 @@ function renderPermissionBanner(perms) {
     const mainCol = document.querySelector('.main-col');
     mainCol?.insertBefore(bar, mainCol.firstChild);
   }
-  bar.innerHTML = `<div class="sb-text">LiteBuddy 需要 macOS 系统授权才能操作本机 App 与截屏：${needs
+  bar.innerHTML = `<div class="sb-text">LiteBuddy needs macOS system permissions to control local apps and capture the screen: ${needs
     .map((n) => `<button class="sb-link" type="button" data-kind="${n.kind}">${n.label}</button>`)
-    .join(' · ')}<span class="sb-hint">授权后会自动消失；若已开启仍提示，请在系统设置中移除旧的 litebuddy 条目后重新授权，或退出并重新打开 LiteBuddy。</span></div><button class="sb-close" type="button" title="关闭">×</button>`;
+    .join(' · ')}<span class="sb-hint">This banner disappears automatically after granting; if already enabled, remove the old litebuddy entry in System Settings and re-authorize, or quit and reopen LiteBuddy.</span></div><button class="sb-close" type="button" title="Close">×</button>`;
   return false;
 }
 
@@ -871,13 +871,13 @@ async function checkSystemPermissions() {
         permTimer = null;
       }
     } else if (!permTimer && !permBannerDismissed) {
-      // 用户在系统设置里授权后自动收起横幅（macOS 权限变更无需刷新页面）
+      // Auto-hide banner after user grants permission in System Settings (no page reload needed)
       permTimer = setInterval(() => {
         void checkSystemPermissions();
       }, 1500);
     }
   } catch {
-    /* 非 Tauri 环境忽略 */
+    /* Ignore outside Tauri */
   }
 }
 
@@ -901,8 +901,8 @@ async function boot() {
   void checkSystemPermissions();
   const wsUrl = await resolveWsUrl();
   if (!wsUrl) {
-    if (hintEl()) hintEl().textContent = '未连接';
-    appendSystem(chat, '未找到 daemon 连接地址。开发模式请使用 ?ws=ws://127.0.0.1:<port>/ws?token=<token> 打开页面。', true);
+    if (hintEl()) hintEl().textContent = 'Disconnected';
+    appendSystem(chat, 'Daemon connection URL not found. In dev mode open the page with ?ws=ws://127.0.0.1:<port>/ws?token=<token>.', true);
     return;
   }
   transport.connect(wsUrl);

@@ -24,88 +24,88 @@ async function waitFor(cond: () => boolean, ms = 1500): Promise<void> {
 }
 
 describe('MemoryStore', () => {
-  test('初始化 SOUL.md 与 MEMORY.md；增删改查、去重与上限', () => {
+  test('initializes SOUL.md and MEMORY.md; add/update/delete, dedupe and limit', () => {
     const store = makeStore(3);
-    expect(readFileSync(store.soulFile, 'utf8')).toContain('进化不是腐化');
+    expect(readFileSync(store.soulFile, 'utf8')).toContain('evolution, not decay');
     expect(store.list()).toEqual([]);
 
-    const e1 = store.add('preference', '  用户偏好  简洁的中文回答 ');
-    expect(e1.text).toBe('用户偏好 简洁的中文回答');
+    const e1 = store.add('preference', '  User prefers  concise answers ');
+    expect(e1.text).toBe('User prefers concise answers');
     expect(e1.category).toBe('preference');
     expect(e1.id).toMatch(/^m_/);
     expect(e1.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(readFileSync(store.memoryFile, 'utf8')).toContain(`<!-- id=${e1.id} -->`);
 
-    // 去重（忽略空白与大小写）
-    expect(() => store.add('preference', '用户偏好 简洁的中文回答')).toThrow(/已经存在/);
+    // Dedupe (ignores whitespace and case)
+    expect(() => store.add('preference', 'User prefers concise answers')).toThrow(/already exists/);
 
-    const e2 = store.add('workflow', '周报先跑单测再整理结论');
-    const e3 = store.add('decision', '所有新项目默认使用 Bun');
+    const e2 = store.add('workflow', 'Run tests before writing the weekly report');
+    const e3 = store.add('decision', 'Use Bun by default for new projects');
     expect(store.list()).toHaveLength(3);
-    // 超过上限
-    expect(() => store.add('profile', '第四条记忆')).toThrow(/上限/);
+    // Exceeds limit
+    expect(() => store.add('profile', 'Fourth memory entry')).toThrow(/limit/);
 
-    // 更新
-    const updated = store.update(e2.id, { text: '周报先跑单测，再按结论优先整理', category: 'decision' });
+    // Update
+    const updated = store.update(e2.id, { text: 'Run tests first, then lead the weekly report with conclusions', category: 'decision' });
     expect(updated.category).toBe('decision');
-    expect(store.get(e2.id)?.text).toContain('结论优先');
-    // 更新不能造成重复
-    expect(() => store.update(e2.id, { text: e3.text })).toThrow(/相同内容/);
+    expect(store.get(e2.id)?.text).toContain('lead the weekly report');
+    // Update cannot create duplicates
+    expect(() => store.update(e2.id, { text: e3.text })).toThrow(/same content/);
 
-    // resolve 支持 id 或文本片段
+    // resolve supports id or text fragment
     expect(store.resolve(e1.id)?.text).toBe(e1.text);
-    expect(store.resolve('', '新项目默认使用 Bun')?.id).toBe(e3.id);
-    expect(store.resolve('m_missing', '不存在的记忆')).toBeNull();
+    expect(store.resolve('', 'Use Bun by default')?.id).toBe(e3.id);
+    expect(store.resolve('m_missing', 'nonexistent memory')).toBeNull();
 
-    // 删除
+    // Delete
     store.remove(e1.id);
     expect(store.get(e1.id)).toBeNull();
-    expect(() => store.remove('nope')).toThrow(/不存在/);
-    expect(() => store.add('preference', 'x'.repeat(MAX_TEXT_LEN + 1))).toThrow(/过长/);
-    expect(() => store.add('unknown' as never, 'x')).toThrow(/类别/);
+    expect(() => store.remove('nope')).toThrow(/not found/);
+    expect(() => store.add('preference', 'x'.repeat(MAX_TEXT_LEN + 1))).toThrow(/too long/);
+    expect(() => store.add('unknown' as never, 'x')).toThrow(/category/);
   });
 
-  test('TOML 之外的手工编辑也能解析；contextForPrompt 包含 SOUL、分类与 id', () => {
+  test('parses manual edits outside toml; contextForPrompt includes SOUL, categories and ids', () => {
     const store = makeStore();
     writeFileSync(
       store.memoryFile,
-      '# Memory\n\n## 工作流\n- 手动写下的流程\n- [2026-01-02] 带日期的流程\n\n## 偏好\n- [2026-02-03] 喜欢表格 <!-- id=keepme -->\n'
+      '# Memory\n\n## Workflows\n- Handwritten workflow\n- [2026-01-02] Dated workflow\n\n## Preferences\n- [2026-02-03] Likes tables <!-- id=keepme -->\n'
     );
     const entries = store.list();
     expect(entries).toHaveLength(3);
-    expect(entries[0]).toMatchObject({ category: 'workflow', text: '手动写下的流程' });
-    expect(entries[1]).toMatchObject({ category: 'workflow', date: '2026-01-02', text: '带日期的流程' });
-    expect(entries[2]).toMatchObject({ category: 'preference', date: '2026-02-03', text: '喜欢表格', id: 'keepme' });
+    expect(entries[0]).toMatchObject({ category: 'workflow', text: 'Handwritten workflow' });
+    expect(entries[1]).toMatchObject({ category: 'workflow', date: '2026-01-02', text: 'Dated workflow' });
+    expect(entries[2]).toMatchObject({ category: 'preference', date: '2026-02-03', text: 'Likes tables', id: 'keepme' });
 
     const ctx = store.contextForPrompt();
     expect(ctx).toContain('<long-term-memory>');
-    expect(ctx).toContain('工作原则（SOUL.md）');
-    expect(ctx).toContain('手动写下的流程');
+    expect(ctx).toContain('Working principles (SOUL.md)');
+    expect(ctx).toContain('Handwritten workflow');
     expect(ctx).toContain('(id: keepme)');
-    expect(ctx).toContain('### 偏好');
+    expect(ctx).toContain('### Preferences');
   });
 
-  test('setSoul 更新并校验长度', () => {
+  test('setSoul updates and validates length', () => {
     const store = makeStore();
-    store.setSoul('# 新原则\n- 先给结论');
-    expect(store.soul()).toContain('先给结论');
-    expect(readFileSync(store.soulFile, 'utf8')).toContain('先给结论');
-    expect(() => store.setSoul('   ')).toThrow(/不能为空/);
+    store.setSoul('# New principles\n- Lead with the conclusion');
+    expect(store.soul()).toContain('Lead with the conclusion');
+    expect(readFileSync(store.soulFile, 'utf8')).toContain('Lead with the conclusion');
+    expect(() => store.setSoul('   ')).toThrow(/cannot be empty/);
   });
 
-  test('旧版默认 SOUL 自动迁移到 decision_record + Dream 版本；自定义 SOUL 保留', () => {
+  test('legacy default SOUL auto-migrates to decision_record + Dream version; custom SOUL kept', () => {
     const dir = mkdtempSync(join(tmpdir(), 'lb-mem-mig-'));
     const soulFile = join(dir, 'SOUL.md');
     const memoryFile = join(dir, 'MEMORY.md');
-    const legacy = '# LiteBuddy\n\n我是 LiteBuddy，一个住在 macOS 桌面的个人智能体。\n\n- 记忆变更必须得到用户明确授权：用户说「记住…」「忘掉…」「以后都…」，或在确认卡片中同意；绝不偷偷写入。\n';
+    const legacy = '# LiteBuddy\n\n\u6211\u662f LiteBuddy\uff0c\u4e00\u4e2a\u4f4f\u5728 macOS \u684c\u9762\u4e0a\u7684\u4e2a\u4eba\u667a\u80fd\u4f53\u3002\n\n## \u8bb0\u5fc6\u539f\u5219\uff08\u8fdb\u5316\u4e0d\u662f\u8150\u5316\uff09\n';
     writeFileSync(soulFile, legacy);
     const migrated = new MemoryStore({ memoryFile, soulFile });
     expect(migrated.soul()).toContain('decision_record');
     expect(migrated.soul()).toContain('03:00');
 
-    writeFileSync(soulFile, '# 我的自定义原则\n- 永远用英文回答\n');
+    writeFileSync(soulFile, '# My custom principles\n- Always answer in English\n');
     const custom = new MemoryStore({ memoryFile, soulFile });
-    expect(custom.soul()).toContain('永远用英文回答');
+    expect(custom.soul()).toContain('Always answer in English');
   });
 });
 
@@ -134,10 +134,10 @@ describe('memory approval / propose endpoint', () => {
       body: JSON.stringify(body),
     });
 
-  test('add 已禁用：新增记忆只能经 decision_record + Dream；update / forget / set_soul 仍需确认', async () => {
+  test('add is disabled: new memory only via decision_record + Dream; update / forget / set_soul still require confirmation', async () => {
     const { store, msgs, approvals, srv } = setup();
     try {
-      const addRes = await post(srv.url, { action: 'add', category: 'preference', text: '手动新增' });
+      const addRes = await post(srv.url, { action: 'add', category: 'preference', text: 'Manual add' });
       expect(addRes.status).toBe(400);
       expect(((await addRes.json()) as { reason: string }).reason).toContain('decision_record');
       expect(store.list()).toHaveLength(0);
@@ -146,14 +146,14 @@ describe('memory approval / propose endpoint', () => {
       const badAction = await post(srv.url, { action: 'nope' });
       expect(badAction.status).toBe(400);
 
-      const e = store.add('preference', '喜欢长回答');
-      const updateP = post(srv.url, { action: 'update', id: e.id, text: '喜欢结论先行的短回答' });
+      const e = store.add('preference', 'Likes long answers');
+      const updateP = post(srv.url, { action: 'update', id: e.id, text: 'Likes short, conclusion-first answers' });
       await waitFor(() => approvals.pending().length === 1);
-      expect(approvals.pending()[0].title).toBe('更新长期记忆');
+      expect(approvals.pending()[0].title).toBe('Update long-term memory');
       expect(msgs.some((m) => m.type === 'memory.state')).toBe(false);
       approvals.respond(approvals.pending()[0].id, 'allow');
       expect(((await (await updateP).json()) as { ok: boolean }).ok).toBe(true);
-      expect(store.get(e.id)?.text).toBe('喜欢结论先行的短回答');
+      expect(store.get(e.id)?.text).toBe('Likes short, conclusion-first answers');
       expect(msgs.some((m) => m.type === 'memory.state' && m.entries.length === 1)).toBe(true);
 
       const pending = post(srv.url, { action: 'forget', id: e.id });
@@ -161,59 +161,59 @@ describe('memory approval / propose endpoint', () => {
       approvals.respond(approvals.pending()[0].id, 'deny');
       const denied = (await (await pending).json()) as { ok: boolean; reason: string };
       expect(denied.ok).toBe(false);
-      expect(denied.reason).toContain('未同意');
+      expect(denied.reason).toContain('did not approve');
       expect(store.list()).toHaveLength(1);
     } finally {
       srv.stop();
     }
   });
 
-  test('update / forget / set_soul 经确认后生效', async () => {
+  test('update / forget / set_soul take effect after confirmation', async () => {
     const { store, approvals, srv } = setup();
     try {
-      const e = store.add('preference', '喜欢长回答');
-      const updateP = post(srv.url, { action: 'update', id: e.id, text: '喜欢结论先行的短回答' });
+      const e = store.add('preference', 'Likes long answers');
+      const updateP = post(srv.url, { action: 'update', id: e.id, text: 'Likes short, conclusion-first answers' });
       await waitFor(() => approvals.pending().length === 1);
-      expect(approvals.pending()[0].title).toBe('更新长期记忆');
+      expect(approvals.pending()[0].title).toBe('Update long-term memory');
       approvals.respond(approvals.pending()[0].id, 'allow');
       expect(((await (await updateP).json()) as { ok: boolean }).ok).toBe(true);
-      expect(store.get(e.id)?.text).toBe('喜欢结论先行的短回答');
+      expect(store.get(e.id)?.text).toBe('Likes short, conclusion-first answers');
 
       const forgetP = post(srv.url, { action: 'forget', id: e.id });
       await waitFor(() => approvals.pending().length === 1);
-      expect(approvals.pending()[0].title).toBe('忘记一条长期记忆');
+      expect(approvals.pending()[0].title).toBe('Forget a long-term memory');
       approvals.respond(approvals.pending()[0].id, 'allow');
       expect(((await (await forgetP).json()) as { ok: boolean }).ok).toBe(true);
       expect(store.list()).toHaveLength(0);
 
-      const soulP = post(srv.url, { action: 'set_soul', text: '# LiteBuddy\n\n新的工作原则。' });
+      const soulP = post(srv.url, { action: 'set_soul', text: '# LiteBuddy\n\nNew working principles.' });
       await waitFor(() => approvals.pending().length === 1);
-      expect(approvals.pending()[0].title).toBe('更新工作原则（SOUL.md）');
+      expect(approvals.pending()[0].title).toBe('Update working principles (SOUL.md)');
       approvals.respond(approvals.pending()[0].id, 'allow');
       expect(((await (await soulP).json()) as { ok: boolean }).ok).toBe(true);
-      expect(store.soul()).toContain('新的工作原则');
+      expect(store.soul()).toContain('New working principles');
     } finally {
       srv.stop();
     }
   });
 });
 
-describe('PolicyGuard 保护长期记忆文件', () => {
-  test('直接写 SOUL.md / MEMORY.md 或 shell 改写会被静默拒绝', () => {
+describe('PolicyGuard protects long-term memory files', () => {
+  test('direct writes to SOUL.md / MEMORY.md or shell rewrites are silently denied', () => {
     const home = process.env.HOME ?? '';
     const g = new PolicyGuard({ litebuddyHome: join(home, '.litebuddy') });
     expect(g.decide({ provider: 'codebuddy', tool: 'Write', input: { file_path: `${home}/.litebuddy/MEMORY.md` } })).toMatchObject({ decision: 'deny', source: 'hard-rule' });
     expect(g.decide({ provider: 'claude', tool: 'Edit', input: { file_path: `${home}/.litebuddy/SOUL.md` } }).decision).toBe('deny');
     expect(g.decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'echo hi >> ~/.litebuddy/MEMORY.md' } }).decision).toBe('deny');
     expect(g.decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'sed -i "s/a/b/" ~/.litebuddy/SOUL.md' } }).decision).toBe('deny');
-    // 读取记忆与写产出仍然允许
+    // Reading memory and writing artifacts are still allowed
     expect(g.decide({ provider: 'codebuddy', tool: 'Read', input: { file_path: `${home}/.litebuddy/MEMORY.md` } }).decision).toBe('allow');
     expect(g.decide({ provider: 'codebuddy', tool: 'Write', input: { file_path: `${home}/.litebuddy/outputs/s1/MEMORY.md` } }).decision).toBe('allow');
   });
 });
 
 describe('SessionStore.deleteAll', () => {
-  test('删除全部会话与消息', () => {
+  test('deletes all sessions and messages', () => {
     const store = new SessionStore(':memory:');
     const a = store.create('codebuddy', 'a');
     const b = store.create('claude', 'b');

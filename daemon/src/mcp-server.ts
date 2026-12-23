@@ -61,7 +61,7 @@ export function createMcpServer(opts: McpServerOptions) {
           return {
             jsonrpc: '2.0',
             id,
-            result: { content: [{ type: 'text', text: `操作被 litebuddy 策略拒绝：${auth.reason ?? '未允许'}` }], isError: true },
+            result: { content: [{ type: 'text', text: `Operation denied by litebuddy policy: ${auth.reason ?? 'not allowed'}` }], isError: true },
           };
         }
         const out = await tool.handler(args);
@@ -71,7 +71,7 @@ export function createMcpServer(opts: McpServerOptions) {
         return {
           jsonrpc: '2.0',
           id,
-          result: { content: [{ type: 'text', text: `工具执行失败：${err instanceof Error ? err.message : String(err)}` }], isError: true },
+          result: { content: [{ type: 'text', text: `Tool execution failed: ${err instanceof Error ? err.message : String(err)}` }], isError: true },
         };
       }
     }

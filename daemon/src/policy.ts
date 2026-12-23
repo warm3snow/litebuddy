@@ -30,8 +30,21 @@ const SHELL_TOOLS = new Set(['bash', 'powershell', 'command_execution', 'run_she
 const FS_WRITE_TOOLS = new Set(['write', 'edit', 'notebookedit', 'file_change', 'apply_patch']);
 const FS_READ_TOOLS = new Set(['read', 'glob', 'grep', 'viewimage', 'listmcpresources', 'readmcpresource', 'lsp']);
 const WEB_TOOLS = new Set(['websearch', 'webfetch', 'web_search']);
-const SENSITIVE_APPS = ['系统设置', 'system settings', '系统偏好设置', 'system preferences', '终端', 'terminal', 'iterm', 'iterm2', '钥匙串访问', 'keychain access'];
-const BROWSER_RISK_RE = /支付|付款|下单|删除|发布|确认订单|提交订单|\bpay\b|\bpayment\b|\bcheckout\b|submit order|\bdelete\b|\bpublish\b/i;
+// Localized (Chinese) app names are escaped so the source stays ASCII while detection still works.
+const SENSITIVE_APPS = [
+  'system settings',
+  'system preferences',
+  'terminal',
+  'iterm',
+  'iterm2',
+  'keychain access',
+  '\u7cfb\u7edf\u8bbe\u7f6e',
+  '\u7cfb\u7edf\u504f\u597d\u8bbe\u7f6e',
+  '\u7ec8\u7aef',
+  '\u94a5\u5319\u4e32\u8bbf\u95ee',
+];
+// English and localized (escaped Chinese) payment/delete/publish keywords.
+const BROWSER_RISK_RE = /\bpay\b|\bpayment\b|\bcheckout\b|submit order|\bdelete\b|\bpublish\b|\u652f\u4ed8|\u4ed8\u6b3e|\u4e0b\u5355|\u5220\u9664|\u53d1\u5e03|\u786e\u8ba4\u8ba2\u5355|\u63d0\u4ea4\u8ba2\u5355/i;
 
 const SYSTEM_ROOTS = ['/System', '/usr', '/etc', '/bin', '/sbin', '/Library'];
 
@@ -98,7 +111,7 @@ export class PolicyGuard {
     this.extraDeny = (opts.extraDeny ?? []).map((src) => new RegExp(src, 'i'));
   }
 
-  /** 工具名归一为能力类别（与具体 provider 无关） */
+  /** Normalize tool names into capability kinds (provider-agnostic) */
   kindOf(_provider: ProviderId, tool: string): ToolKind {
     if (tool === 'ComputerUse') return 'other';
     const t = stripMcp(tool).toLowerCase();
@@ -123,58 +136,58 @@ export class PolicyGuard {
     const url = getUrl(input);
     const summary = this.summarize(kind, rawTool, input, command, path, app, url);
 
-    // 1) 内置 ComputerUse 一律拒绝（应走受控的 computer_*）
+    // 1) Always deny built-in ComputerUse (must use controlled computer_* tools)
     if (rawTool === 'ComputerUse') {
-      return { decision: 'deny', source: 'hard-rule', summary, reason: '内置 ComputerUse 工具已禁用，请使用 litebuddy 的 computer_* 工具' };
+      return { decision: 'deny', source: 'hard-rule', summary, reason: 'Built-in ComputerUse is disabled; use litebuddy computer_* tools instead' };
     }
 
-    // 2) 额外拒绝规则
+    // 2) Extra deny rules
     for (const re of this.extraDeny) {
       if (re.test(`${rawTool} ${command || path || url}`)) {
-        return { decision: 'deny', source: 'hard-rule', summary, reason: `命中自定义拒绝规则：${re.source}` };
+        return { decision: 'deny', source: 'hard-rule', summary, reason: `Matched custom deny rule: ${re.source}` };
       }
     }
 
-    // 3) 硬规则
+    // 3) Hard rules
     if (kind === 'shell') {
       const hard = this.hardDenyShell(command);
       if (hard) return { decision: 'deny', source: 'hard-rule', summary, reason: hard };
     }
     if (kind === 'fsWrite') {
-      if (!path) return { decision: 'confirm', source: 'high-risk', summary, reason: '写入目标不明确，需要确认' };
+      if (!path) return { decision: 'confirm', source: 'high-risk', summary, reason: 'Write target is unclear; confirmation required' };
       const abs = expandPath(path, this.home);
       const deny = this.hardDenyPath(abs);
       if (deny) return { decision: 'deny', source: 'hard-rule', summary, reason: deny };
       if (!isInside(abs, this.lbHome)) {
-        if (this.exists(abs)) return { decision: 'confirm', source: 'high-risk', summary, reason: `将修改 ~/.litebuddy 之外已存在的文件：${abs}` };
-        // 外部新建文件允许
+        if (this.exists(abs)) return { decision: 'confirm', source: 'high-risk', summary, reason: `Will modify an existing file outside ~/.litebuddy: ${abs}` };
+        // Creating new files outside ~/.litebuddy is allowed
       }
       return { decision: 'allow', source: 'auto', summary };
     }
     if (kind === 'browser' && url) {
       if (!/^(https?:\/\/|about:)/i.test(url)) {
-        return { decision: 'deny', source: 'hard-rule', summary, reason: `仅允许 http/https 页面：${truncate(url, 60)}` };
+        return { decision: 'deny', source: 'hard-rule', summary, reason: `Only http/https pages are allowed: ${truncate(url, 60)}` };
       }
     }
 
-    // 4) 高风险确认
+    // 4) High-risk confirmation
     if (kind === 'shell') {
       const risk = this.highRiskShell(command);
       if (risk) return { decision: 'confirm', source: 'high-risk', summary, reason: risk };
     }
     if (kind === 'computer' && ['computer_open_app', 'computer_focus_window', 'computer_click', 'computer_type', 'computer_key', 'computer_drag'].includes(t)) {
       if (app && this.isSensitiveApp(app)) {
-        return { decision: 'confirm', source: 'high-risk', summary, reason: `将操作敏感 App：${app}` };
+        return { decision: 'confirm', source: 'high-risk', summary, reason: `Will operate on a sensitive app: ${app}` };
       }
     }
     if (kind === 'browser' && ['browser_click', 'browser_type', 'browser_press'].includes(t)) {
       const text = `${asString(input.text)} ${asString(input.target)} ${asString(input.label)} ${url}`;
       if (BROWSER_RISK_RE.test(text)) {
-        return { decision: 'confirm', source: 'high-risk', summary, reason: `浏览器操作可能涉及支付/删除/发布：${truncate(text.trim(), 60)}` };
+        return { decision: 'confirm', source: 'high-risk', summary, reason: `Browser action may involve payment/delete/publish: ${truncate(text.trim(), 60)}` };
       }
     }
 
-    // 5) 默认放行
+    // 5) Allow by default
     return { decision: 'allow', source: 'auto', summary };
   }
 
@@ -186,14 +199,14 @@ export class PolicyGuard {
   private hardDenyShell(command: string): string | null {
     if (!command) return null;
     const rules: Array<{ re: RegExp; reason: string }> = [
-      { re: /\bsudo\b/i, reason: '命令包含 sudo（提权操作）' },
-      { re: /(^|[;&|]\s*)rm\s+-[a-z]*r[a-z]*f?[a-z]*\s+(\/|\*|~|\$HOME|\$\{HOME\})(\s|$|\*)/i, reason: '命令会递归删除根目录或家目录' },
-      { re: /\b(curl|wget)\b[^|]*\|\s*(sh|bash|zsh)\b/i, reason: '命令会从网络下载并直接执行脚本' },
-      { re: />\s*(\/etc|\/System|\/usr|\$?HOME\/\.ssh|\$\{HOME\}\/\.ssh|\$?HOME\/\.codebuddy|\$\{HOME\}\/\.codebuddy)\b/i, reason: '命令会写入系统或凭据目录' },
-      { re: /\b(chmod|chown)\b[^\n]*\s\/(etc|System|usr)\b/i, reason: '命令会修改系统目录权限' },
+      { re: /\bsudo\b/i, reason: 'Command contains sudo (privilege escalation)' },
+      { re: /(^|[;&|]\s*)rm\s+-[a-z]*r[a-z]*f?[a-z]*\s+(\/|\*|~|\$HOME|\$\{HOME\})(\s|$|\*)/i, reason: 'Command recursively deletes root or home directory' },
+      { re: /\b(curl|wget)\b[^|]*\|\s*(sh|bash|zsh)\b/i, reason: 'Command downloads and executes a script from the network' },
+      { re: />\s*(\/etc|\/System|\/usr|\$?HOME\/\.ssh|\$\{HOME\}\/\.ssh|\$?HOME\/\.codebuddy|\$\{HOME\}\/\.codebuddy)\b/i, reason: 'Command writes to system or credential directories' },
+      { re: /\b(chmod|chown)\b[^\n]*\s\/(etc|System|usr)\b/i, reason: 'Command changes permissions on system directories' },
       {
         re: /(?:>|\b(?:tee|sed\s+-i|cp|mv|rm|truncate)\b)[^\n]*(?:SOUL|MEMORY)\.md/i,
-        reason: '长期记忆只能通过确认流程或记忆面板修改，不能直接用命令改写',
+        reason: 'Long-term memory can only be changed through the confirmation flow or memory panel, not shell commands',
       },
     ];
     for (const r of rules) {
@@ -204,16 +217,16 @@ export class PolicyGuard {
 
   private hardDenyPath(abs: string): string | null {
     for (const root of SYSTEM_ROOTS) {
-      if (abs === root || abs.startsWith(root + '/')) return `不能写入系统目录：${root}`;
+      if (abs === root || abs.startsWith(root + '/')) return `Cannot write to system directory: ${root}`;
     }
     const sshDir = join(this.home, '.ssh');
-    if (isInside(abs, sshDir)) return '不能写入 SSH 凭据目录（~/.ssh）';
+    if (isInside(abs, sshDir)) return 'Cannot write to SSH credentials directory (~/.ssh)';
     const cbDir = join(this.home, '.codebuddy');
-    if (isInside(abs, cbDir)) return '不能写入 CodeBuddy 凭据目录（~/.codebuddy）';
+    if (isInside(abs, cbDir)) return 'Cannot write to CodeBuddy credentials directory (~/.codebuddy)';
     const hooksDir = join(this.lbHome, 'agent-hooks');
-    if (isInside(abs, hooksDir)) return '不能修改 litebuddy 内部 hook 配置';
+    if (isInside(abs, hooksDir)) return 'Cannot modify litebuddy internal hook configuration';
     if (abs === join(this.lbHome, 'SOUL.md') || abs === join(this.lbHome, 'MEMORY.md')) {
-      return '长期记忆只能通过确认流程或记忆面板修改，不能直接写 SOUL.md / MEMORY.md';
+      return 'Long-term memory can only be changed through the confirmation flow or memory panel; do not write SOUL.md / MEMORY.md directly';
     }
     return null;
   }
@@ -221,15 +234,15 @@ export class PolicyGuard {
   private highRiskShell(command: string): string | null {
     if (!command) return null;
     const patterns: Array<{ re: RegExp; reason: string }> = [
-      { re: /\bbrew\s+(install|uninstall|reinstall|upgrade)\b/i, reason: '将安装或卸载软件（brew）' },
-      { re: /\b(npm|pnpm|yarn|bun)\s+(install|add|remove|uninstall|i)\b[^\n]*(-g|--global)\b/i, reason: '将全局安装或卸载软件包' },
-      { re: /\bpip3?\s+install\b/i, reason: '将安装 Python 包' },
-      { re: /\b(kill|pkill|killall)\b/i, reason: '将结束进程' },
-      { re: /\blaunchctl\b/i, reason: '将修改系统服务' },
-      { re: /\bdefaults\s+write\b/i, reason: '将修改系统偏好设置' },
-      { re: /\b(chmod|chown)\b/i, reason: '将修改文件权限或属主' },
-      { re: /\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)/i, reason: '将丢弃 Git 工作区改动' },
-      { re: /\b(diskutil|mkfs|fdisk)\b/i, reason: '将执行磁盘级操作' },
+      { re: /\bbrew\s+(install|uninstall|reinstall|upgrade)\b/i, reason: 'Will install or uninstall software (brew)' },
+      { re: /\b(npm|pnpm|yarn|bun)\s+(install|add|remove|uninstall|i)\b[^\n]*(-g|--global)\b/i, reason: 'Will install or uninstall a global package' },
+      { re: /\bpip3?\s+install\b/i, reason: 'Will install a Python package' },
+      { re: /\b(kill|pkill|killall)\b/i, reason: 'Will terminate processes' },
+      { re: /\blaunchctl\b/i, reason: 'Will modify system services' },
+      { re: /\bdefaults\s+write\b/i, reason: 'Will modify system preferences' },
+      { re: /\b(chmod|chown)\b/i, reason: 'Will change file permissions or ownership' },
+      { re: /\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)/i, reason: 'Will discard Git workspace changes' },
+      { re: /\b(diskutil|mkfs|fdisk)\b/i, reason: 'Will perform disk-level operations' },
     ];
     for (const p of patterns) {
       if (p.re.test(command)) return p.reason;
@@ -251,7 +264,7 @@ export class PolicyGuard {
           if (!tok.startsWith('-')) targets.push(tok);
         }
       }
-      if (head === 'dd') return '将使用 dd 进行底层写入';
+      if (head === 'dd') return 'Will perform raw writes with dd';
       const redirect = trimmed.match(/>>?\s*([^\s;&|]+)/);
       if (redirect) targets.push(redirect[1]);
     }
@@ -261,7 +274,7 @@ export class PolicyGuard {
       return !isInside(abs, this.lbHome) && !abs.startsWith('/dev/');
     });
     if (!outside.length) return null;
-    return `将删除/覆盖 ~/.litebuddy 之外的文件：${truncate(outside.join(' '), 80)}`;
+    return `Will delete/overwrite files outside ~/.litebuddy: ${truncate(outside.join(' '), 80)}`;
   }
 
   private summarize(kind: ToolKind, tool: string, input: Record<string, unknown>, command: string, path: string, app: string, url: string): string {

@@ -17,8 +17,9 @@ echo "== [2/4] compile daemon & litebuddy-mcp =="
 HOST="$(cd app/src-tauri && rustc -vV | awk '/^host:/{print $2}')"
 echo "== [3/4] stage sidecar binaries for $HOST =="
 mkdir -p app/src-tauri/binaries app/src-tauri/resources/bin
-# daemon / mcp 放进 Resources：Bun 1.1 编译产物自带无法重签的残留签名，
-# 放在 Contents/MacOS 会让 app 的 codesign --deep 校验失败；放在 Resources 只作为资源封存即可。
+# Put daemon / mcp under Resources: Bun 1.1 compiled binaries carry a stale signature
+# that cannot be re-signed; in Contents/MacOS app codesign --deep validation fails, while
+# under Resources they are sealed as plain resources.
 cp daemon/dist/litebuddy-daemon app/src-tauri/resources/bin/litebuddy-daemon
 cp daemon/dist/litebuddy-mcp app/src-tauri/resources/bin/litebuddy-mcp
 chmod +x app/src-tauri/resources/bin/litebuddy-daemon app/src-tauri/resources/bin/litebuddy-mcp
@@ -27,13 +28,14 @@ rm -f "app/src-tauri/binaries/litebuddy-daemon-$HOST" "app/src-tauri/binaries/li
 ls -lh app/src-tauri/binaries/ app/src-tauri/resources/bin/
 
 echo "== [4/4] tauri build app =="
-# /usr/bin 优先：本机 /usr/local/bin/xattr 可能是非 Apple 版本，缺少 -r 参数会让 Tauri 打包失败
+# Prefer /usr/bin: local /usr/local/bin/xattr may be a non-Apple build lacking -r, which breaks Tauri bundling
 (cd app && PATH="/usr/bin:$PATH" bunx tauri build --bundles app)
 
 APP="app/src-tauri/target/release/bundle/macos/litebuddy.app"
 echo "== [5/5] sign with stable designated requirement + build dmg =="
-# ad-hoc 签名的默认 designated requirement 是 cdhash，每次重新打包都会变，导致 macOS TCC 旧授权失配。
-# 这里嵌入仅基于 bundle id 的稳定 requirement，使重新打包后辅助功能/屏幕录制授权可继续沿用。
+# An ad-hoc signature's default designated requirement is the cdhash, which changes on every
+# rebuild and breaks macOS TCC grants. Embed a stable bundle-id requirement so Accessibility
+# and Screen Recording permissions survive rebuilds.
 codesign --force --sign - --requirements '=designated => identifier "com.litebuddy.app"' "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 

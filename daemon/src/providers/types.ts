@@ -32,9 +32,9 @@ export interface BuiltTurn {
 }
 
 export interface HookSpec {
-  /** 需要监听的 hook 事件名（各家命名见 provider 实现） */
+  /** Hook event names to listen for (naming varies by provider implementation) */
   events: string[];
-  /** 触发策略判定的审批类事件 */
+  /** Approval-type events that trigger policy checks */
   approvalEvents: string[];
 }
 

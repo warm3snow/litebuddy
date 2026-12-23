@@ -79,7 +79,7 @@ private let keyCodes: [String: CGKeyCode] = [
 
 func pressCombo(_ combo: String) -> String? {
     let parts = combo.lowercased().split(separator: "+").map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    if parts.isEmpty { return "combo 为空" }
+    if parts.isEmpty { return "combo is empty" }
     var flags: CGEventFlags = []
     var key: String? = nil
     for part in parts {
@@ -92,7 +92,7 @@ func pressCombo(_ combo: String) -> String? {
         default: key = part
         }
     }
-    guard let keyName = key, let code = keyCodes[keyName] else { return "未知按键：\(combo)" }
+    guard let keyName = key, let code = keyCodes[keyName] else { return "Unknown key: \(combo)" }
     postKey(code, flags: flags, down: true)
     usleep(25_000)
     postKey(code, flags: flags, down: false)

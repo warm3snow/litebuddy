@@ -43,8 +43,8 @@ function clean(v: unknown, max: number): string {
 }
 
 /**
- * 对话中的用户决策日志（append-only JSONL）。
- * 只记录“用户做过的决定”，由每晚 03:00 的 Dream 统一沉淀为 MEMORY.md 条目。
+ * Append-only JSONL log of user decisions made in conversation.
+ * Records only decisions the user actually made; the 03:00 nightly Dream consolidates them into MEMORY.md.
  */
 export class DecisionLog {
   readonly file: string;
@@ -69,7 +69,7 @@ export class DecisionLog {
           const r = JSON.parse(line) as DecisionRecord;
           if (r && typeof r.ts === 'number' && typeof r.topic === 'string' && typeof r.decision === 'string') rows.push(r);
         } catch {
-          /* 跳过损坏行 */
+          /* Skip malformed lines */
         }
       }
       return rows.sort((a, b) => a.ts - b.ts);
@@ -80,11 +80,11 @@ export class DecisionLog {
 
   append(input: DecisionInput): DecisionRecord {
     const topic = clean(input.topic, 80).toLowerCase();
-    if (!topic) throw new Error('决策主题（topic）不能为空');
+    if (!topic) throw new Error('Decision topic is required');
     const decision = clean(input.decision, 280);
-    if (!decision) throw new Error('决策内容不能为空');
+    if (!decision) throw new Error('Decision text is required');
     const category = String(input.category ?? '').trim().toLowerCase() as MemoryCategory;
-    if (!CATEGORIES.has(category)) throw new Error('决策类别必须是 profile / preference / decision / workflow');
+    if (!CATEGORIES.has(category)) throw new Error('Decision category must be profile / preference / decision / workflow');
     const source: DecisionSource = input.source === 'approval' ? 'approval' : 'conversation';
     const ts = Math.max(Date.now(), this.lastTs + 1);
     this.lastTs = ts;

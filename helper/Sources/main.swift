@@ -34,11 +34,11 @@ func handle(id: Int, method: String, params: [String: Any]) -> [String: Any] {
 
     case "openApp":
         guard let name = params["name"] as? String, !name.isEmpty else { return fail(id, "name required") }
-        return openApp(name: name) ? ["id": id, "ok": true, "result": ["opened": name]] : fail(id, "无法打开 App：\(name)")
+        return openApp(name: name) ? ["id": id, "ok": true, "result": ["opened": name]] : fail(id, "Unable to open app: \(name)")
 
     case "focusWindow":
         let ok = focusWindow(app: params["app"] as? String, title: params["title"] as? String)
-        return ok ? ["id": id, "ok": true, "result": ["focused": true]] : fail(id, "无法聚焦窗口")
+        return ok ? ["id": id, "ok": true, "result": ["focused": true]] : fail(id, "Unable to focus window")
 
     case "uiTree":
         let tree = uiTree(
@@ -52,11 +52,11 @@ func handle(id: Int, method: String, params: [String: Any]) -> [String: Any] {
         let right = (params["button"] as? String) == "right"
         let count = params["count"] as? Int ?? 1
         if let eid = params["elementId"] as? String, !eid.isEmpty {
-            guard let pt = elementCenter(id: eid) else { return fail(id, "找不到元素 \(eid)，请重新获取界面结构") }
+            guard let pt = elementCenter(id: eid) else { return fail(id, "Element \(eid) not found; fetch the UI tree again") }
             click(x: pt.x, y: pt.y, right: right, count: count)
             return ["id": id, "ok": true, "result": ["x": pt.x, "y": pt.y]]
         }
-        guard let x = numberOrNil(params["x"]), let y = numberOrNil(params["y"]) else { return fail(id, "x/y 或 elementId 必填") }
+        guard let x = numberOrNil(params["x"]), let y = numberOrNil(params["y"]) else { return fail(id, "x/y or elementId is required") }
         click(x: x, y: y, right: right, count: count)
         return ["id": id, "ok": true, "result": ["x": x, "y": y]]
 
@@ -83,7 +83,7 @@ func handle(id: Int, method: String, params: [String: Any]) -> [String: Any] {
     case "drag":
         guard let fx = numberOrNil(params["fromX"]), let fy = numberOrNil(params["fromY"]),
               let tx = numberOrNil(params["toX"]), let ty = numberOrNil(params["toY"]) else {
-            return fail(id, "fromX/fromY/toX/toY 必填")
+            return fail(id, "fromX/fromY/toX/toY are required")
         }
         drag(fromX: fx, fromY: fy, toX: tx, toY: ty, durationMs: params["durationMs"] as? Int ?? 300)
         return ["id": id, "ok": true, "result": ["ok": true]]
@@ -101,7 +101,7 @@ func handle(id: Int, method: String, params: [String: Any]) -> [String: Any] {
         if let shot = takeScreenshot(windowId: windowId, region: region) {
             return ["id": id, "ok": true, "result": shot]
         }
-        return fail(id, "截图失败（可能缺少屏幕录制权限或窗口不存在）")
+        return fail(id, "Screenshot failed (missing Screen Recording permission or window not found)")
 
     default:
         return fail(id, "unknown method: \(method)")

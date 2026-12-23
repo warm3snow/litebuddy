@@ -122,17 +122,17 @@ class GeminiProvider implements AgentProvider {
       if (!id) return [];
       const out = typeof msg.output === 'string' ? msg.output : typeof msg.error === 'string' ? msg.error : '';
       const failed = msg.status === 'error' || msg.status === 'failed' || Boolean(msg.error);
-      return [{ type: 'step.update', id, status: failed ? 'error' : 'done', meta: failed ? `失败 · ${snippet(out)}` : snippet(out) || '完成' }];
+      return [{ type: 'step.update', id, status: failed ? 'error' : 'done', meta: failed ? `Failed · ${snippet(out)}` : snippet(out) || 'Done' }];
     }
     if (type === 'result') {
       const ok = msg.status === 'success' || msg.status === undefined;
       const err = msg.error as { message?: string } | string | undefined;
       const message = typeof err === 'string' ? err : err?.message;
-      return [{ type: 'run.end', ok, error: ok ? undefined : message || String(msg.status ?? '运行失败') }];
+      return [{ type: 'run.end', ok, error: ok ? undefined : message || String(msg.status ?? 'Run failed') }];
     }
     if (type === 'error') {
       const err = msg.error as { message?: string } | string | undefined;
-      return [{ type: 'run.end', ok: false, error: typeof err === 'string' ? err : err?.message || 'Gemini 运行失败' }];
+      return [{ type: 'run.end', ok: false, error: typeof err === 'string' ? err : err?.message || 'Gemini run failed' }];
     }
     return [];
   }

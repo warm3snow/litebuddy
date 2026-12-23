@@ -10,8 +10,8 @@ function fakeHelper() {
       calls.push({ method, params });
       if (method === 'click') return { x: 12, y: 34 };
       if (method === 'screenshot') return { path: '/tmp/a.png', width: 100, height: 80 };
-      if (method === 'uiTree') return { app: '备忘录', nodes: [] };
-      if (method === 'listWindows') return [{ app: 'Finder', title: '桌面' }];
+      if (method === 'uiTree') return { app: 'Notes', nodes: [] };
+      if (method === 'listWindows') return [{ app: 'Finder', title: 'Desktop' }];
       return { ok: true };
     },
   };
@@ -24,7 +24,7 @@ function get(tools: ToolDef[], name: string): ToolDef {
 }
 
 describe('computer tools', () => {
-  test('暴露 10 个工具且都有描述与 inputSchema', () => {
+  test('exposes 10 tools, each with description and inputSchema', () => {
     const tools = buildComputerTools(fakeHelper());
     expect(tools.map((t) => t.name)).toEqual([
       'computer_screenshot',
@@ -44,30 +44,30 @@ describe('computer tools', () => {
     }
   });
 
-  test('computer_open_app 校验 name 并转发', async () => {
+  test('computer_open_app validates name and forwards', async () => {
     const h = fakeHelper();
     const tools = buildComputerTools(h);
-    await get(tools, 'computer_open_app').handler({ name: '备忘录' });
-    expect(h.calls.at(-1)).toEqual({ method: 'openApp', params: { name: '备忘录' } });
+    await get(tools, 'computer_open_app').handler({ name: 'Notes' });
+    expect(h.calls.at(-1)).toEqual({ method: 'openApp', params: { name: 'Notes' } });
     await expect(get(tools, 'computer_open_app').handler({})).rejects.toThrow('name');
   });
 
-  test('computer_click 支持 elementId 与坐标两种方式', async () => {
+  test('computer_click supports elementId and coordinates', async () => {
     const h = fakeHelper();
     const tools = buildComputerTools(h);
     const click = get(tools, 'computer_click');
-    await click.handler({ elementId: 'e3', app: '备忘录' });
+    await click.handler({ elementId: 'e3', app: 'Notes' });
     expect(h.calls.at(-1)).toEqual({ method: 'click', params: { button: 'left', count: 1, elementId: 'e3' } });
     await click.handler({ x: 10, y: 20, count: 2, button: 'right' });
     expect(h.calls.at(-1)).toEqual({ method: 'click', params: { button: 'right', count: 2, x: 10, y: 20 } });
     await expect(click.handler({})).rejects.toThrow('elementId');
   });
 
-  test('type / key / drag 校验必填参数', async () => {
+  test('type / key / drag validate required params', async () => {
     const h = fakeHelper();
     const tools = buildComputerTools(h);
-    await get(tools, 'computer_type').handler({ text: '你好' });
-    expect(h.calls.at(-1)).toEqual({ method: 'type', params: { text: '你好' } });
+    await get(tools, 'computer_type').handler({ text: 'hello' });
+    expect(h.calls.at(-1)).toEqual({ method: 'type', params: { text: 'hello' } });
     await expect(get(tools, 'computer_type').handler({})).rejects.toThrow('text');
 
     await get(tools, 'computer_key').handler({ combo: 'cmd+s' });
@@ -79,15 +79,15 @@ describe('computer tools', () => {
     await expect(get(tools, 'computer_drag').handler({ fromX: 1 })).rejects.toThrow('fromY');
   });
 
-  test('screenshot / uiTree / listWindows / scroll 透传与默认值', async () => {
+  test('screenshot / uiTree / listWindows / scroll pass through and apply defaults', async () => {
     const h = fakeHelper();
     const tools = buildComputerTools(h);
-    const shot = await get(tools, 'computer_screenshot').handler({ window: '备忘录', region: [0, 0, 100, 80] });
+    const shot = await get(tools, 'computer_screenshot').handler({ window: 'Notes', region: [0, 0, 100, 80] });
     expect(shot).toEqual({ path: '/tmp/a.png', width: 100, height: 80 });
-    expect(h.calls.at(-1)).toEqual({ method: 'screenshot', params: { window: '备忘录', region: [0, 0, 100, 80] } });
+    expect(h.calls.at(-1)).toEqual({ method: 'screenshot', params: { window: 'Notes', region: [0, 0, 100, 80] } });
 
-    await get(tools, 'computer_ui_tree').handler({ app: '备忘录' });
-    expect(h.calls.at(-1)).toEqual({ method: 'uiTree', params: { app: '备忘录', maxDepth: 8, maxNodes: 200 } });
+    await get(tools, 'computer_ui_tree').handler({ app: 'Notes' });
+    expect(h.calls.at(-1)).toEqual({ method: 'uiTree', params: { app: 'Notes', maxDepth: 8, maxNodes: 200 } });
 
     await get(tools, 'computer_list_windows').handler({});
     expect(h.calls.at(-1)?.method).toBe('listWindows');
@@ -96,8 +96,8 @@ describe('computer tools', () => {
     expect(h.calls.at(-1)).toEqual({ method: 'scroll', params: { x: 5, y: 6, dx: 0, dy: 120 } });
   });
 
-  test('helper 抛错时向上传播', async () => {
-    const tools = buildComputerTools({ call: async () => { throw new Error('helper 进程已退出'); } });
-    await expect(get(tools, 'computer_list_windows').handler({})).rejects.toThrow('helper 进程已退出');
+  test('propagates helper errors', async () => {
+    const tools = buildComputerTools({ call: async () => { throw new Error('Helper process exited'); } });
+    await expect(get(tools, 'computer_list_windows').handler({})).rejects.toThrow('Helper process exited');
   });
 });

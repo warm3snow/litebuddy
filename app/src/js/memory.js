@@ -1,10 +1,10 @@
 import { esc } from './render.js';
 
 const CATEGORIES = [
-  { id: 'profile', label: '用户画像' },
-  { id: 'preference', label: '偏好' },
-  { id: 'decision', label: '决策' },
-  { id: 'workflow', label: '工作流' },
+  { id: 'profile', label: 'Profile' },
+  { id: 'preference', label: 'Preferences' },
+  { id: 'decision', label: 'Decisions' },
+  { id: 'workflow', label: 'Workflows' },
 ];
 
 export function initMemory({ send }) {
@@ -34,16 +34,16 @@ export function initMemory({ send }) {
 
   function renderStatus() {
     if (!status) return;
-    const parts = ['每晚 03:00 自动 Dream 沉淀'];
+    const parts = ['Auto Dream nightly at 03:00'];
     const pending = Number(state.pendingDecisions || 0);
-    if (pending > 0) parts.push(`待沉淀 ${pending} 条决策`);
+    if (pending > 0) parts.push(`Pending decisions: ${pending}`);
     const d = state.lastDream;
     if (d) {
-      const changes = [`新增 ${d.added}`, `更新 ${d.updated}`];
-      if (d.unchanged) changes.push(`无变化 ${d.unchanged}`);
-      if (d.skippedOneOff) changes.push(`跳过一次性 ${d.skippedOneOff}`);
-      if (d.skippedFull) changes.push(`容量已满 ${d.skippedFull}`);
-      parts.push(`上次 ${fmtDreamTime(d.at)}：${changes.join(' · ')}`);
+      const changes = [`Added ${d.added}`, `Updated ${d.updated}`];
+      if (d.unchanged) changes.push(`Unchanged ${d.unchanged}`);
+      if (d.skippedOneOff) changes.push(`Skipped one-off ${d.skippedOneOff}`);
+      if (d.skippedFull) changes.push(`Skipped full ${d.skippedFull}`);
+      parts.push(`Last ${fmtDreamTime(d.at)}: ${changes.join(' · ')}`);
     }
     status.textContent = parts.join(' · ');
   }
@@ -71,8 +71,8 @@ export function initMemory({ send }) {
         const pending = Number(state.pendingDecisions || 0);
         list.innerHTML = `<div class="mp-empty">${
           pending > 0
-            ? `已记录 ${pending} 条决策，等待今晚 03:00 的 Dream 沉淀为长期记忆。`
-            : '还没有长期记忆。在对话中做出决定后，每晚 03:00 的 Dream 会自动整理成记忆。'
+            ? `Recorded ${pending} decisions; waiting for tonight's 03:00 Dream to distill them into long-term memory.`
+            : 'No long-term memory yet. Make decisions in chat and the nightly 03:00 Dream will organize them into memory.'
         }</div>`;
       } else {
         list.innerHTML = CATEGORIES.map((cat) => {
@@ -87,7 +87,7 @@ export function initMemory({ send }) {
                     <div class="mp-item-text">${esc(e.text)}</div>
                     <div class="mp-item-date">${esc(e.date || '')}</div>
                   </div>
-                  <button class="mp-del" type="button" data-id="${esc(e.id)}" title="忘记这条记忆">×</button>
+                  <button class="mp-del" type="button" data-id="${esc(e.id)}" title="Forget this memory">×</button>
                 </div>`
               )
               .join('')}
@@ -140,9 +140,9 @@ export function initMemory({ send }) {
     send({ type: 'memory.soul.set', text });
     soulDirty = false;
     lastSoul = text;
-    soulSave.textContent = '已保存';
+    soulSave.textContent = 'Saved';
     setTimeout(() => {
-      soulSave.textContent = '保存原则';
+      soulSave.textContent = 'Save principles';
     }, 1200);
   });
   soulBox?.addEventListener('toggle', () => {

@@ -54,7 +54,7 @@ export function saveConfig(patch: Partial<Config>, file: string = paths.configFi
   if (patch.appearance !== undefined) next.appearance = normalizeAppearance(patch.appearance);
   if (patch.defaultProvider) next.defaultProvider = patch.defaultProvider;
   if (patch.providers) {
-    // 清理空条目（既没有 model 也没有 args），避免配置里留下无意义记录
+    // Drop empty entries (neither model nor args) so config stays clean
     const clean: Record<string, { model?: string; args?: string[] }> = {};
     for (const [id, v] of Object.entries(patch.providers)) {
       const entry: { model?: string; args?: string[] } = {};
