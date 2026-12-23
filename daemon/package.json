@@ -11,6 +11,7 @@
     "build:mcp": "bun build --compile --outfile dist/litebuddy-mcp src/mcp-server.ts"
   },
   "dependencies": {
+    "playwright": "^1.66.1",
     "zod": "^3.25.76"
   },
   "devDependencies": {

@@ -1,5 +1,6 @@
 import { HelperClient } from './tools/helper';
 import { buildComputerTools } from './tools/computer';
+import { BrowserSession, buildBrowserTools } from './tools/browser';
 import { authorizeConfigFromEnv, authorizeTool, type AuthorizeResult } from './tools/authorize';
 import type { ToolDef } from './tools/types';
 
@@ -81,9 +82,21 @@ export function createMcpServer(opts: McpServerOptions) {
 }
 
 if (import.meta.main) {
-  const helper = new HelperClient();
-  const tools = buildComputerTools(helper);
   const cfg = authorizeConfigFromEnv();
+  const helper = new HelperClient();
+  const browser = new BrowserSession({
+    headless: process.env.LITEBUDDY_BROWSER_HEADED !== '1',
+    channel: process.env.LITEBUDDY_BROWSER_CHANNEL || undefined,
+    onFrame: (frame) => {
+      if (!cfg.daemonUrl) return;
+      fetch(`${cfg.daemonUrl}/live/frame`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-lb-token': cfg.token },
+        body: JSON.stringify({ ...frame, sessionId: cfg.sessionId }),
+      }).catch(() => {});
+    },
+  });
+  const tools = [...buildComputerTools(helper), ...buildBrowserTools(browser)];
   const server = createMcpServer({
     tools,
     authorize: (tool, input) => authorizeTool(tool, input, cfg),
@@ -114,4 +127,5 @@ if (import.meta.main) {
     }
   }
   helper.close();
+  await browser.close();
 }
