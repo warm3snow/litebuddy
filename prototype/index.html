@@ -312,6 +312,112 @@ svg{display:block}
 .toast-actions{display:flex;gap:7px;margin-top:10px}
 .toast-actions .pbtn{flex:1;text-align:center;padding:6px 8px}
 
+/* appearance (system / light / dark) */
+:root{color-scheme:dark}
+:root[data-theme="light"]{color-scheme:light}
+.topbar{position:relative}
+.appearance-pop{position:absolute;top:calc(100% + 8px);right:40px;z-index:20;width:200px;padding:6px;border-radius:12px;border:1px solid var(--line);background:rgba(28,26,24,.97);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:0 18px 50px -12px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.06);display:none;flex-direction:column;gap:2px}
+.appearance-pop.open{display:flex;animation:rise .16s ease both}
+.ap-label{font:500 10px var(--mono);letter-spacing:.8px;color:var(--faint);padding:5px 9px 4px;text-transform:uppercase}
+.ap-item{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:8px;font-size:12.5px;color:var(--ink-dim);text-align:left;width:100%;transition:background .15s,color .15s}
+.ap-item svg{color:var(--muted);flex:none}
+.ap-item:hover{background:rgba(255,255,255,.07);color:var(--ink)}
+.ap-item.on{background:var(--accent-soft);color:var(--accent)}
+.ap-item.on svg{color:var(--accent)}
+.ap-check{margin-left:auto;font-size:11px;opacity:0}
+.ap-item.on .ap-check{opacity:1}
+
+:root[data-theme="light"]{
+  --bg:#f4f1ea;
+  --panel:rgba(252,250,246,.88);
+  --line:rgba(60,50,38,.12);
+  --line-soft:rgba(60,50,38,.07);
+  --ink:#241f18;
+  --ink-dim:#4a4237;
+  --muted:#7c7364;
+  --faint:#9a9080;
+  --accent:#e0602a;
+  --accent-soft:rgba(224,96,42,.12);
+  --ok:#1f8a4c;
+  --warn:#a56a00;
+  --danger:#d14343;
+}
+:root[data-theme="light"] .desktop{
+  background:
+    radial-gradient(1100px 640px at 72% 8%, rgba(255,145,90,.2), transparent 62%),
+    radial-gradient(900px 620px at 8% 92%, rgba(120,160,255,.14), transparent 60%),
+    linear-gradient(180deg,#f5f1e9 0%,#e9e3d8 100%);
+}
+:root[data-theme="light"] .desktop::after{opacity:.035}
+:root[data-theme="light"] .menubar{background:rgba(250,248,243,.72);border-bottom-color:rgba(60,50,38,.1);color:rgba(36,31,24,.78)}
+:root[data-theme="light"] .mb-app{color:var(--ink)}
+:root[data-theme="light"] .mb-right i{border-color:rgba(36,31,24,.5)}
+:root[data-theme="light"] .mb-right i.bat::after{background:rgba(36,31,24,.6)}
+:root[data-theme="light"] .gw{background:rgba(255,255,255,.38);border-color:rgba(60,50,38,.1)}
+:root[data-theme="light"] .gw-bar{border-bottom-color:rgba(60,50,38,.08);color:rgba(36,31,24,.5)}
+:root[data-theme="light"] .gw-bar .tl{background:rgba(60,50,38,.16)}
+:root[data-theme="light"] .gw-row{color:rgba(36,31,24,.45)}
+:root[data-theme="light"] .gw-row b,:root[data-theme="light"] .gw-row span{background:rgba(60,50,38,.08)}
+:root[data-theme="light"] .gw-cell i{background:rgba(60,50,38,.06)}
+:root[data-theme="light"] .gw-cell i.hot{background:rgba(224,96,42,.18)}
+:root[data-theme="light"] .desktop-hint{background:rgba(255,253,249,.7);border-color:var(--line)}
+:root[data-theme="light"] .desktop-hint kbd{background:rgba(60,50,38,.05);border-color:rgba(60,50,38,.16);color:var(--ink-dim)}
+:root[data-theme="light"] #demoNotify{background:rgba(60,50,38,.05);color:var(--muted)}
+:root[data-theme="light"] #demoNotify:hover{background:rgba(60,50,38,.1);color:var(--ink)}
+:root[data-theme="light"] .panel{
+  box-shadow:0 34px 90px -28px rgba(70,50,25,.35), 0 0 0 1px rgba(60,50,38,.06), inset 0 1px 0 rgba(255,255,255,.7);
+}
+:root[data-theme="light"] .chip{background:rgba(60,50,38,.035);border-color:var(--line)}
+:root[data-theme="light"] .chip:hover{background:rgba(60,50,38,.08)}
+:root[data-theme="light"] .icon-btn:hover,:root[data-theme="light"] .tool-btn:hover{background:rgba(60,50,38,.08)}
+:root[data-theme="light"] .new-chat{background:rgba(255,255,255,.55);border-color:var(--line)}
+:root[data-theme="light"] .new-chat:hover{background:rgba(255,255,255,.85)}
+:root[data-theme="light"] .new-chat kbd{background:rgba(60,50,38,.04)}
+:root[data-theme="light"] .session:hover{background:rgba(60,50,38,.05)}
+:root[data-theme="light"] .session.active{background:var(--accent-soft)}
+:root[data-theme="light"] .sb-foot{border-top-color:var(--line)}
+:root[data-theme="light"] .sb-bar{background:rgba(60,50,38,.1)}
+:root[data-theme="light"] .chat::-webkit-scrollbar-thumb{background:rgba(60,50,38,.18)}
+:root[data-theme="light"] .bubble{color:#3a2416;border-color:rgba(224,96,42,.32);background:rgba(224,96,42,.12)}
+:root[data-theme="light"] .att{background:rgba(255,255,255,.55);border-color:var(--line);color:var(--ink-dim)}
+:root[data-theme="light"] .run{background:rgba(60,50,38,.025);border-color:var(--line)}
+:root[data-theme="light"] .run-head{background:rgba(60,50,38,.03)}
+:root[data-theme="light"] .step + .step{border-top-color:var(--line-soft)}
+:root[data-theme="light"] .step:hover{background:rgba(60,50,38,.035)}
+:root[data-theme="light"] .step-ico{background:rgba(60,50,38,.08)}
+:root[data-theme="light"] .step-detail{background:rgba(60,50,38,.05);border-color:var(--line);color:var(--ink-dim)}
+:root[data-theme="light"] .answer{color:#332c22}
+:root[data-theme="light"] .answer strong{color:#15110c}
+:root[data-theme="light"] .src{background:rgba(255,255,255,.5);border-color:var(--line)}
+:root[data-theme="light"] .composer{background:rgba(60,50,38,.03);border-top-color:var(--line)}
+:root[data-theme="light"] .input-wrap{background:rgba(255,255,255,.62);border-color:rgba(60,50,38,.14)}
+:root[data-theme="light"] #input{color:var(--ink)}
+:root[data-theme="light"] #input::placeholder{color:#a79d8d}
+:root[data-theme="light"] .composer-hint kbd{background:rgba(60,50,38,.04);border-color:rgba(60,50,38,.14)}
+:root[data-theme="light"] .perm{background:linear-gradient(180deg,rgba(224,96,42,.12),rgba(224,96,42,.04));border-color:rgba(224,96,42,.4)}
+:root[data-theme="light"] .perm-heading{color:#9c3a12}
+:root[data-theme="light"] .perm-target{background:rgba(60,50,38,.06);border-color:var(--line);color:var(--ink-dim)}
+:root[data-theme="light"] .pbtn{background:rgba(255,255,255,.6);border-color:rgba(60,50,38,.16);color:var(--ink-dim)}
+:root[data-theme="light"] .pbtn:hover{background:rgba(255,255,255,.9);color:var(--ink)}
+:root[data-theme="light"] .pbtn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+:root[data-theme="light"] .pbtn.ghost:hover{background:rgba(209,67,67,.08)}
+:root[data-theme="light"] .toast{background:rgba(255,253,249,.96);border-color:rgba(60,50,38,.12);box-shadow:0 18px 50px -16px rgba(70,50,25,.35), inset 0 1px 0 rgba(255,255,255,.8)}
+:root[data-theme="light"] .toast.approve{background:linear-gradient(180deg,#fff3ea,#fffaf6);border-color:rgba(224,96,42,.45)}
+:root[data-theme="light"] .toast.done{border-color:rgba(31,138,76,.3)}
+:root[data-theme="light"] .toast.done .toast-title{color:#163a26}
+:root[data-theme="light"] .toast-kind{background:rgba(60,50,38,.07)}
+:root[data-theme="light"] .toast.approve .toast-kind{background:var(--accent-soft)}
+:root[data-theme="light"] .toast.done .toast-kind{background:rgba(31,138,76,.12)}
+:root[data-theme="light"] .toast-x:hover{background:rgba(60,50,38,.08)}
+:root[data-theme="light"] .appearance-pop{background:rgba(255,253,249,.98);box-shadow:0 18px 50px -14px rgba(70,50,25,.35), inset 0 1px 0 rgba(255,255,255,.8)}
+:root[data-theme="light"] .ap-item:hover{background:rgba(60,50,38,.06)}
+:root[data-theme="light"] .spinner{border-color:rgba(60,50,38,.15);border-top-color:var(--accent)}
+:root[data-theme="light"] .drop-overlay strong{color:#9c3a12}
+:root[data-theme="light"] .live{border-color:var(--line)}
+:root[data-theme="light"] .live-bar{background:rgba(29,26,22,.055);border-bottom-color:rgba(29,26,22,.08);color:#6f6658}
+:root[data-theme="light"] .live-url{color:#3a342b}
+:root[data-theme="light"] .live-tag{color:var(--accent)}
+
 /* responsive */
 @media (max-width:760px){
   .gw,.desktop-hint{display:none}
@@ -378,9 +484,27 @@ svg{display:block}
       <span class="brand-sub">原型 v0.2</span>
       <div class="top-spacer"></div>
       <span class="chip" title="底层 Agent · 点击切换"><span class="live-dot"></span>codebuddy · deepseek-v4.1</span>
+      <button class="icon-btn" id="appearanceBtn" type="button" title="外观：跟随系统" aria-haspopup="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
       <button class="icon-btn" id="expandBtn" type="button" title="展开为完整窗口">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
       </button>
+      <div class="appearance-pop" id="appearancePop" role="menu" aria-label="外观">
+        <div class="ap-label">外观</div>
+        <button class="ap-item" type="button" data-mode="system" role="menuitemradio">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+          跟随系统 <span class="ap-check">✓</span>
+        </button>
+        <button class="ap-item" type="button" data-mode="light" role="menuitemradio">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          浅色 <span class="ap-check">✓</span>
+        </button>
+        <button class="ap-item" type="button" data-mode="dark" role="menuitemradio">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z"/></svg>
+          深色 <span class="ap-check">✓</span>
+        </button>
+      </div>
     </header>
 
     <div class="panel-body">
@@ -1110,6 +1234,59 @@ $('.sidebar').addEventListener('click', e => {
   $$('.session').forEach(x => x.classList.toggle('active', x === s));
 });
 
+/* ---------- appearance (system / light / dark) ---------- */
+const APPEARANCE_KEY = 'litebuddy.appearance';
+const appearanceMedia = window.matchMedia('(prefers-color-scheme: dark)');
+const APPEARANCE_LABEL = { system: '跟随系统', light: '浅色', dark: '深色' };
+let appearanceMode = 'system';
+try {
+  const saved = localStorage.getItem(APPEARANCE_KEY);
+  if (saved === 'system' || saved === 'light' || saved === 'dark') appearanceMode = saved;
+} catch {}
+
+const appearanceBtn = $('#appearanceBtn');
+const appearancePop = $('#appearancePop');
+
+function resolvedAppearance(){
+  return appearanceMode === 'system' ? (appearanceMedia.matches ? 'dark' : 'light') : appearanceMode;
+}
+function applyAppearance(){
+  const theme = resolvedAppearance();
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+  const label = APPEARANCE_LABEL[appearanceMode];
+  appearanceBtn.title = `外观：${label}`;
+  appearanceBtn.setAttribute('aria-label', `外观：${label}`);
+  $$('.ap-item', appearancePop).forEach(b => {
+    const on = b.dataset.mode === appearanceMode;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+}
+function setAppearance(mode){
+  appearanceMode = mode;
+  try { localStorage.setItem(APPEARANCE_KEY, mode); } catch {}
+  applyAppearance();
+}
+appearanceBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  appearancePop.classList.toggle('open');
+});
+appearancePop.addEventListener('click', e => {
+  e.stopPropagation();
+  const b = e.target.closest('.ap-item');
+  if (!b) return;
+  setAppearance(b.dataset.mode);
+  appearancePop.classList.remove('open');
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('.appearance-pop') && !e.target.closest('#appearanceBtn')) appearancePop.classList.remove('open');
+});
+appearanceMedia.addEventListener('change', () => {
+  if (appearanceMode === 'system') applyAppearance();
+});
+applyAppearance();
+
 /* ---------- global hotkey & summon ---------- */
 function toggleStage(){
   stage.classList.toggle('hidden');
@@ -1140,7 +1317,8 @@ window.addEventListener('keydown', e => {
     toggleStage();
   }
   if (e.key === 'Escape') {
-    if (!stage.classList.contains('hidden')) stage.classList.add('hidden');
+    if (appearancePop.classList.contains('open')) appearancePop.classList.remove('open');
+    else if (!stage.classList.contains('hidden')) stage.classList.add('hidden');
   }
 });
 

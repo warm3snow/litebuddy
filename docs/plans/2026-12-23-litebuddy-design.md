@@ -12,6 +12,7 @@
 - 轻量：Tauri 壳 + 单守护进程 + 单个 Swift 辅助二进制 + 一个 stdio MCP server；无重型数据库（bun:sqlite 单文件）、无常驻浏览器服务（按需启动）。
 - **权限隐式 + 高风险确认**：界面里没有权限侧栏或开关；常规操作自动执行，自保持在 `~/.litebuddy` 工作区内（上传文件、生成产物、会话数据都在这里），仅靠硬规则静默拦截真正危险的操作；只有识别到**高风险操作**（删除/覆盖外部文件、安装/卸载、系统级命令、批量修改等）时才在对话内显示确认卡片并在右上角提醒，由用户允许或拒绝。
 - **右上角提醒**：任务完成、需要用户确认高风险操作、任务出错时，在屏幕右上角弹出提醒卡片；面板隐藏时同样可见，点击可唤起面板并定位到对应对话/卡片（同时支持 macOS 系统通知）。
+- **外观设置**：支持 `system`（跟随系统）/ `light`（浅色）/ `dark`（深色）三种外观，**默认 `system`**；顶栏提供小弹出菜单切换，即时生效并持久化到 `config.json`；`system` 模式下监听系统深浅色变化自动切换。
 - **多 Agent 可切换**：首版支持 CodeBuddy / Claude Code / Codex / Gemini CLI，同一套 UI、工具与工作区；直接驱动本机已登录的 CLI，不依赖各家 Agent SDK。
 
 **非目标**
@@ -252,7 +253,7 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 
 ```
 ~/.litebuddy/
-├── config.json          # defaultProvider, providers{model,args}, hotkey, panel, browser
+├── config.json          # appearance(system|light|dark, 默认 system), defaultProvider, providers{model,args}, hotkey, panel, browser, policy.extraDeny
 ├── sessions.db          # SQLite(bun:sqlite): sessions(含 provider) / messages / steps
 ├── audit.jsonl          # 策略判定日志（内部）
 ├── workspace/           # CLI 默认 cwd（临时脚本、中间文件）
@@ -274,6 +275,7 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - `approval.respond {id, action: 'allow' | 'deny'}`（仅高风险确认）
 - `session.list` / `session.create {provider}` / `session.resume {id}` / `session.delete {id}`
 - `providers.list` → `providers.state {id, installed, version, loggedIn, models?}`
+- `config.get` / `config.set {patch: {appearance?, defaultProvider?, ...}}` → `config.state`
 - （截图经 Tauri invoke `capture_screen`，不走 WS）
 
 **daemon → client**
@@ -284,6 +286,7 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - `text.delta {text}` / `text.done {html}`
 - `approval.request {id, sessionId, provider, tool, title, target, detail?, createdAt}` / `approval.resolved {id, action:'allow'|'deny'|'timeout'|'cancelled'}`
 - `notify {kind:'done'|'approval'|'error', sessionId, approvalId?, title, body}`
+- `config.state {appearance: 'system'|'light'|'dark', defaultProvider, ...}`
 - `live.frame {kind:'browser'|'screen', dataUrl, caption}`
 - `error {code, message}`
 
@@ -294,7 +297,8 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - 以 `prototype/index.html`（v0.2，已移除权限 chip/抽屉/确认卡片）为视觉与交互基线，去掉演示数据与假逻辑，改为由 WS 事件驱动；保持无框架（原生 HTML/CSS/JS）。
 - 窗口：Tauri 无边框透明窗口 + `tauri-plugin-global-shortcut`（`Alt+Space`）+ 托盘；面板模式居中悬浮，展开模式可调整大小；`⌥Space` / `Esc` 收起。
 - 前端模块：`ui/transport.js`、`ui/store.js`、`ui/render.js`、`ui/composer.js`、`ui/providers.js`、`ui/app.js`。
-- 顶栏：品牌 + provider 选择器（显示 `codebuddy · deepseek-v4.1`，点击切换 provider/模型）+ 展开按钮。没有权限入口。
+- 顶栏：品牌 + provider 选择器（显示 `codebuddy · deepseek-v4.1`，点击切换 provider/模型）+ 外观按钮 + 展开按钮。没有权限入口。
+- 外观设置：顶栏太阳图标按钮 → 小弹出菜单（`跟随系统` / `浅色` / `深色`，默认跟随系统，当前项高亮）。切换即时生效：设置 `documentElement.dataset.theme = 'light'|'dark'`；`system` 模式监听 `prefers-color-scheme`（Tauri 下同时用 `getCurrentWindow().setTheme(null|'light'|'dark')` 让原生窗口/菜单跟随）；偏好经 `config.set` 持久化到 `config.json`。浅色主题为暖白纸感配色，深色主题为默认暖黑配色，两套共享同一组 CSS 变量。没有独立的设置窗口。
 - 输入区：附件队列、文本框、截图/文件按钮、发送；底部提示“文件默认读写 `~/.litebuddy`”。
 - 步骤时间线：常规步骤直接执行，无审批卡；仅高风险步骤显示等待状态，并在时间线下方插入确认卡片（`允许执行 / 拒绝`）。每个步骤可展开详情。
 - **右上角提醒栈**（`toast-stack`，屏幕右上角、Menu Bar 下方）：`任务完成`（绿色、6s 自动消失、点击唤起面板）、`需要确认`（橙色、常驻、带允许/拒绝、点击定位到对话卡片）、`出错`（红色、10s）；面板隐藏时同样可见，并同步发 macOS 系统通知。
@@ -322,7 +326,7 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - **hook 协议测试**：起本地端点，用各 provider 的真实 hook payload 样本打过去，断言 allow / deny / confirm 挂起后的返回 JSON 形状；`/mcp/authorize` 同样覆盖三种结果。
 - **集成冒烟**（手动/可选，消耗额度）：切到 codebuddy / claude / codex / gemini 各跑一次“读一个临时文件并回答”，验证流解析、hook 自动放行、MCP 工具调用；再各跑一次高风险命令（如删除 `/tmp` 下临时文件）验证确认卡片与拒绝路径；环境未登录的 provider 自动跳过。
 - **helper 冒烟脚本**：`--ping`、窗口列表、当前 App 辅助功能树、截屏输出文件、点击/输入回放。
-- **前端 e2e**（Playwright + mock daemon）：悬浮/展开、发送→流式步骤→实时预览→回答、高风险确认卡片（允许 / 拒绝）与右上角提醒（完成、需要确认、出错）、面板隐藏时提醒可见、provider 切换、拖拽与截图队列、重连状态。
+- **前端 e2e**（Playwright + mock daemon）：悬浮/展开、发送→流式步骤→实时预览→回答、高风险确认卡片（允许 / 拒绝）与右上角提醒（完成、需要确认、出错）、面板隐藏时提醒可见、外观切换（默认跟随系统、选浅色/深色即时生效、刷新后保持、系统配色变化时跟随）、provider 切换、拖拽与截图队列、重连状态。
 - **打包验收**：构建 `.app` + `.dmg`，冷启动验证快捷键、托盘、系统权限引导与通知授权、端到端“打开备忘录写一条待办”和“搜索并整理一份资料”，高风险操作在面板隐藏时通过右上角提醒完成确认；分别用两个不同 provider 各跑一遍。
 
 ## 11. 里程碑
@@ -336,4 +340,4 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 | **M3.5 多 Provider** | Claude / Codex / Gemini provider、provider 切换 UI、fixture 测试 | 同一界面下切换三个以上 provider 均可完成一轮对话与高风险确认 |
 | **M4 电脑控制** | Swift helper + `litebuddy-mcp` + `computer_*` 工具 | “打开备忘录写一条待办”在任意已装 provider 下端到端成功（敏感 App 触发确认） |
 | **M5 浏览器与调研** | Playwright MCP 工具 + live 预览 | “打开某页面提取要点并总结”成功，实时预览可见（支付/删除类操作触发确认） |
-| **M6 打磨交付** | 托盘、自启动、系统通知、偏好设置、错误引导、打包 `.app`/`.dmg` | 验收场景在一台干净机器上通过 |
+| **M6 打磨交付** | 托盘、自启动、系统通知、外观设置（system/light/dark）、偏好设置、错误引导、打包 `.app`/`.dmg` | 验收场景在一台干净机器上通过；浅色/深色/跟随系统三种外观均正常 |

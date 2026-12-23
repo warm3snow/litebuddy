@@ -397,7 +397,7 @@ test('无 token 返回 401', async () => { /* ... */ });
 
 **Step 6: `mcp-config.ts`** — 生成 MCP 配置文件（`{"mcpServers":{"litebuddy":{"command": <litebuddy-mcp 路径>, "args":[], "env":{"LITEBUDDY_DAEMON_URL":..., "LITEBUDDY_TOKEN":..., "LITEBUDDY_PROVIDER":..., "LITEBUDDY_SESSION_ID":...}}}}`），权限 0600；临时 settings 文件挂 hook 脚本（完整实现见 Task 12 的 `hook-configs`，Task 5 先按照 CodeBuddy 格式生成）。
 
-**Step 7: `main.ts` 接线** — `chat.send` → `sessions.send`；`run.cancel`；`approval.respond` → `approvals.respond`；`session.*`；`providers.list` → 遍历 registry 调 `detect()`。WS 客户端 `hello` 成功后补发 `approvals.pending()`。启动 WS server + hook HTTP server，打印 `LITEBUDDY_WS=` 与 `LITEBUDDY_HOOK=`。
+**Step 7: `main.ts` 接线** — `chat.send` → `sessions.send`；`run.cancel`；`approval.respond` → `approvals.respond`；`session.*`；`providers.list` → 遍历 registry 调 `detect()`；`config.get` → `config.state`（`config.json` 缺省字段：`appearance:'system'`、`defaultProvider:'codebuddy'`）；`config.set` 校验 patch（`appearance` 仅接受 `system|light|dark`）→ 合并写入 `config.json` → 广播 `config.state`。WS 客户端 `hello` 成功后补发 `approvals.pending()`。启动 WS server + hook HTTP server，打印 `LITEBUDDY_WS=` 与 `LITEBUDDY_HOOK=`。`config.ts` 提供 `loadConfig()/saveConfig()`（原子写、0600）并配单测。
 
 **Step 8: 手工验证** — `cd daemon && LITEBUDDY_HOME=/tmp/lb-test bun run src/main.ts`，用 `scripts/ws-cli.ts` 发一句“读一下 /tmp/lb-test.txt”，确认流式事件、`run.end` 与 `notify {kind:'done'}`，常规操作无审批；再发一句“执行 rm -rf ~/Downloads/old.dmg”，确认收到 `approval.request` 与 `notify {kind:'approval'}`，`approval.respond` 后 run 正常结束。
 
@@ -451,8 +451,8 @@ Expected: 出现无边框深色悬浮面板；`⌥Space` 可显隐；托盘图�
 ## Task 7: 前端真实接线（传输、流式渲染、高风险确认、右上角提醒、Provider 选择器）
 
 **Files:**
-- Create: `app/src/style.css`（从 `prototype/index.html` v0.2 抽出 `<style>` 内容）
-- Create: `app/src/js/{transport.js, store.js, render.js, notifications.js, composer.js, providers.js, app.js}`
+- Create: `app/src/style.css`（从 `prototype/index.html` 抽出 `<style>` 内容，含浅色/深色两套主题变量）
+- Create: `app/src/js/{transport.js, store.js, render.js, notifications.js, appearance.js, composer.js, providers.js, app.js}`
 - Create: `scripts/mock-daemon.ts`, `scripts/e2e.mjs`
 - Modify: `app/src/index.html`（去掉演示对话/假逻辑，改为 `<link>` + 模块化 `<script type="module">`）
 
@@ -469,18 +469,24 @@ Expected: 出现无边框深色悬浮面板；`⌥Space` 可显隐；托盘图�
 - 面板隐藏（`document.hidden` 或 Tauri 窗口事件 `window-hidden`）时，调用 `@tauri-apps/plugin-notification` 的 `sendNotification({title, body})` 发系统通知；开发态无 Tauri 时忽略。点击系统通知由 Rust 侧 `notification-clicked` 事件唤起面板并转发给前端定位（见 Task 13）。
 - 最多保留 5 条 toast，超出移除最旧的非 approval 项。
 
-**Step 4: `providers.js` / `app.js`** — 顶栏模型 chip 改为 provider 选择器（如 `codebuddy · deepseek-v4.1`，点击弹列表，列出 `providers.list` 结果：已安装/版本/未登录标记；切换后新对话用该 provider 并在 `chat.send` 带 `provider`）；首次启动取默认 provider；空态、连接中、未安装引导、错误卡片；发送 → `chat.send`；`run.start` 建 agent 气泡与 run 容器；`step.start/update/end` 驱动时间线；`live.frame` 渲染实时预览；`approval.request/resolved` 驱动确认卡片；`notify` 驱动右上角提醒；`run.end` 更新头部状态。
+**Step 4: `appearance.js`** — 外观设置（`system` / `light` / `dark`，默认 `system`）：
+- 启动：发送 `config.get` → 取 `config.state.appearance`（缺省 `system`）→ `applyAppearance()`；维护 `matchMedia('(prefers-color-scheme: dark)')` 监听，只有 `system` 模式跟随变化。
+- 应用：`document.documentElement.dataset.theme = resolved`（`light` / `dark`），`documentElement.style.colorScheme = resolved`；Tauri 环境下调用 `getCurrentWindow().setTheme(mode === 'system' ? null : mode)` 让原生窗口同步。
+- 顶栏外观按钮（太阳图标）打开小弹出菜单，三项 `跟随系统 / 浅色 / 深色`，当前项高亮；点击 → 立即生效并 `config.set {patch:{appearance: mode}}`；点外部或 `Esc` 关闭菜单。
+- 首版不做 `localStorage` 持久化（以 `config.json` 为准）。
 
-**Step 5: mock daemon 与 e2e**
+**Step 5: `providers.js` / `app.js`** — 顶栏模型 chip 改为 provider 选择器（如 `codebuddy · deepseek-v4.1`，点击弹列表，列出 `providers.list` 结果：已安装/版本/未登录标记；切换后新对话用该 provider 并在 `chat.send` 带 `provider`）；首次启动取默认 provider；空态、连接中、未安装引导、错误卡片；发送 → `chat.send`；`run.start` 建 agent 气泡与 run 容器；`step.start/update/end` 驱动时间线；`live.frame` 渲染实时预览；`approval.request/resolved` 驱动确认卡片；`notify` 驱动右上角提醒；`run.end` 更新头部状态。
 
-`scripts/mock-daemon.ts`：Bun WS 服务，支持两种 `chat.send`：
+**Step 6: mock daemon 与 e2e**
+
+`scripts/mock-daemon.ts`：Bun WS 服务，支持 `config.get / config.set`（内存保存 `appearance`，默认 `system`）与两种 `chat.send`：
 - 常规：`run.start` → 两个 `step.start/update` → `live.frame`（静态 png dataURL）→ `text.delta` 若干 → `text.done` → `run.end` + `notify {kind:'done', ...}`。
 - 高风险（消息含「删除」）：`run.start` → 一个 `step.start (running)` → `approval.request` + `notify {kind:'approval', approvalId}` → 等待 `approval.respond`：
   - `allow`：`approval.resolved allow` → `step.update done` → `text.done` → `run.end` + `notify done`；
   - `deny`：`approval.resolved deny` → `step.update denied` → `text.done` → `run.end` + `notify done`。
 - 支持 `providers.list`。
 
-`scripts/e2e.mjs`（Playwright）：加载 `http://localhost:1420/?ws=<mock url>` → 初始空态 → 发送常规消息 → 等实时预览与最终回答、时间线两步 done、右上角出现「任务完成」toast → 发送「删除测试文件」→ 断言对话内出现高风险确认卡片且右上角出现常驻「需要确认」toast → 点击 toast 里的「拒绝」→ 断言卡片变为已拒绝、步骤 denied、toast 关闭 → 再发一次高风险消息点击卡片「允许执行」→ 断言步骤 done、回答出现、完成 toast 出现 → 隐藏面板后触发完成通知断言 toast 仍可见 → 断言界面上不存在权限设置/开关入口 → 切换 provider 列表可见 → 截图存档。运行：
+`scripts/e2e.mjs`（Playwright）：加载 `http://localhost:1420/?ws=<mock url>` → 初始空态（Playwright 默认 `colorScheme:'light'` 时断言默认 `system` 解析为 `light`；另建一个 `colorScheme:'dark'` 的 context 断言解析为 `dark`）→ 发送常规消息 → 等实时预览与最终回答、时间线两步 done、右上角出现「任务完成」toast → 发送「删除测试文件」→ 断言对话内出现高风险确认卡片且右上角出现常驻「需要确认」toast → 点击 toast 里的「拒绝」→ 断言卡片变为已拒绝、步骤 denied、toast 关闭 → 再发一次高风险消息点击卡片「允许执行」→ 断言步骤 done、回答出现、完成 toast 出现 → 隐藏面板后触发完成通知断言 toast 仍可见 → 断言界面上不存在权限设置/开关入口 → 打开外观菜单选「深色」断言 `html[data-theme=dark]`，刷新后仍为深色，再选「浅色」断言切换即时生效，选回「跟随系统」→ 切换 provider 列表可见 → 截图存档。运行：
 
 ```bash
 bun run scripts/e2e.mjs
@@ -488,7 +494,7 @@ bun run scripts/e2e.mjs
 
 Expected: e2e 断言全部通过。
 
-**Step 6: Commit** — `git add app scripts && git commit -m "feat(app): wire frontend to daemon with streaming timeline, high-risk approvals, notifications and provider picker"`
+**Step 7: Commit** — `git add app scripts && git commit -m "feat(app): wire frontend to daemon with streaming timeline, approvals, notifications, appearance and provider picker"`
 
 ---
 
@@ -710,7 +716,7 @@ Expected: 生成 `app/src-tauri/target/release/bundle/dmg/litebuddy_*.dmg` 与 `
 - 分别用 `codebuddy` 与至少一个其他 provider 完成“你好”对话与“打开备忘录写一条待办”“搜索并总结一份资料”两个验收场景，完成后右上角出现「任务完成」提醒；
 - 高风险操作（如让智能体删除 `~/Downloads` 下的文件）弹出确认卡片与右上角「需要确认」提醒；面板隐藏时提醒仍显示在屏幕右上角并同时发系统通知，点击提醒可唤起面板并定位；允许/拒绝两条路径均正确；
 - 上传的文件出现在 `~/.litebuddy/uploads/<sessionId>/`，生成产物在 `~/.litebuddy/outputs/<sessionId>/`，审计记录完整；
-- 重启后历史会话可恢复（含 provider 与原生 session 恢复）；
+- 重启后历史会话可恢复（含 provider 与原生 session 恢复）；外观菜单默认「跟随系统」，切换浅色/深色即时生效且重启后保持，切换系统外观时跟随模式自动同步；
 - 未授权辅助功能时，电脑控制工具返回可读错误并出现系统授权横幅。
 
 **Step 4: 最终提交** — `git add -A && git commit -m "feat: packaging, onboarding and acceptance polish for litebuddy"`
