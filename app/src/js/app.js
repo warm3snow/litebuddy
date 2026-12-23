@@ -1,0 +1,405 @@
+import { createTransport } from './transport.js';
+import { createStore } from './store.js';
+import {
+  appendUser,
+  appendSystem,
+  createAgentMessage,
+  createApprovalCard,
+  resolveApprovalCard,
+  renderWelcome,
+  scrollBottom,
+  nowHM,
+  esc,
+} from './render.js';
+import { createNotifier } from './notifications.js';
+import { initAppearance } from './appearance.js';
+import { initProviders } from './providers.js';
+import { initComposer } from './composer.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const chat = $('#chat');
+const panel = $('#panel');
+const stage = $('#stage');
+const store = createStore();
+const transport = createTransport();
+
+let currentAgent = null;
+let activeSessionId = null;
+let selectedProvider = null;
+const pendingApprovals = new Map();
+
+const appearance = initAppearance({
+  saveConfig: (patch) => transport.send({ type: 'config.set', patch }),
+});
+
+const providerUI = initProviders({
+  onSelect: (id) => {
+    selectedProvider = id;
+    store.state.selectedProvider = id;
+    providerUI.update(store.state.providers, id);
+    startNewChat();
+  },
+});
+
+const notifier = createNotifier({
+  onRespond: (approvalId, action) => transport.send({ type: 'approval.respond', id: approvalId, action }),
+  onOpenSession: () => {
+    stage.classList.remove('hidden');
+    scrollBottom(chat, false);
+  },
+  onOpenApproval: (approvalId) => {
+    stage.classList.remove('hidden');
+    const card = pendingApprovals.get(approvalId);
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  },
+});
+
+const composer = initComposer({
+  onSend: (text, atts) => sendMessage(text, atts),
+  onShot: () => captureScreen('region'),
+  onPick: () => pickFiles(),
+});
+
+function currentProviderId() {
+  return selectedProvider || store.state.config.defaultProvider || 'codebuddy';
+}
+
+function startNewChat() {
+  activeSessionId = null;
+  store.state.activeSessionId = null;
+  currentAgent = null;
+  renderWelcome(chat);
+  renderSessions();
+  composer.clear();
+  composer.focus();
+}
+
+function renderSessions() {
+  const list = $('#sessionList');
+  if (!list) return;
+  if (!store.state.sessions.length) {
+    list.innerHTML = '<div class="grants-empty" style="padding:6px 8px">暂无会话</div>';
+    return;
+  }
+  list.innerHTML = store.state.sessions
+    .map(
+      (s) => `<div class="session ${s.id === activeSessionId ? 'active' : ''}" data-id="${esc(s.id)}">
+        <span class="s-ico">✦</span>
+        <div><div class="s-title">${esc(s.title)}</div><div class="s-meta">${esc(s.provider)}${s.running ? ' · 运行中' : ''}</div></div>
+      </div>`
+    )
+    .join('');
+}
+
+function sendMessage(text, attachments) {
+  if (chat.querySelector('.empty-state')) chat.innerHTML = '';
+  appendUser(chat, text, attachments);
+  currentAgent = createAgentMessage(chat, { model: currentProviderId() });
+  scrollBottom(chat);
+  store.state.running = true;
+  composer.setBusy(true);
+  const payload = { type: 'chat.send', text };
+  if (attachments && attachments.length) payload.attachments = attachments;
+  if (activeSessionId) payload.sessionId = activeSessionId;
+  else payload.provider = currentProviderId();
+  transport.send(payload);
+}
+
+function handleApprovalRequest(msg) {
+  if (pendingApprovals.has(msg.id)) return;
+  if (!currentAgent) currentAgent = createAgentMessage(chat, { model: msg.provider });
+  const card = createApprovalCard(msg, (id, action) => transport.send({ type: 'approval.respond', id, action }));
+  currentAgent.addApprovalCard(card);
+  pendingApprovals.set(msg.id, card);
+  notifier.approvalToast({
+    approvalId: msg.id,
+    title: '需要你确认一项高风险操作',
+    body: [msg.title, msg.target].filter(Boolean).join('\n'),
+  });
+  scrollBottom(chat);
+}
+
+function handleApprovalResolved(msg) {
+  const card = pendingApprovals.get(msg.id);
+  if (card) {
+    resolveApprovalCard(card, msg.action);
+    pendingApprovals.delete(msg.id);
+  }
+  notifier.resolveApproval(msg.id);
+}
+
+async function toggleExpand() {
+  const on = panel.classList.toggle('expanded');
+  const btn = $('#expandBtn');
+  btn.classList.toggle('active', on);
+  btn.title = on ? '收起为悬浮面板' : '展开为完整窗口';
+  try {
+    const tauri = window.__TAURI__;
+    const win = tauri?.window?.getCurrentWindow?.();
+    const LogicalSize = tauri?.window?.LogicalSize;
+    if (win && LogicalSize) {
+      await win.setSize(on ? new LogicalSize(1040, 720) : new LogicalSize(680, 760));
+      if (on && win.center) await win.center();
+    }
+  } catch {
+    /* browser dev: css-only expand */
+  }
+}
+
+function classifyFile(name) {
+  const lower = String(name || '').toLowerCase();
+  if (lower.endsWith('.pdf')) return 'pdf';
+  if (/\.(png|jpe?g|webp|gif|bmp)$/.test(lower)) return 'image';
+  return 'file';
+}
+
+async function captureScreen(mode) {
+  const tauri = window.__TAURI__;
+  if (!tauri?.core?.invoke) {
+    const name = `截图 ${nowHM()}.png`;
+    composer.addAttachment({ kind: 'shot', name, path: '' });
+    return;
+  }
+  try {
+    const p = await tauri.core.invoke('capture_screen', { mode });
+    if (p) composer.addAttachment({ kind: 'shot', name: String(p).split('/').pop(), path: p });
+  } catch {
+    /* user cancelled */
+  }
+}
+
+async function pickFiles() {
+  const tauri = window.__TAURI__;
+  if (tauri?.core?.invoke) {
+    try {
+      const paths = await tauri.core.invoke('pick_files');
+      if (Array.isArray(paths)) {
+        composer.addAttachments(
+          paths.map((p) => ({ kind: classifyFile(p), name: String(p).split('/').pop(), path: p }))
+        );
+      }
+    } catch {
+      /* cancelled or not implemented yet */
+    }
+    return;
+  }
+  $('#fileInput').click();
+}
+
+function wireTransport() {
+  transport.on('connection', (msg) => {
+    const hint = $('#providerHint');
+    if (hint) hint.textContent = msg.state === 'disconnected' ? '连接中断，正在重连…' : '已连接';
+  });
+
+  transport.on('hello.ok', (msg) => {
+    if (hintEl()) hintEl().textContent = `已连接 · v${msg.version ?? ''}`;
+    if (msg.providers?.length) providerUI.update(msg.providers, selectedProvider || undefined);
+    transport.send({ type: 'providers.list' });
+    transport.send({ type: 'session.list' });
+    transport.send({ type: 'config.get' });
+  });
+
+  transport.on('providers.state', (msg) => {
+    store.state.providers = msg.providers ?? [];
+    providerUI.update(store.state.providers, selectedProvider || store.state.config.defaultProvider);
+  });
+
+  transport.on('config.state', (msg) => {
+    if (!msg.config) return;
+    store.state.config = msg.config;
+    appearance.syncFromConfig(msg.config);
+    if (!selectedProvider) {
+      selectedProvider = msg.config.defaultProvider || 'codebuddy';
+      providerUI.update(store.state.providers, selectedProvider);
+    }
+  });
+
+  transport.on('sessions.state', (msg) => {
+    store.state.sessions = msg.sessions ?? [];
+    renderSessions();
+  });
+
+  transport.on('session.state', (msg) => {
+    const list = store.state.sessions;
+    const i = list.findIndex((s) => s.id === msg.sessionId);
+    const prev = i >= 0 ? list[i] : null;
+    const item = { id: msg.sessionId, provider: msg.provider, title: msg.title, running: msg.running, createdAt: prev ? prev.createdAt : Date.now() };
+    if (i >= 0) list[i] = { ...prev, ...item };
+    else list.unshift(item);
+    if (msg.running) activeSessionId = msg.sessionId;
+    renderSessions();
+  });
+
+  transport.on('run.start', (msg) => {
+    activeSessionId = msg.sessionId;
+    store.state.running = true;
+    composer.setBusy(true);
+    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: msg.provider });
+    else currentAgent.setModel(msg.provider);
+    scrollBottom(chat);
+  });
+
+  transport.on('step.start', (msg) => {
+    currentAgent?.startStep(msg);
+    scrollBottom(chat);
+  });
+  transport.on('step.update', (msg) => {
+    currentAgent?.updateStep(msg);
+    scrollBottom(chat);
+  });
+  transport.on('step.end', (msg) => {
+    currentAgent?.updateStep({ ...msg, meta: msg.meta });
+    scrollBottom(chat);
+  });
+  transport.on('text.delta', (msg) => {
+    currentAgent?.appendText(msg.text ?? '');
+    scrollBottom(chat);
+  });
+  transport.on('text.done', (msg) => {
+    currentAgent?.setHtml(msg.html ?? '');
+    scrollBottom(chat);
+  });
+  transport.on('live.frame', (msg) => {
+    currentAgent?.setLiveFrame(msg);
+  });
+  transport.on('approval.request', handleApprovalRequest);
+  transport.on('approval.resolved', handleApprovalResolved);
+  transport.on('notify', (msg) => notifier.handleNotify(msg));
+  transport.on('error', (msg) => {
+    appendSystem(chat, `出错：${msg.message || msg.code || '未知错误'}`, true);
+    if (msg.code === 'busy') {
+      store.state.running = false;
+      composer.setBusy(false);
+    }
+  });
+  transport.on('run.end', (msg) => {
+    currentAgent?.finish({ ok: msg.ok, durationMs: msg.durationMs, error: msg.error, steps: msg.steps });
+    store.state.running = false;
+    composer.setBusy(false);
+    scrollBottom(chat);
+  });
+}
+
+function hintEl() {
+  return $('#providerHint');
+}
+
+function wireInteractions() {
+  $('#newChat').addEventListener('click', startNewChat);
+  $('#expandBtn').addEventListener('click', toggleExpand);
+  $('#sessionList').addEventListener('click', (e) => {
+    const el = e.target.closest('.session');
+    if (!el) return;
+    const s = store.state.sessions.find((x) => x.id === el.dataset.id);
+    if (!s) return;
+    activeSessionId = s.id;
+    store.state.activeSessionId = s.id;
+    currentAgent = null;
+    chat.innerHTML = `<div class="sys-msg">继续会话：${esc(s.title)}（${esc(s.provider)}）。发送新消息即可续接上下文。</div>`;
+    renderSessions();
+    composer.focus();
+  });
+
+  // 浏览器文件选择回退（Tauri 下走 pick_files）
+  $('#fileInput').addEventListener('change', (e) => {
+    for (const f of e.target.files ?? []) {
+      composer.addAttachment({ kind: classifyFile(f.name), name: f.name, path: f.name });
+    }
+    e.target.value = '';
+  });
+
+  // HTML5 拖拽覆盖层（浏览器调试与降级）；Tauri 原生拖拽见 files-dropped
+  let dragDepth = 0;
+  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  panel.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    panel.classList.add('drag-over');
+  });
+  panel.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  panel.addEventListener('dragleave', (e) => {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) panel.classList.remove('drag-over');
+  });
+  panel.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    panel.classList.remove('drag-over');
+    const files = [...e.dataTransfer.files];
+    composer.addAttachments(files.map((f) => ({ kind: classifyFile(f.name), name: f.name, path: f.name })));
+    composer.focus();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      appearance.close();
+      providerUI.close();
+    }
+  });
+
+  const tauri = window.__TAURI__;
+  if (tauri?.event?.listen) {
+    tauri.event
+      .listen('files-dropped', (event) => {
+        const paths = Array.isArray(event.payload) ? event.payload : [];
+        composer.addAttachments(paths.map((p) => ({ kind: classifyFile(p), name: String(p).split('/').pop(), path: p })));
+        composer.focus();
+      })
+      .catch(() => {});
+    tauri.event
+      .listen('notification-clicked', () => {
+        stage.classList.remove('hidden');
+      })
+      .catch(() => {});
+  }
+}
+
+async function resolveWsUrl() {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('ws')) return qs.get('ws');
+  const tauri = window.__TAURI__;
+  if (tauri?.core?.invoke) {
+    try {
+      const existing = await tauri.core.invoke('daemon_info');
+      if (existing) return existing;
+    } catch {
+      /* fall through to event */
+    }
+    return await new Promise((resolve) => {
+      let unlisten = null;
+      const timer = setTimeout(() => resolve(null), 15000);
+      tauri.event.listen('daemon-ready', (e) => {
+        clearTimeout(timer);
+        unlisten?.();
+        resolve(e.payload);
+      }).then((un) => {
+        unlisten = un;
+      });
+    });
+  }
+  return null;
+}
+
+async function boot() {
+  renderWelcome(chat);
+  renderSessions();
+  wireTransport();
+  wireInteractions();
+  const wsUrl = await resolveWsUrl();
+  if (!wsUrl) {
+    if (hintEl()) hintEl().textContent = '未连接';
+    appendSystem(chat, '未找到 daemon 连接地址。开发模式请使用 ?ws=ws://127.0.0.1:<port>/ws?token=<token> 打开页面。', true);
+    return;
+  }
+  transport.connect(wsUrl);
+}
+
+boot();

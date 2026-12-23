@@ -1,0 +1,137 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { chromium } from 'playwright';
+
+const ROOT = new URL('..', import.meta.url).pathname;
+
+function startProc(args) {
+  const child = spawn('bun', ['run', ...args], { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'] });
+  return child;
+}
+
+function waitForLine(child, prefix, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    let buf = '';
+    const timer = setTimeout(() => reject(new Error(`timeout waiting for ${prefix}`)), timeoutMs);
+    child.stdout.on('data', (chunk) => {
+      buf += chunk.toString();
+      let idx;
+      while ((idx = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (line.startsWith(prefix)) {
+          clearTimeout(timer);
+          resolve(line.slice(prefix.length));
+        }
+      }
+    });
+    child.on('error', reject);
+  });
+}
+
+function assert(cond, message) {
+  if (!cond) throw new Error('ASSERT FAILED: ' + message);
+}
+
+const devServer = startProc(['scripts/dev-server.ts']);
+const mock = startProc(['scripts/mock-daemon.ts']);
+const cleanup = () => {
+  try {
+    devServer.kill('SIGTERM');
+  } catch {}
+  try {
+    mock.kill('SIGTERM');
+  } catch {}
+};
+process.on('exit', cleanup);
+
+const mockWs = await waitForLine(mock, 'MOCK_WS=');
+await waitForLine(devServer, 'dev server');
+
+const chromePath = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const launchOptions = existsSync(chromePath) ? { executablePath: chromePath } : { channel: 'chrome' };
+const browser = await chromium.launch(launchOptions);
+const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, colorScheme: 'light', deviceScaleFactor: 1 });
+const page = await context.newPage();
+const pageErrors = [];
+page.on('pageerror', (e) => pageErrors.push(e.message));
+
+const url = `http://127.0.0.1:1420/?ws=${encodeURIComponent(mockWs)}`;
+await page.goto(url);
+await page.waitForSelector('.empty-state');
+assert((await page.getAttribute('html', 'data-theme')) === 'light', 'default system theme resolves to light');
+
+// 常规任务：完成提醒 + 实时预览 + 步骤
+await page.fill('#input', '帮我打开备忘录新建待办');
+await page.click('#sendBtn');
+await page.evaluate(() => document.getElementById('stage').classList.add('hidden'));
+await page.waitForSelector('.toast.done');
+assert(await page.locator('.toast.done').first().isVisible(), 'done toast visible while panel hidden');
+await page.evaluate(() => document.getElementById('stage').classList.remove('hidden'));
+await page.waitForFunction(() => document.querySelector('.answer')?.textContent?.includes('已按你的要求处理完成'));
+await page.waitForSelector('.live img');
+assert((await page.locator('.step.done').count()) >= 2, 'two steps done');
+
+// 高风险任务：拒绝（通过右上角提醒）
+await page.fill('#input', '删除下载目录里的旧安装包');
+await page.click('#sendBtn');
+await page.waitForSelector('.perm');
+await page.waitForSelector('.toast.approve');
+await page.click('.toast.approve [data-a="1"]');
+await page.waitForSelector('.perm-resolved.deny');
+await page.waitForSelector('.step.denied');
+await page.waitForSelector('.toast.approve', { state: 'detached' });
+
+// 高风险任务：允许（通过对话卡片）
+await page.fill('#input', '再删除一次旧安装包');
+await page.click('#sendBtn');
+await page.waitForSelector('.perm');
+await page.click('.perm [data-act="allow"]');
+await page.waitForSelector('.perm-resolved:not(.deny)');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.answer')).some((el) => el.textContent?.includes('已删除')));
+
+// 不存在权限设置入口
+assert((await page.locator('.perm-drawer').count()) === 0, 'no permission drawer');
+assert((await page.locator('text=权限管理').count()) === 0, 'no permission settings entry');
+
+// 外观设置：选深色 -> 刷新保持 -> 选浅色 -> 选回跟随系统
+await page.click('#appearanceBtn');
+await page.click('.ap-item[data-mode="dark"]');
+assert((await page.getAttribute('html', 'data-theme')) === 'dark', 'appearance dark applied');
+await page.reload();
+await page.waitForSelector('.empty-state');
+await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+assert((await page.getAttribute('html', 'data-theme')) === 'dark', 'appearance dark persists after reload');
+await page.click('#appearanceBtn');
+await page.click('.ap-item[data-mode="light"]');
+assert((await page.getAttribute('html', 'data-theme')) === 'light', 'appearance light applied');
+await page.click('#appearanceBtn');
+await page.click('.ap-item[data-mode="system"]');
+assert((await page.getAttribute('html', 'data-theme')) === 'light', 'system mode follows light OS');
+
+// Provider 切换
+await page.click('#providerChip');
+await page.waitForSelector('#providerPop.open .pv-item');
+const text = await page.locator('#providerPop').innerText();
+assert(text.includes('Claude Code'), 'provider list shows Claude Code');
+await page.click('#providerPop .pv-item[data-id="claude"]');
+assert((await page.locator('#providerChipLabel').innerText()) === 'claude', 'provider chip updates');
+assert((await page.locator('.empty-state').count()) === 1, 'switching provider starts new chat');
+
+// 深色系统 context 下默认解析为 dark
+const darkCtx = await browser.newContext({ viewport: { width: 900, height: 700 }, colorScheme: 'dark' });
+const darkPage = await darkCtx.newPage();
+await darkPage.goto(url);
+await darkPage.waitForSelector('.empty-state');
+// mock 配置已被改回 system
+await darkPage.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+assert((await darkPage.getAttribute('html', 'data-theme')) === 'dark', 'system mode follows dark OS');
+await darkCtx.close();
+
+await page.screenshot({ path: '/tmp/lb-e2e-final.png' });
+assert(pageErrors.length === 0, 'no page errors: ' + pageErrors.join('; '));
+
+console.log('E2E PASSED');
+await browser.close();
+cleanup();
+process.exit(0);
