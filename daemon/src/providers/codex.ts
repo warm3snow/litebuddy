@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { findExecutable, readVersion } from '../bin-path';
 import { describeTool } from '../describe';
 import { textToHtml } from '../html';
 import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
@@ -49,20 +50,14 @@ class CodexProvider implements AgentProvider {
   private cachedBin: string | null | undefined;
 
   binPath(): string {
-    if (this.cachedBin === undefined) this.cachedBin = Bun.which('codex') ?? null;
+    if (this.cachedBin === undefined) this.cachedBin = findExecutable('codex');
     return this.cachedBin ?? 'codex';
   }
 
   async detect(): Promise<ProviderDetect> {
-    const bin = Bun.which('codex') ?? null;
+    const bin = findExecutable('codex');
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    let version: string | undefined;
-    try {
-      const proc = Bun.spawnSync({ cmd: [bin, '--version'], stdout: 'pipe', stderr: 'pipe', timeout: 5000 });
-      version = proc.stdout.toString().trim().split('\n')[0] || undefined;
-    } catch {
-      /* ignore */
-    }
+    const version = readVersion(bin);
     const loggedIn = existsSync(join(process.env.HOME ?? '', '.codex'));
     return { id: this.id, displayName: this.displayName, installed: true, version, path: bin, loggedIn };
   }

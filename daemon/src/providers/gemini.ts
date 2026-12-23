@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { findExecutable, readVersion } from '../bin-path';
 import { describeTool } from '../describe';
 import { textToHtml } from '../html';
 import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
@@ -46,20 +47,14 @@ class GeminiProvider implements AgentProvider {
   private cachedBin: string | null | undefined;
 
   binPath(): string {
-    if (this.cachedBin === undefined) this.cachedBin = Bun.which('gemini') ?? null;
+    if (this.cachedBin === undefined) this.cachedBin = findExecutable('gemini');
     return this.cachedBin ?? 'gemini';
   }
 
   async detect(): Promise<ProviderDetect> {
-    const bin = Bun.which('gemini') ?? null;
+    const bin = findExecutable('gemini');
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    let version: string | undefined;
-    try {
-      const proc = Bun.spawnSync({ cmd: [bin, '--version'], stdout: 'pipe', stderr: 'pipe', timeout: 5000 });
-      version = proc.stdout.toString().trim().split('\n')[0] || undefined;
-    } catch {
-      /* ignore */
-    }
+    const version = readVersion(bin);
     const loggedIn = existsSync(join(homedir(), '.gemini'));
     return { id: this.id, displayName: this.displayName, installed: true, version, path: bin, loggedIn };
   }

@@ -1,4 +1,5 @@
 import type { AgentProvider } from './providers/types';
+import { augmentedEnv } from './bin-path';
 import type { Attachment, AuditEntry, ServerMsg } from './protocol';
 import type { ApprovalQueue } from './approvals';
 import type { Notifier } from './notify';
@@ -161,7 +162,8 @@ export class SessionManager {
         settingsPath: this.opts.settingsFor({ sessionId: sid, provider: providerId }),
       });
 
-      const env: Record<string, string> = { ...(process.env as Record<string, string>), ...(turn.env ?? {}) };
+      // GUI 启动的 app 默认 PATH 很窄：补齐常见 CLI 目录，保证 CLI 及其 #!/usr/bin/env node 能运行
+      const env = augmentedEnv({ ...(process.env as Record<string, string>), ...(turn.env ?? {}) });
       const proc = Bun.spawn({
         cmd: turn.cmd,
         cwd: this.opts.workspace.workspaceDir(),

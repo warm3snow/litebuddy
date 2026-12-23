@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { buildUserPrompt } from '../attachments';
+import { findExecutable, readVersion } from '../bin-path';
 import { describeTool } from '../describe';
 import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
 import type { AgentEvent, ProviderDetect, StepCode } from '../protocol';
@@ -42,20 +43,14 @@ class ClaudeProvider implements AgentProvider {
   private cachedBin: string | null | undefined;
 
   binPath(): string {
-    if (this.cachedBin === undefined) this.cachedBin = Bun.which('claude') ?? null;
+    if (this.cachedBin === undefined) this.cachedBin = findExecutable('claude');
     return this.cachedBin ?? 'claude';
   }
 
   async detect(): Promise<ProviderDetect> {
-    const bin = Bun.which('claude') ?? null;
+    const bin = findExecutable('claude');
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    let version: string | undefined;
-    try {
-      const proc = Bun.spawnSync({ cmd: [bin, '--version'], stdout: 'pipe', stderr: 'pipe', timeout: 5000 });
-      version = proc.stdout.toString().trim().split('\n')[0] || undefined;
-    } catch {
-      /* ignore */
-    }
+    const version = readVersion(bin);
     const loggedIn = existsSync(join(homedir(), '.claude'));
     return { id: this.id, displayName: this.displayName, installed: true, version, path: bin, loggedIn };
   }
