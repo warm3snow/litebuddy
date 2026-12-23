@@ -1,0 +1,9 @@
+.DS_Store
+node_modules/
+dist/
+target/
+*.db
+*.db-journal
+test-results/
+playwright-report/
+helper/bin/
