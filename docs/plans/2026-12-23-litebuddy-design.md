@@ -412,3 +412,11 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
   - `Alt+Shift+L` 会话列表：Rust `toggle_sessions_window` 将窗口切为 `expanded`（`1040×720` 居中）并显示会话侧栏；已处于 expanded 且可见时再按收起为 `panel`；窗口隐藏时直接以完整窗口打开。
 - 窗口内本地快捷键：`⌘N` 新建会话、`⌘L` 展示/收起会话列表（与按钮 title、`⌘N` 提示一致）。
 - 配置/菜单：Config 增加 `newChatHotkey` / `sessionsHotkey`；Rust `HotkeyState` 动作扩展为 toggle/screenshot/file/newChat/sessions（各自 fallback）；快捷键菜单五行录制 + 恢复默认；按钮 title 与 composer 提示行同步显示当前快捷键；e2e 覆盖默认显示、恢复默认与 `⌘N`/`⌘L` 行为。
+
+### 12.9 系统通知（≤20 字简介 + 点击回到相关会话）
+
+- 触发：任务完成（`done`）、需要审批（`approval`）、任务出错（`error`）在 WS `notify` 到达时**始终**通过 Rust 命令 `notify_system` 发送 macOS 系统通知（不再依赖 `document.hidden`）；应用内 toast 保留。
+- 简介：`notificationSummary(msg)` 生成「任务标题 · 状态」并限制 ≤20 字（超出省略号），状态为 已完成 / 需确认 / 出错；daemon `notify` 扩展 `taskTitle`（任务完成/出错取会话标题，审批取操作标题 `req.title`）。
+- 点击回跳：Rust 在 setup 阶段注册 `NotificationExt::on_action`，通知通过 `.extra("kind"/"sessionId"/"approvalId")` 携带上下文；点击后 `focus_main_window`（隐藏/launcher 时切回 panel，已展开则保持 expanded，show + focus + emit `window-mode`），再 emit `notification-clicked {kind, sessionId, approvalId, actionId}` 给前端。
+- 前端：`handleNotificationClick` 根据 `sessionId`/`approvalId` 切换会话并加载历史（新增协议 `session.resume` 回复 `session.messages {sessionId, messages[]}`、侧栏点击也加载历史消息）；审批通知切回相关会话后把仍在 pending 的确认卡片重新挂回 DOM 并滚动定位；同一会话时直接滚动到卡片/底部。
+- e2e：新增 fake Tauri 记录 `notify_system` payload，验证完成/审批系统通知标题精确为「〈任务标题〉· 状态」且 ≤20 字；切到新会话后触发 `notification-clicked` 回到原会话展示历史消息，并恢复待处理的审批卡片。

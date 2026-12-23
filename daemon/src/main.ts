@@ -170,6 +170,11 @@ server = startServer({
           server?.send(ws, { type: 'error', code: 'session_not_found', message: '会话不存在' });
         } else {
           server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id) });
+          server?.send(ws, {
+            type: 'session.messages',
+            sessionId: s.id,
+            messages: store.messages(s.id).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt })),
+          });
         }
         break;
       }

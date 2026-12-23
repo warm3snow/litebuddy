@@ -53,6 +53,7 @@ export class ApprovalQueue {
         sessionId: req.sessionId,
         approvalId: id,
         approvalKind: req.kind ?? 'risk',
+        taskTitle: req.title,
         title: isMemory ? req.title || '需要你确认一条长期记忆' : '需要你确认一项高风险操作',
         body: isMemory ? [req.target, req.detail].filter(Boolean).join('\n') : [req.title, req.target].filter(Boolean).join('\n'),
       });
@@ -92,6 +93,7 @@ export class ApprovalQueue {
         kind: 'error',
         sessionId: entry.req.sessionId,
         approvalId: id,
+        taskTitle: entry.req.title,
         title: entry.req.kind === 'memory' ? '记忆确认超时' : '高风险操作确认超时',
         body: entry.req.kind === 'memory' ? '超过 10 分钟未确认，未修改记忆。' : '超过 10 分钟未确认，已自动拒绝。',
       });

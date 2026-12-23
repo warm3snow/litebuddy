@@ -8,7 +8,7 @@
 - **长期记忆**：对话中的用户决策由 `decision_record` 记入 `~/.litebuddy/decisions.jsonl`，每晚本地 03:00 由 Dream 合并沉淀到 `~/.litebuddy/MEMORY.md`（用户画像 / 偏好 / 决策 / 工作流）；`~/.litebuddy/SOUL.md` 保存工作原则与方法论；记忆面板只用于查看/删除，不提供手动新增
 - **轻量唤起**：快捷键打开时只显示一个 Spotlight 风格的输入框，回车后展开为完整面板；顶栏、`Esc`、`⌘W` 均可关闭窗口
 - **会话管理**：完整窗口侧栏支持单个删除（悬停 ×）与一键清空（二次确认）
-- **右上角提醒**：任务完成 / 需要确认 / 出错；面板隐藏时仍可见并尝试发 macOS 系统通知
+- **右上角提醒与系统通知**：任务完成 / 需要审批 / 出错时同时显示右上角提醒与 **macOS 系统通知**；系统通知简介不超过 20 字（任务标题 + 状态，如「周报整理 · 已完成」「执行终端命令 · 需确认」），点击通知会唤起 LiteBuddy 并回到对应会话（审批通知会定位/恢复对应确认卡片）；面板隐藏时同样可见
 - **外观**：`跟随系统` / `浅色` / `深色`，默认跟随系统
 - **数据目录**：`~/.litebuddy`（`workspace/`、`uploads/<会话>/`、`outputs/<会话>/`、`sessions.db`、`SOUL.md`、`MEMORY.md`、`audit.jsonl` 等）
 
@@ -167,5 +167,5 @@ bun run scripts/ws-cli.ts "<LITEBUDDY_WS 地址>" "用 Bash 执行 rm -rf /tmp/l
 
 - 打包后的 `.app` 使用 ad-hoc 签名，并嵌入仅基于 bundle id（`com.litebuddy.app`）的 designated requirement，使 macOS TCC 授权在重新打包后仍可沿用；若系统设置里残留旧版本（旧 cdhash）的 litebuddy 条目，请在辅助功能/屏幕录制列表中移除旧条目后重新授权一次。应用主进程直接检查 TCC 状态（不依赖 sidecar helper），点击横幅中的权限名称会触发系统授权提示并打开对应设置页，授权后横幅会自动消失（无需刷新页面）；若已开启仍提示，请退出并重新打开 LiteBuddy。
 - Claude / Gemini 的真实账号联调取决于本机登录与额度；当前仓库已通过格式 fixture 与单测覆盖其解析与配置生成。
-- macOS 系统通知的点击定位依赖通知插件能力，当前由应用内右上角提醒兜底。
+- macOS 系统通知需要在「系统设置 → 通知 → LiteBuddy」中允许；通知点击会回到相关会话/确认卡片（应用内右上角提醒同时保留）。
 - 自动更新、独立偏好设置窗口、Windows/Linux 支持不在首版范围内。

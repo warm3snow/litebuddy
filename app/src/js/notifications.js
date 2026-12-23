@@ -3,15 +3,43 @@ import { esc } from './render.js';
 const SPARK_SMALL =
   '<svg width="10" height="10" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>';
 
-function maybeSystemNotify(title, body) {
+export function clipSummary(text, max = 20) {
+  const chars = [...String(text ?? '').replace(/\s+/g, ' ').trim()];
+  return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : chars.join('');
+}
+
+/** 系统通知简介（≤20 字）：任务标题 + 任务状态 */
+export function notificationSummary(msg) {
+  const status = msg.kind === 'done' ? '已完成' : msg.kind === 'error' ? '出错' : '需确认';
+  const raw = String(msg.taskTitle || msg.sessionTitle || '').replace(/\s+/g, ' ').trim();
+  const task =
+    raw && !['任务完成', '任务出错', '需要你确认一项高风险操作'].includes(raw)
+      ? raw
+      : msg.kind === 'approval'
+        ? '操作审批'
+        : '任务';
+  return clipSummary(`${task} · ${status}`, 20);
+}
+
+function systemNotify(msg, summary) {
   try {
     const tauri = window.__TAURI__;
-    if (typeof tauri?.notification?.sendNotification === 'function') {
-      tauri.notification.sendNotification({ title, body });
+    if (tauri?.core?.invoke) {
+      tauri.core
+        .invoke('notify_system', {
+          payload: {
+            title: summary,
+            body: '',
+            kind: msg.kind || '',
+            sessionId: msg.sessionId || '',
+            approvalId: msg.approvalId || '',
+          },
+        })
+        .catch(() => {});
       return;
     }
-    if (tauri?.core?.invoke && document.hidden) {
-      tauri.core.invoke('notify_system', { title, body }).catch(() => {});
+    if (typeof tauri?.notification?.sendNotification === 'function') {
+      tauri.notification.sendNotification({ title: summary, body: '' });
     }
   } catch {
     /* system notification is best-effort */
@@ -115,6 +143,8 @@ export function createNotifier({ onRespond, onOpenSession, onOpenApproval }) {
 
   function handleNotify(msg) {
     if (!msg) return;
+    // 任务完成、需要审批、出错都发系统通知（简介 ≤20 字），应用内 toast 保留
+    systemNotify(msg, notificationSummary(msg));
     if (msg.kind === 'done') {
       pushToast({
         kind: 'done',
@@ -123,10 +153,8 @@ export function createNotifier({ onRespond, onOpenSession, onOpenApproval }) {
         autoDismiss: 6000,
         mainClick: () => onOpenSession(msg.sessionId),
       });
-      if (document.hidden) maybeSystemNotify(msg.title || '任务完成', msg.body || '');
     } else if (msg.kind === 'approval') {
       approvalToast({ approvalId: msg.approvalId, title: msg.title, body: msg.body, sessionId: msg.sessionId, approvalKind: msg.approvalKind });
-      if (document.hidden) maybeSystemNotify(msg.title || '需要你确认', msg.body || '');
     } else if (msg.kind === 'error') {
       pushToast({
         kind: 'error',
@@ -135,7 +163,6 @@ export function createNotifier({ onRespond, onOpenSession, onOpenApproval }) {
         autoDismiss: 10000,
         mainClick: () => onOpenSession(msg.sessionId),
       });
-      if (document.hidden) maybeSystemNotify(msg.title || '任务出错', msg.body || '');
     }
   }
 
@@ -144,5 +171,5 @@ export function createNotifier({ onRespond, onOpenSession, onOpenApproval }) {
     if (h) h.close();
   }
 
-  return { handleNotify, approvalToast, resolveApproval };
+  return { handleNotify, approvalToast, resolveApproval, notificationSummary };
 }

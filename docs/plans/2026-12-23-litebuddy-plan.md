@@ -774,3 +774,10 @@ Expected: 生成 `app/src-tauri/target/release/bundle/dmg/litebuddy_*.dmg` 与 `
 - 配置：`Config` / `config.set` / `config.ts` 增加 `newChatHotkey`、`sessionsHotkey`（默认 `Alt+Shift+N` / `Alt+Shift+L`）。
 - 前端：快捷键菜单五行；`hotkey.js` 支持新动作、title 与 composer 提示同步；`app.js` 本地 `⌘N` / `⌘L`、`shortcut:new-chat` 监听、`handleNewChatShortcut` / `toggleSessionsShortcut`。
 - 测试：e2e 覆盖默认快捷键显示、录制/恢复默认与 `⌘N`/`⌘L`；daemon 单测 102 pass。
+
+## 增量任务（系统通知与点击回跳）
+
+- daemon：`notify` 增加 `taskTitle`（sessions/approvals）；`session.resume` 回复 `session.messages` 历史消息；`ServerMsg` 扩展。
+- Rust：`notify_system` 改为结构化 payload（title/body/kind/sessionId/approvalId）并通过 `NotificationBuilder::extra` 附带上下文；setup 注册 `on_action`，点击后聚焦窗口（`focus_main_window`）并 emit `notification-clicked`。
+- 前端：`notifications.js` 计算 ≤20 字「任务标题 · 状态」简介并始终调用系统通知；`app.js` 处理 `notification-clicked`、历史渲染 `renderHistory`、审批卡片重挂、侧栏点击加载历史；样式补充 `.pending-approvals`。
+- 测试：e2e 新增系统通知与点击回跳场景；daemon 102 pass。

@@ -10,6 +10,7 @@ import {
   scrollBottom,
   nowHM,
   esc,
+  SPARK,
 } from './render.js';
 import { createNotifier } from './notifications.js';
 import { initAppearance } from './appearance.js';
@@ -33,6 +34,8 @@ let selectedModels = {};
 let launcher = null;
 let mode = 'panel';
 const pendingApprovals = new Map();
+const pendingApprovalReqs = new Map();
+let pendingNavApprovalId = null;
 
 function providerReady(p) {
   return Boolean(p && p.installed && p.loggedIn !== false);
@@ -129,16 +132,17 @@ const providerUI = initProviders({
 
 const notifier = createNotifier({
   onRespond: (approvalId, action) => transport.send({ type: 'approval.respond', id: approvalId, action }),
-  onOpenSession: () => {
+  onOpenSession: (sessionId) => {
     stage.classList.remove('hidden');
     if (mode === 'launcher') void setMode('panel');
-    scrollBottom(chat, false);
+    if (sessionId && activeSessionId !== sessionId) openSessionById(sessionId);
+    else scrollBottom(chat, false);
   },
   onOpenApproval: (approvalId) => {
     stage.classList.remove('hidden');
     if (mode === 'launcher') void setMode('panel');
-    const card = pendingApprovals.get(approvalId);
-    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const req = pendingApprovalReqs.get(approvalId);
+    handleNotificationClick({ approvalId, sessionId: req?.sessionId });
   },
 });
 
@@ -260,6 +264,93 @@ function startNewChat() {
   composer.focus();
 }
 
+function openSessionById(id, force = false) {
+  if (!id) return;
+  if (activeSessionId === id && !force) {
+    renderSessions();
+    return;
+  }
+  activeSessionId = id;
+  store.state.activeSessionId = id;
+  currentAgent = null;
+  renderSessions();
+  chat.innerHTML = '<div class="sys-msg">正在加载会话…</div>';
+  transport.send({ type: 'session.resume', id });
+}
+
+function renderHistory(sessionId, messages) {
+  if (activeSessionId !== sessionId) return;
+  chat.innerHTML = '';
+  if (!messages.length) appendSystem(chat, '这个会话还没有消息。');
+  for (const m of messages) {
+    if (m.role === 'user') {
+      appendUser(chat, m.content, []);
+    } else {
+      const wrap = document.createElement('div');
+      wrap.className = 'msg agent';
+      wrap.innerHTML = `<div class="avatar" aria-hidden="true">${SPARK}</div>
+        <div class="msg-body">
+          <div class="agent-head"><span class="agent-name">LiteBuddy</span></div>
+          <div class="answer"></div>
+        </div>`;
+      const ans = wrap.querySelector('.answer');
+      const content = String(m.content || '');
+      ans.innerHTML = /^\s*</.test(content) ? content : `<p>${esc(content)}</p>`;
+      chat.append(wrap);
+    }
+  }
+  // 把该会话仍未处理的确认卡片挂回来（切换会话或点击通知后仍可见）
+  let slot = null;
+  let targetCard = null;
+  for (const [id, req] of pendingApprovalReqs) {
+    if (req.sessionId !== sessionId) continue;
+    const card = pendingApprovals.get(id);
+    if (!card) continue;
+    if (!slot) {
+      slot = document.createElement('div');
+      slot.className = 'pending-approvals';
+      chat.append(slot);
+    }
+    if (card.parentElement !== slot) slot.append(card);
+    if (pendingNavApprovalId === id) targetCard = card;
+  }
+  scrollBottom(chat, false);
+  if (targetCard) {
+    targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    pendingNavApprovalId = null;
+  }
+}
+
+function handleNotificationClick(payload) {
+  const data = payload && typeof payload === 'object' ? payload : {};
+  stage.classList.remove('hidden');
+  if (mode === 'launcher') void setMode('panel');
+  if (data.approvalId) {
+    const req = pendingApprovalReqs.get(data.approvalId);
+    const sid = data.sessionId || req?.sessionId;
+    const card = pendingApprovals.get(data.approvalId);
+    if (sid && activeSessionId === sid && card && card.isConnected) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      pendingNavApprovalId = null;
+      return;
+    }
+    if (sid) {
+      pendingNavApprovalId = data.approvalId;
+      openSessionById(sid, true);
+      return;
+    }
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  if (data.sessionId) {
+    if (activeSessionId === data.sessionId) {
+      scrollBottom(chat, false);
+      return;
+    }
+    openSessionById(data.sessionId);
+  }
+}
+
 function renderSessions() {
   const list = $('#sessionList');
   if (!list) return;
@@ -303,10 +394,13 @@ function sendMessage(text, attachments) {
 
 function handleApprovalRequest(msg) {
   if (pendingApprovals.has(msg.id)) return;
-  if (!currentAgent) currentAgent = createAgentMessage(chat, { model: msg.provider });
+  pendingApprovalReqs.set(msg.id, msg);
   const card = createApprovalCard(msg, (id, action) => transport.send({ type: 'approval.respond', id, action }));
-  currentAgent.addApprovalCard(card);
   pendingApprovals.set(msg.id, card);
+  if (!activeSessionId || !msg.sessionId || msg.sessionId === activeSessionId) {
+    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: msg.provider });
+    currentAgent.addApprovalCard(card);
+  }
   notifier.approvalToast({
     approvalId: msg.id,
     approvalKind: msg.kind === 'memory' ? 'memory' : 'risk',
@@ -322,6 +416,8 @@ function handleApprovalResolved(msg) {
     resolveApprovalCard(card, msg.action);
     pendingApprovals.delete(msg.id);
   }
+  pendingApprovalReqs.delete(msg.id);
+  if (pendingNavApprovalId === msg.id) pendingNavApprovalId = null;
   notifier.resolveApproval(msg.id);
 }
 
@@ -417,6 +513,11 @@ function wireTransport() {
       renderWelcome(chat);
     }
     renderSessions();
+  });
+
+  transport.on('session.messages', (msg) => {
+    if (msg.sessionId !== activeSessionId) return;
+    renderHistory(msg.sessionId, msg.messages ?? []);
   });
 
   transport.on('memory.state', (msg) => {
@@ -529,12 +630,7 @@ function wireInteractions() {
     if (!el) return;
     const s = store.state.sessions.find((x) => x.id === el.dataset.id);
     if (!s) return;
-    activeSessionId = s.id;
-    store.state.activeSessionId = s.id;
-    currentAgent = null;
-    chat.innerHTML = `<div class="sys-msg">继续会话：${esc(s.title)}（${esc(s.provider)}）。发送新消息即可续接上下文。</div>`;
-    renderSessions();
-    composer.focus();
+    openSessionById(s.id);
   });
 
   // 浏览器文件选择回退（Tauri 下走 pick_files）
@@ -623,8 +719,8 @@ function wireInteractions() {
       })
       .catch(() => {});
     tauri.event
-      .listen('notification-clicked', () => {
-        stage.classList.remove('hidden');
+      .listen('notification-clicked', (event) => {
+        handleNotificationClick(event.payload);
       })
       .catch(() => {});
     tauri.event

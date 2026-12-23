@@ -501,8 +501,7 @@ fn hide_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn capture_screen(app: AppHandle, mode: String) -> Result<String, String> {
-    if let Some(win) = app.get_webview_window("main") {
+fn capture_screen(app: AppHandle, mode: String) -> Result<String, String> {    if let Some(win) = app.get_webview_window("main") {
         let _ = win.hide();
     }
     std::thread::sleep(Duration::from_millis(220));
@@ -548,14 +547,53 @@ async fn pick_files(app: AppHandle) -> Result<Vec<String>, String> {
     rx.await.map_err(|e| e.to_string())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NotifyPayload {
+    title: String,
+    body: String,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    session_id: Option<String>,
+    #[serde(default)]
+    approval_id: Option<String>,
+}
+
 #[tauri::command]
-fn notify_system(app: AppHandle, title: String, body: String) -> Result<(), String> {
-    app.notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .show()
-        .map_err(|e| e.to_string())
+fn notify_system(app: AppHandle, payload: NotifyPayload) -> Result<(), String> {
+    let mut builder = app.notification().builder().title(payload.title);
+    if !payload.body.is_empty() {
+        builder = builder.body(payload.body);
+    }
+    if let Some(kind) = payload.kind.filter(|v| !v.is_empty()) {
+        builder = builder.extra("kind", kind);
+    }
+    if let Some(session_id) = payload.session_id.filter(|v| !v.is_empty()) {
+        builder = builder.extra("sessionId", session_id);
+    }
+    if let Some(approval_id) = payload.approval_id.filter(|v| !v.is_empty()) {
+        builder = builder.extra("approvalId", approval_id);
+    }
+    builder.show().map_err(|e| e.to_string())
+}
+
+/// 点击系统通知后把相关会话/审批卡片带回前台
+fn focus_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let current = app
+            .state::<WindowMode>()
+            .0
+            .lock()
+            .ok()
+            .map(|g| g.clone())
+            .unwrap_or_else(|| "panel".to_string());
+        let target = if current == "expanded" { "expanded" } else { "panel" };
+        let _ = apply_window_mode(app, target);
+        let _ = win.show();
+        let _ = win.set_focus();
+        let _ = app.emit("window-mode", target);
+    }
 }
 
 #[tauri::command]
@@ -640,6 +678,40 @@ fn main() {
             hide_window
         ])
         .setup(|app| {
+            // 系统通知点击：回到 LiteBuddy 并通知前端定位到相关会话/审批卡片
+            let notify_handle = app.handle().clone();
+            let _ = app.notification().on_action(move |performed| {
+                let (kind, session_id, approval_id) = match performed.notification() {
+                    Some(n) => {
+                        let extra = n.extra();
+                        let get = |key: &str| {
+                            extra
+                                .get(key)
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .to_string()
+                        };
+                        (get("kind"), get("sessionId"), get("approvalId"))
+                    }
+                    None => (String::new(), String::new(), String::new()),
+                };
+                let action_id = performed.action_id().to_string();
+                let handle = notify_handle.clone();
+                let main_handle = handle.clone();
+                let _ = handle.run_on_main_thread(move || {
+                    focus_main_window(&main_handle);
+                    let _ = main_handle.emit(
+                        "notification-clicked",
+                        serde_json::json!({
+                            "kind": kind,
+                            "sessionId": session_id,
+                            "approvalId": approval_id,
+                            "actionId": action_id,
+                        }),
+                    );
+                });
+            });
+
             // 全局快捷键：读取 config.json：唤起面板 ⌥⇧Space / 截屏 ⌥⇧S / 添加文件 ⌥⇧F（冲突时自动回退）
             if let Err(err) = init_hotkeys(app.handle()) {
                 eprintln!("{err}");

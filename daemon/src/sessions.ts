@@ -243,6 +243,7 @@ export class SessionManager {
           this.opts.notifier.notify({
             kind: ok ? 'done' : 'error',
             sessionId: sid,
+            taskTitle: session.title,
             title: ok ? '任务完成' : '任务出错',
             body: ok ? `已完成 ${stepCount} 个步骤` : (error || '运行失败').slice(0, 200),
           });
@@ -255,7 +256,7 @@ export class SessionManager {
       if (this.opts.store.get(sid)) {
         broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
         this.opts.store.addMessage(sid, 'assistant', message);
-        this.opts.notifier.notify({ kind: 'error', sessionId: sid, title: '任务出错', body: message.slice(0, 200) });
+        this.opts.notifier.notify({ kind: 'error', sessionId: sid, taskTitle: session.title, title: '任务出错', body: message.slice(0, 200) });
       }
     } finally {
       this.running.delete(sid);

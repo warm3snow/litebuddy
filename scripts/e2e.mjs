@@ -283,6 +283,92 @@ assert(
 );
 await permCtx.close();
 
+// 系统通知：任务完成 / 需要审批发送系统通知（≤20 字标题+状态），点击通知回到相关会话
+const notifyCtx = await browser.newContext({ viewport: { width: 900, height: 700 }, colorScheme: 'light' });
+await notifyCtx.addInitScript(() => {
+  const listeners = new Map();
+  window.__notifyPayloads = [];
+  window.__TAURI__ = {
+    core: {
+      invoke: async (cmd, args) => {
+        if (cmd === 'check_permissions') return { accessibility: true, screenRecording: true };
+        if (cmd === 'get_hotkeys') {
+          return {
+            toggle: 'Alt+Shift+Space',
+            screenshot: 'Alt+Shift+S',
+            file: 'Alt+Shift+F',
+            newChat: 'Alt+Shift+N',
+            sessions: 'Alt+Shift+L',
+          };
+        }
+        if (cmd === 'notify_system') {
+          window.__notifyPayloads.push(args?.payload);
+          return null;
+        }
+        return null;
+      },
+    },
+    event: {
+      listen: async (name, cb) => {
+        const arr = listeners.get(name) || [];
+        arr.push(cb);
+        listeners.set(name, arr);
+        return () => {};
+      },
+    },
+  };
+  window.__fireEvent = (name, payload) => {
+    for (const cb of listeners.get(name) || []) cb({ payload });
+  };
+});
+const notifyPage = await notifyCtx.newPage();
+notifyPage.on('pageerror', (e) => pageErrors.push(e.message));
+await notifyPage.goto(url);
+await notifyPage.waitForSelector('.empty-state');
+
+// 完成通知：任务标题 + 状态，≤20 字
+await notifyPage.fill('#input', '通知测试会话');
+await notifyPage.click('#sendBtn');
+await notifyPage.waitForSelector('.answer');
+await notifyPage.waitForFunction(() => window.__notifyPayloads.some((p) => p.kind === 'done'));
+const donePayload = await notifyPage.evaluate(() => window.__notifyPayloads.find((p) => p.kind === 'done'));
+assert(donePayload.title === '通知测试会话 · 已完成', 'done system notification summary');
+assert([...donePayload.title].length <= 20, 'done summary within 20 chars');
+const firstSid = donePayload.sessionId;
+assert(Boolean(firstSid), 'done notification carries sessionId');
+
+// 新建会话后点击完成通知 → 回到原会话并展示历史消息
+await notifyPage.keyboard.press('Meta+n');
+await notifyPage.waitForSelector('.empty-state');
+await notifyPage.evaluate((sid) => window.__fireEvent('notification-clicked', { kind: 'done', sessionId: sid }), firstSid);
+await notifyPage.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('通知测试会话'));
+await notifyPage.waitForFunction((sid) => document.querySelector('#sessionList .session.active')?.dataset.id === sid, firstSid);
+
+// 审批通知：发送系统通知，切走后点击通知回到会话并恢复确认卡片
+await notifyPage.keyboard.press('Meta+n');
+await notifyPage.waitForSelector('.empty-state');
+await notifyPage.fill('#input', '删除下载目录里的旧安装包');
+await notifyPage.click('#sendBtn');
+await notifyPage.waitForSelector('.perm');
+await notifyPage.waitForFunction(() => window.__notifyPayloads.some((p) => p.kind === 'approval'));
+const approvalPayload = await notifyPage.evaluate(() => window.__notifyPayloads.find((p) => p.kind === 'approval'));
+assert(approvalPayload.title === '执行终端命令 · 需确认', 'approval system notification summary');
+assert([...approvalPayload.title].length <= 20, 'approval summary within 20 chars');
+const approvalSession = approvalPayload.sessionId;
+const approvalId = approvalPayload.approvalId;
+await notifyPage.keyboard.press('Meta+n');
+await notifyPage.waitForSelector('.empty-state');
+await notifyPage.evaluate(
+  ({ sid, aid }) => window.__fireEvent('notification-clicked', { kind: 'approval', sessionId: sid, approvalId: aid }),
+  { sid: approvalSession, aid: approvalId }
+);
+await notifyPage.waitForFunction((sid) => document.querySelector('#sessionList .session.active')?.dataset.id === sid, approvalSession);
+await notifyPage.waitForSelector('.perm');
+assert(await notifyPage.locator('.perm').isVisible(), 'approval card restored after notification click');
+await notifyPage.click('.perm [data-act="deny"]');
+await notifyPage.waitForSelector('.perm-resolved.deny');
+await notifyCtx.close();
+
 // 深色系统 context 下默认解析为 dark
 const darkCtx = await browser.newContext({ viewport: { width: 900, height: 700 }, colorScheme: 'dark' });
 const darkPage = await darkCtx.newPage();

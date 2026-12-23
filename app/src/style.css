@@ -558,6 +558,7 @@ body{overflow:hidden}
 .session:hover .s-del,.session.active .s-del,.s-del:focus-visible{opacity:1}
 .s-del:hover{color:var(--danger);background:rgba(255,107,107,.1)}
 .close-btn:hover{background:rgba(255,107,107,.12);color:var(--danger)}
+.pending-approvals{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
 
 /* light theme for launcher / memory */
 :root[data-theme="light"] .launcher-bar{box-shadow:0 22px 60px -18px rgba(70,50,25,.35), 0 0 0 1px rgba(60,50,38,.06), inset 0 1px 0 rgba(255,255,255,.7)}

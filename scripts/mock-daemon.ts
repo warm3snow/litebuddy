@@ -17,6 +17,15 @@ let config: Config = {
   sessionsHotkey: 'Alt+Shift+L',
 };
 const sessions: SessionSummary[] = [];
+const sessionMessages = new Map<string, Array<{ role: 'user' | 'assistant'; content: string; createdAt: number }>>();
+function messagesFor(sid: string) {
+  let list = sessionMessages.get(sid);
+  if (!list) {
+    list = [];
+    sessionMessages.set(sid, list);
+  }
+  return list;
+}
 let memorySoul = '# LiteBuddy\n\n我是 LiteBuddy，先理解目标，再直接动手把事情做完。\n';
 let memoryEntries: MemoryEntry[] = [];
 let pendingDecisions: Array<{ topic: string; category: MemoryCategory; decision: string }> = [];
@@ -56,13 +65,25 @@ const srv = startServer({
       case 'session.delete': {
         const i = sessions.findIndex((s) => s.id === msg.id);
         if (i >= 0) sessions.splice(i, 1);
+        sessionMessages.delete(msg.id);
         srv.broadcast({ type: 'sessions.state', sessions });
         break;
       }
       case 'session.delete_all':
         sessions.length = 0;
+        sessionMessages.clear();
         srv.broadcast({ type: 'sessions.state', sessions });
         break;
+      case 'session.resume': {
+        const s = sessions.find((x) => x.id === msg.id);
+        if (!s) {
+          srv.send(ws, { type: 'error', code: 'session_not_found', message: '会话不存在' });
+        } else {
+          srv.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: s.running });
+          srv.send(ws, { type: 'session.messages', sessionId: s.id, messages: messagesFor(s.id) });
+        }
+        break;
+      }
       case 'memory.get':
         srv.send(ws, memoryState());
         break;
@@ -112,10 +133,11 @@ const srv = startServer({
   },
 });
 
-function finish(ws: ClientSocket, sid: string, steps: number, ok = true) {
+function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assistantContent = '') {
   srv.broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: 1200, steps });
-  srv.broadcast({ type: 'notify', kind: 'done', sessionId: sid, title: '任务完成', body: `已完成 ${steps} 个步骤` });
+  if (assistantContent) messagesFor(sid).push({ role: 'assistant', content: assistantContent, createdAt: Date.now() });
   const s = sessions.find((x) => x.id === sid);
+  srv.broadcast({ type: 'notify', kind: 'done', sessionId: sid, taskTitle: s?.title || '', title: '任务完成', body: `已完成 ${steps} 个步骤` });
   if (s) s.running = false;
   srv.send(ws, { type: 'sessions.state', sessions });
 }
@@ -126,6 +148,7 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     sessions.unshift({ id: sid, provider: msg.provider ?? 'codebuddy', title: msg.text.slice(0, 24) || '新对话', running: true, createdAt: Date.now() });
   }
   const provider = msg.provider ?? sessions.find((s) => s.id === sid)?.provider ?? 'codebuddy';
+  messagesFor(sid).push({ role: 'user', content: msg.text, createdAt: Date.now() });
   srv.broadcast({ type: 'run.start', sessionId: sid, provider });
 
   if (/dream|沉淀/i.test(msg.text)) {
@@ -155,7 +178,7 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     srv.broadcast(memoryState());
     srv.broadcast({ type: 'step.update', id: `dream-${sid}`, status: 'done', meta: `新增 ${added} 条` });
     srv.broadcast({ type: 'text.done', html: `<p>Dream 完成：新增 ${added} 条记忆。</p>` });
-    finish(ws, sid, 1);
+    finish(ws, sid, 1, true, `<p>Dream 完成：新增 ${added} 条记忆。</p>`);
     return;
   }
 
@@ -167,7 +190,7 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     srv.broadcast(memoryState());
     srv.broadcast({ type: 'step.update', id: `m1-${sid}`, status: 'done', meta: '已写入决策日志' });
     srv.broadcast({ type: 'text.done', html: `<p>已记录这个决策：<strong>${fact}</strong>。今晚 03:00 的 Dream 会沉淀到长期记忆。</p>` });
-    finish(ws, sid, 1);
+    finish(ws, sid, 1, true, `<p>已记录这个决策：<strong>${fact}</strong>。今晚 03:00 的 Dream 会沉淀到长期记忆。</p>`);
     return;
   }
 
@@ -193,6 +216,7 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
       kind: 'approval',
       sessionId: sid,
       approvalId: id,
+      taskTitle: request.title,
       title: '需要你确认一项高风险操作',
       body: `${request.title}\n${request.target}`,
     });
@@ -201,11 +225,12 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     if (action === 'allow') {
       srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'done', meta: '已执行 · 释放 412 MB' });
       srv.broadcast({ type: 'text.done', html: '<p>已删除 <strong>~/Downloads</strong> 下的旧安装包，释放 412 MB。</p>' });
+      finish(ws, sid, 1, true, '<p>已删除 <strong>~/Downloads</strong> 下的旧安装包，释放 412 MB。</p>');
     } else {
       srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'denied', meta: '已拒绝 · 未执行' });
       srv.broadcast({ type: 'text.done', html: '<p>好的，删除旧安装包这一步已跳过，没有删除任何文件。</p>' });
+      finish(ws, sid, 1, true, '<p>好的，删除旧安装包这一步已跳过，没有删除任何文件。</p>');
     }
-    finish(ws, sid, 1);
     return;
   }
 
@@ -223,7 +248,7 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
   srv.broadcast({ type: 'step.update', id: `s2-${sid}`, status: 'done', meta: '完成' });
   await sleep(100);
   srv.broadcast({ type: 'text.done', html: '<p>已按你的要求处理完成。</p><ul><li>备忘录已写入 1 条待办</li></ul>' });
-  finish(ws, sid, 2);
+  finish(ws, sid, 2, true, '<p>已按你的要求处理完成。</p><ul><li>备忘录已写入 1 条待办</li></ul>');
 }
 
 process.stdout.write(`MOCK_WS=${srv.url}?token=${token}\n`);
