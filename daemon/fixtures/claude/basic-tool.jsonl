@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","session_id":"claude-session-1","cwd":"/Users/hxy/orca/projects/litebuddy"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Read","input":{"file_path":"/tmp/lb-fixture.txt"}}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"LITEBUDDY_FIXTURE_OK","is_error":false}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"LITEBUDDY_FIXTURE_OK"}]}}
+{"type":"result","subtype":"success","is_error":false,"result":"LITEBUDDY_FIXTURE_OK","session_id":"claude-session-1"}

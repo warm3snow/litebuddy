@@ -123,7 +123,9 @@ export interface AgentProvider {
 
 说明：
 
-- CodeBuddy 与 Claude 的流事件几乎同构，`claude` provider 可直接复用 CodeBuddy 的 `parseLine`（用 fixture 校验差异）。
+- CodeBuddy 与 Claude 的流事件几乎同构，`claude` provider 复用 CodeBuddy 的 `parseLine`（补充 `stream_event` 增量 → `text.delta`）；hook 决策格式也一致。
+- Codex：通过 `-c mcp_servers.litebuddy.*` 注入 litebuddy MCP 工具，并固定 `approval_policy="on-request"`、`sandbox_mode="workspace-write"`；headless 下未获批准的请求会被拒绝，MCP 工具通过 `/mcp/authorize` 完整受控；Codex 原生 hooks 的 config 注入留待后续版本（`capabilities.hooks: 'none'`）。
+- Gemini CLI：没有独立的 `--settings/--mcp-config` 参数，通过隔离的 `GEMINI_CLI_HOME` 目录注入 `settings.json`（`mcpServers` + `BeforeTool/AfterTool` hooks）。
 - 新增一个 agent 的固定成本：一个 provider 文件（`detect/buildTurn/parseLine/resumeArg`）、一段 hook 配置（如该 CLI 支持）、3–5 条真实输出录制的 fixture 单测。其余（策略、UI、工具、存储）全部复用。
 - **版本漂移防御**：`parseLine` 采用宽容解析（未知事件忽略、未知 item 类型降级成通用 tool step）；每个 provider 有 `fixtures/<provider>/*.jsonl` 回归测试；CLI 版本变化导致解析失败时降级显示原始文本而非崩溃。
 - 首版不做的 agent：只有 TUI 交互模式、没有 headless JSON 流也不支持 hook/MCP 的 CLI（或需要 PTY 抓屏的），不纳入；接入门槛写进 README。
@@ -188,7 +190,7 @@ litebuddy 只在识别到高风险操作时才请求用户确认，其余一律�
 
 ### 4.3 browser use（MCP 工具 `browser_*`）
 
-Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profile，有头窗口，可配置 headless），首版不接管用户已有 Chrome；若本机装有系统 Chrome 可用 `channel:'chrome'` 省下载。
+Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profile，默认无头运行，`LITEBUDDY_BROWSER_HEADED=1` 可显示窗口；未安装 Playwright Chromium 时自动回退系统 Chrome），首版不接管用户已有 Chrome；页面以节流截图（`live.frame`）形式在面板内实时预览。
 
 | 工具 | 说明 |
 | --- | --- |

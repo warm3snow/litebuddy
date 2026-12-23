@@ -22,11 +22,17 @@ export function describeTool(tool: string, input: Record<string, unknown> = {}):
   const raw = stripMcp(tool);
   const t = raw.toLowerCase();
   const command = asString(input.command ?? input.cmd ?? '');
-  const filePath = asString(input.file_path ?? input.filePath ?? input.path ?? input.target_file ?? input.target ?? '');
+  const filePath = asString(input.file_path ?? input.filePath ?? input.path ?? input.target_file ?? input.target ?? input.absolute_path ?? '');
   const app = asString(input.app ?? input.application ?? input.name ?? '');
   const url = asString(input.url ?? '');
   const query = asString(input.query ?? input.q ?? '');
 
+  if (t === 'read_file' || t === 'read_many_files') {
+    return { title: '读取文件', target: filePath, label: filePath ? basename(filePath) : '文件' };
+  }
+  if (t === 'write_file' || t === 'replace' || t === 'edit_file') {
+    return { title: t === 'write_file' ? '写入文件' : '修改文件', target: filePath, label: filePath ? basename(filePath) : '文件' };
+  }
   if (t === 'write' || t === 'edit' || t === 'notebookedit' || t === 'file_change' || t === 'apply_patch') {
     return { title: t === 'write' || t === 'file_change' ? '写入文件' : '修改文件', target: filePath, label: filePath ? basename(filePath) : '文件' };
   }
@@ -36,7 +42,7 @@ export function describeTool(tool: string, input: Record<string, unknown> = {}):
   if (['bash', 'powershell', 'command_execution', 'run_shell_command', 'exec_command', 'execute_shell', 'shell'].includes(t)) {
     return { title: '执行终端命令', target: command, label: '终端', detail: command };
   }
-  if (t === 'websearch' || t === 'web_search') {
+  if (t === 'websearch' || t === 'web_search' || t === 'google_web_search') {
     return { title: '搜索网页', target: query, label: '搜索' };
   }
   if (t === 'webfetch' || t === 'web_fetch') {

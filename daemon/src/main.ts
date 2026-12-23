@@ -10,7 +10,7 @@ import { Workspace } from './workspace';
 import { loadConfig, saveConfig } from './config';
 import { appendAudit } from './store';
 import { writeMcpConfig } from './mcp-config';
-import { writeSessionHookConfig } from './hook-configs';
+import { writeGeminiSessionConfig, writeSessionHookConfig } from './hook-configs';
 import type { ClientMsg, ProviderDetect, ServerMsg, SessionSummary } from './protocol';
 
 function randomToken(): string {
@@ -56,6 +56,14 @@ const sessions = new SessionManager({
   defaultProvider: () => loadConfig().defaultProvider,
   mcpConfigFor: ({ sessionId, provider }) => writeMcpConfig({ sessionId, provider, daemonUrl: hookUrl, token }),
   settingsFor: ({ sessionId, provider }) => {
+    if (provider === 'gemini') {
+      try {
+        return writeGeminiSessionConfig({ sessionId, hookUrl, token, daemonUrl: hookUrl }).dir;
+      } catch {
+        return '';
+      }
+    }
+    if (provider === 'codex') return '';
     const p = getProvider(provider);
     if (!p) return '';
     try {

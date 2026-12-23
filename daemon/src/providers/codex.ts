@@ -1,0 +1,226 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describeTool } from '../describe';
+import { textToHtml } from '../html';
+import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
+import type { AgentEvent, ProviderDetect, StepCode } from '../protocol';
+import type { AgentProvider, TurnContext } from './types';
+
+function tomlString(v: string): string {
+  return JSON.stringify(v);
+}
+
+function codeForKind(kind: ToolKind): StepCode {
+  switch (kind) {
+    case 'fsRead':
+    case 'fsWrite':
+      return 'fs';
+    case 'shell':
+      return 'sh';
+    case 'web':
+      return 'web';
+    case 'computer':
+      return 'cpu';
+    case 'browser':
+      return 'brw';
+    default:
+      return 'think';
+  }
+}
+
+function snippet(text: string, n = 120): string {
+  const one = text.replace(/\s+/g, ' ').trim();
+  return one.length > n ? one.slice(0, n - 1) + '…' : one;
+}
+
+class CodexProvider implements AgentProvider {
+  readonly id = 'codex';
+  readonly displayName = 'Codex';
+  readonly capabilities = {
+    streaming: true,
+    partialMessages: false,
+    images: false,
+    resume: true,
+    subagents: false,
+    hooks: 'none' as const,
+  };
+
+  private readonly guard = new PolicyGuard();
+  private cachedBin: string | null | undefined;
+
+  binPath(): string {
+    if (this.cachedBin === undefined) this.cachedBin = Bun.which('codex') ?? null;
+    return this.cachedBin ?? 'codex';
+  }
+
+  async detect(): Promise<ProviderDetect> {
+    const bin = Bun.which('codex') ?? null;
+    if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
+    let version: string | undefined;
+    try {
+      const proc = Bun.spawnSync({ cmd: [bin, '--version'], stdout: 'pipe', stderr: 'pipe', timeout: 5000 });
+      version = proc.stdout.toString().trim().split('\n')[0] || undefined;
+    } catch {
+      /* ignore */
+    }
+    const loggedIn = existsSync(join(process.env.HOME ?? '', '.codex'));
+    return { id: this.id, displayName: this.displayName, installed: true, version, path: bin, loggedIn };
+  }
+
+  private mcpOverrides(mcpConfigPath?: string): string[] {
+    if (!mcpConfigPath || !existsSync(mcpConfigPath)) return [];
+    try {
+      const cfg = JSON.parse(readFileSync(mcpConfigPath, 'utf8')) as {
+        mcpServers?: Record<string, { command?: string; args?: string[]; env?: Record<string, string> }>;
+      };
+      const server = cfg.mcpServers?.litebuddy;
+      if (!server?.command) return [];
+      const args: string[] = [];
+      args.push('-c', `mcp_servers.litebuddy.command=${tomlString(server.command)}`);
+      if (server.args?.length) {
+        args.push('-c', `mcp_servers.litebuddy.args=[${server.args.map(tomlString).join(',')}]`);
+      }
+      if (server.env && Object.keys(server.env).length) {
+        const entries = Object.entries(server.env).map(([k, v]) => `${k}=${tomlString(v)}`).join(',');
+        args.push('-c', `mcp_servers.litebuddy.env={${entries}}`);
+      }
+      return args;
+    } catch {
+      return [];
+    }
+  }
+
+  buildTurn(t: TurnContext): { cmd: string[]; env?: Record<string, string> } {
+    const base = [
+      '--json',
+      '--skip-git-repo-check',
+      '-C',
+      t.cwd,
+      '-c',
+      'approval_policy="on-request"',
+      '-c',
+      'sandbox_mode="workspace-write"',
+      ...this.mcpOverrides(t.mcpConfigPath),
+    ];
+    if (t.model) base.push('--model', t.model);
+    if (t.extraArgs?.length) base.push(...t.extraArgs);
+
+    const prompt = this.buildPrompt(t);
+    const cmd =
+      t.round > 0
+        ? [this.binPath(), 'exec', 'resume', ...base, t.sessionId, prompt]
+        : [this.binPath(), 'exec', ...base, prompt];
+    return { cmd };
+  }
+
+  private buildPrompt(t: TurnContext): string {
+    const atts = t.attachments.length
+      ? '\n\n<attachments>\n' +
+        t.attachments.map((a) => `- [${a.kind}] ${a.name} → ${a.path}`).join('\n') +
+        '\n</attachments>\n（以上为本地文件绝对路径；需要时读取；生成的产物请写入 ~/.litebuddy/outputs/）'
+      : '';
+    return t.text + atts;
+  }
+
+  parseLine(line: string): AgentEvent[] {
+    const trimmed = line.trim();
+    if (!trimmed) return [];
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(trimmed) as Record<string, unknown>;
+    } catch {
+      return [];
+    }
+    const type = msg.type;
+
+    if (type === 'thread.started' && typeof msg.thread_id === 'string') {
+      return [{ type: 'session.init', sessionId: msg.thread_id }];
+    }
+    if (type === 'turn.completed') {
+      return [{ type: 'run.end', ok: true }];
+    }
+    if (type === 'turn.failed' || type === 'error') {
+      const e = (msg.error as { message?: string } | undefined)?.message ?? (typeof msg.message === 'string' ? msg.message : 'Codex 运行失败');
+      return [{ type: 'run.end', ok: false, error: e }];
+    }
+    if (type === 'item.started' || type === 'item.updated' || type === 'item.completed') {
+      const item = (msg.item ?? {}) as Record<string, unknown>;
+      const itemType = String(item.type ?? '');
+      const itemId = String(item.id ?? crypto.randomUUID());
+      const status = String(item.status ?? '');
+
+      if (itemType === 'command_execution') {
+        const cmd = String(item.command ?? '');
+        if (type === 'item.started') {
+          const desc = describeTool('command_execution', { command: cmd });
+          return [{ type: 'step.start', id: itemId, code: 'sh', title: desc.title, meta: 'command_execution', detail: cmd }];
+        }
+        if (type === 'item.completed') {
+          const out = String(item.aggregated_output ?? '');
+          const failed = item.exit_code !== undefined && item.exit_code !== 0;
+          return [{ type: 'step.update', id: itemId, status: failed ? 'error' : 'done', meta: failed ? `失败 · ${snippet(out)}` : snippet(out) || '完成' }];
+        }
+        return [];
+      }
+      if (itemType === 'file_change') {
+        const changes = Array.isArray(item.changes) ? (item.changes as Array<Record<string, unknown>>) : [];
+        const files = changes.map((c) => String(c.path ?? '')).filter(Boolean);
+        if (type === 'item.started') {
+          const desc = describeTool('apply_patch', { path: files[0] ?? '', path2: files.join(', ') });
+          return [{ type: 'step.start', id: itemId, code: 'fs', title: '修改文件', meta: 'file_change', detail: files.join('\n') }];
+        }
+        if (type === 'item.completed') {
+          return [{ type: 'step.update', id: itemId, status: status === 'failed' || status === 'declined' ? 'error' : 'done', meta: files.length ? `${files.length} 个文件` : '完成' }];
+        }
+        return [];
+      }
+      if (itemType === 'mcp_tool_call') {
+        const tool = String(item.tool ?? item.name ?? 'mcp_tool');
+        if (type === 'item.started') {
+          const desc = describeTool(tool, (item.arguments as Record<string, unknown>) ?? {});
+          const kind = this.guard.kindOf(this.id, stripMcp(tool));
+          return [{ type: 'step.start', id: itemId, code: codeForKind(kind), title: desc.title, meta: stripMcp(tool), detail: desc.target || undefined }];
+        }
+        if (type === 'item.completed') {
+          const failed = status === 'failed';
+          return [{ type: 'step.update', id: itemId, status: failed ? 'error' : 'done', meta: failed ? '失败' : '完成' }];
+        }
+        return [];
+      }
+      if (itemType === 'agent_message') {
+        const text = String(item.text ?? '').trim();
+        if (!text) return [];
+        // commentary 与 final_answer 都会成为 text.done，后者会覆盖前者
+        return [{ type: 'text.done', html: textToHtml(text) }];
+      }
+      return [];
+    }
+    return [];
+  }
+
+  resumeArg(sessionId: string): string[] {
+    return ['exec', 'resume', sessionId];
+  }
+
+  sessionIdOf(events: AgentEvent[]): string | null {
+    const found = events.find((e) => e.type === 'session.init');
+    return found && found.type === 'session.init' ? found.sessionId : null;
+  }
+
+  toolKind(tool: string): ToolKind {
+    const t = stripMcp(tool).toLowerCase();
+    if (t === 'command_execution') return 'shell';
+    if (t === 'file_change' || t === 'apply_patch') return 'fsWrite';
+    return this.guard.kindOf(this.id, tool);
+  }
+
+  hookSpec() {
+    return { events: [], approvalEvents: [] };
+  }
+
+  encodeHookDecision(decision: 'allow' | 'deny', reason: string): Record<string, unknown> {
+    return { decision, reason };
+  }
+}
+
+export const codexProvider: AgentProvider = new CodexProvider();

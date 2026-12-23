@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { chromium, type BrowserContext, type Page } from 'playwright';
+import type { BrowserContext, Page } from 'playwright';
 import { paths } from '../paths';
 import type { ToolDef } from './types';
 
@@ -53,22 +53,27 @@ export class BrowserSession {
       headless: this.opts.headless ?? true,
       viewport: { width: 1280, height: 800 },
     } as const;
+    // 懒加载 playwright：只有真正调用 browser_* 工具时才加载，避免拖慢 mcp-server 启动
+    const { chromium } = await import('playwright');
+    let ctx: BrowserContext | null = null;
     try {
-      this.context = await chromium.launchPersistentContext(
+      ctx = await chromium.launchPersistentContext(
         userDataDir,
         this.opts.channel ? { ...base, channel: this.opts.channel } : base
       );
     } catch (err) {
       if (this.opts.channel) throw new Error(`无法启动浏览器：${err instanceof Error ? err.message : String(err)}`);
       try {
-        this.context = await chromium.launchPersistentContext(userDataDir, { ...base, channel: 'chrome' });
+        ctx = await chromium.launchPersistentContext(userDataDir, { ...base, channel: 'chrome' });
       } catch (err2) {
         throw new Error(
           `无法启动浏览器（可运行 bunx playwright install chromium 或安装 Chrome）：${err2 instanceof Error ? err2.message : String(err2)}`
         );
       }
     }
-    return this.context;
+    if (!ctx) throw new Error('无法启动浏览器');
+    this.context = ctx;
+    return ctx;
   }
 
   private async ensurePage(): Promise<Page> {

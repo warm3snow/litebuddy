@@ -1,5 +1,8 @@
 import type { AgentProvider } from './types';
 import { codebuddyProvider } from './codebuddy';
+import { claudeProvider } from './claude';
+import { codexProvider } from './codex';
+import { geminiProvider } from './gemini';
 
 const providers = new Map<string, AgentProvider>();
 
@@ -16,3 +19,6 @@ export function listProviders(): AgentProvider[] {
 }
 
 registerProvider(codebuddyProvider);
+registerProvider(claudeProvider);
+registerProvider(codexProvider);
+registerProvider(geminiProvider);

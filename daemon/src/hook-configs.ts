@@ -1,7 +1,8 @@
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { paths, safeSessionId } from './paths';
 import { writeJsonAtomic } from './store';
+import { mcpServerCommand } from './mcp-config';
 import type { AgentProvider } from './providers/types';
 
 const HOOK_TIMEOUT_SECONDS = 600;
@@ -48,4 +49,43 @@ export function writeSessionHookConfig(provider: AgentProvider, sessionId: strin
   };
   writeJsonAtomic(settingsPath, settings);
   return { settingsPath, hookScriptPath };
+}
+
+export interface GeminiSessionConfigOptions {
+  sessionId: string;
+  hookUrl: string;
+  token: string;
+  daemonUrl: string;
+}
+
+/**
+ * Gemini CLI 没有独立的 --settings/--mcp-config 参数：生成隔离的 GEMINI_CLI_HOME 目录，
+ * 里面放 settings.json（mcpServers + hooks），通过 GEMINI_CLI_HOME 环境变量传入。
+ */
+export function writeGeminiSessionConfig(opts: GeminiSessionConfigOptions): { dir: string; settingsPath: string } {
+  const dir = join(paths.hooksDir(), `gemini-${safeSessionId(opts.sessionId)}`);
+  mkdirSync(dir, { recursive: true });
+  const hookScript = writeHookScript('gemini', opts.hookUrl, opts.token, { decision: 'deny', reason: 'litebuddy hook 不可达' });
+  const { command, args } = mcpServerCommand();
+  const settings = {
+    mcpServers: {
+      litebuddy: {
+        command,
+        args,
+        env: {
+          LITEBUDDY_DAEMON_URL: opts.daemonUrl,
+          LITEBUDDY_TOKEN: opts.token,
+          LITEBUDDY_PROVIDER: 'gemini',
+          LITEBUDDY_SESSION_ID: opts.sessionId,
+        },
+      },
+    },
+    hooks: {
+      BeforeTool: [{ matcher: '*', hooks: [{ type: 'command', command: `"${hookScript}"`, timeout: HOOK_TIMEOUT_SECONDS }] }],
+      AfterTool: [{ matcher: '*', hooks: [{ type: 'command', command: `"${hookScript}"`, timeout: 10 }] }],
+    },
+  };
+  const settingsPath = join(dir, 'settings.json');
+  writeJsonAtomic(settingsPath, settings);
+  return { dir, settingsPath };
 }
