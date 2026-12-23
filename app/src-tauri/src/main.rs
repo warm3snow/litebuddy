@@ -1,0 +1,246 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::io::{BufRead, BufReader, Read};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+#[derive(Default)]
+struct DaemonInfo(Mutex<Option<String>>);
+
+#[derive(Default)]
+struct DaemonChild(Mutex<Option<Child>>);
+
+fn random_token() -> String {
+    let mut buf = [0u8; 24];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        let _ = f.read_exact(&mut buf);
+    } else {
+        let ts = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let bytes = ts.to_be_bytes();
+        buf[..bytes.len()].copy_from_slice(&bytes);
+    }
+    buf.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+fn toggle_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        if win.is_visible().unwrap_or(false) {
+            let _ = win.hide();
+        } else {
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+    }
+}
+
+fn show_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+fn resolve_helper() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("LITEBUDDY_HELPER") {
+        let pb = PathBuf::from(p);
+        if pb.exists() {
+            return Some(pb);
+        }
+    }
+    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|x| x.to_path_buf())) {
+        let sidecar = dir.join("litebuddy-helper");
+        if sidecar.exists() {
+            return Some(sidecar);
+        }
+    }
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../helper/bin/litebuddy-helper");
+    if repo.exists() {
+        return Some(repo);
+    }
+    None
+}
+
+fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
+    let sidecar = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|x| x.to_path_buf()))
+        .map(|d| d.join("litebuddy-daemon"))
+        .filter(|p| p.exists());
+
+    let mut cmd = if let Some(bin) = sidecar {
+        Command::new(bin)
+    } else {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut c = Command::new("bun");
+        c.arg("run").arg("daemon/src/main.ts").current_dir(repo);
+        c
+    };
+
+    cmd.env("LITEBUDDY_TOKEN", token)
+        .env("LITEBUDDY_PORT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+
+    let mut child = cmd.spawn().map_err(|e| format!("启动 daemon 失败：{e}"))?;
+
+    if let Some(stdout) = child.stdout.take() {
+        let app_handle = app.clone();
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines().map_while(Result::ok) {
+                if let Some(rest) = line.strip_prefix("LITEBUDDY_WS=") {
+                    let url = rest.trim().to_string();
+                    if let Ok(mut guard) = app_handle.state::<DaemonInfo>().0.lock() {
+                        *guard = Some(url.clone());
+                    }
+                    let _ = app_handle.emit("daemon-ready", url);
+                }
+            }
+            let _ = app_handle.emit("daemon-exited", ());
+        });
+    }
+
+    Ok(child)
+}
+
+#[tauri::command]
+fn daemon_info(state: State<'_, DaemonInfo>) -> Option<String> {
+    state.0.lock().ok().and_then(|g| g.clone())
+}
+
+#[tauri::command]
+fn capture_screen(app: AppHandle, mode: String) -> Result<String, String> {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.hide();
+    }
+    std::thread::sleep(Duration::from_millis(220));
+
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    let dir = PathBuf::from(home).join(".litebuddy").join("tmp");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let ts = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let path = dir.join(format!("shot-{ts}.png"));
+
+    let mut cmd = Command::new("/usr/sbin/screencapture");
+    cmd.arg("-x");
+    if mode != "full" {
+        cmd.arg("-i");
+    }
+    cmd.arg(&path);
+    let status = cmd.status().map_err(|e| e.to_string());
+
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+
+    let status = status?;
+    if !status.success() || !path.exists() {
+        return Err("截图已取消".to_string());
+    }
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn check_permissions() -> serde_json::Value {
+    let fallback = serde_json::json!({ "accessibility": false, "screenRecording": false });
+    let Some(helper) = resolve_helper() else {
+        return fallback;
+    };
+    match Command::new(helper).arg("--check").output() {
+        Ok(out) if out.status.success() => serde_json::from_slice(&out.stdout).unwrap_or(fallback),
+        _ => fallback,
+    }
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        toggle_window(app);
+                    }
+                })
+                .build(),
+        )
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .manage(DaemonInfo::default())
+        .manage(DaemonChild::default())
+        .invoke_handler(tauri::generate_handler![daemon_info, capture_screen, check_permissions])
+        .setup(|app| {
+            // ⌥Space 全局快捷键
+            let shortcut = Shortcut::new(Some(Modifiers::ALT), Code::Space);
+            app.global_shortcut().register(shortcut)?;
+
+            // 托盘
+            let show_i = MenuItem::with_id(app, "show", "显示 litebuddy", true, None::<&str>)?;
+            let quit_i = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_i, &PredefinedMenuItem::separator(app)?, &quit_i])?;
+            let mut tray_builder = TrayIconBuilder::new()
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => show_window(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        toggle_window(tray.app_handle());
+                    }
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            let _tray = tray_builder.build(app)?;
+
+            // 拉起 daemon
+            let token = random_token();
+            match spawn_daemon(app.handle(), &token) {
+                Ok(child) => {
+                    if let Ok(mut guard) = app.state::<DaemonChild>().0.lock() {
+                        *guard = Some(child);
+                    }
+                }
+                Err(err) => eprintln!("{err}"),
+            }
+
+            Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                let _ = window.emit("files-dropped", paths);
+            }
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            _ => {}
+        })
+        .build(tauri::generate_context!())
+        .expect("构建 litebuddy 失败")
+        .run(|app_handle, event| {
+            if let RunEvent::Exit = event {
+                if let Ok(mut guard) = app_handle.state::<DaemonChild>().0.lock() {
+                    if let Some(mut child) = guard.take() {
+                        let _ = child.kill();
+                    }
+                }
+            }
+        });
+}
