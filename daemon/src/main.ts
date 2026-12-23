@@ -1,5 +1,17 @@
-import { startServer } from './server';
-import type { ClientMsg } from './protocol';
+import { startServer, type ServerHandle } from './server';
+import { startHookServer } from './hooks';
+import { getProvider, listProviders } from './providers/registry';
+import { PolicyGuard } from './policy';
+import { ApprovalQueue } from './approvals';
+import { Notifier } from './notify';
+import { SessionStore } from './session-store';
+import { SessionManager } from './sessions';
+import { Workspace } from './workspace';
+import { loadConfig, saveConfig } from './config';
+import { appendAudit } from './store';
+import { writeMcpConfig } from './mcp-config';
+import { writeSessionHookConfig } from './hook-configs';
+import type { ClientMsg, ProviderDetect, ServerMsg, SessionSummary } from './protocol';
 
 function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -9,20 +21,139 @@ function randomToken(): string {
 const token = process.env.LITEBUDDY_TOKEN || randomToken();
 const port = Number(process.env.LITEBUDDY_PORT || 0) || undefined;
 
-const server = startServer({
+let server: ServerHandle | null = null;
+const broadcast = (msg: ServerMsg): void => {
+  server?.broadcast(msg);
+};
+
+const workspace = new Workspace();
+workspace.ensure();
+
+const initialConfig = loadConfig();
+const extraDeny = ((initialConfig as unknown as { policy?: { extraDeny?: string[] } }).policy?.extraDeny ?? []).filter((x) => typeof x === 'string');
+const guard = new PolicyGuard({ extraDeny });
+const notifier = new Notifier(broadcast);
+const approvals = new ApprovalQueue({ notifier, broadcast });
+const store = new SessionStore();
+
+const hookServer = startHookServer({
+  token,
+  guard,
+  approvals,
+  audit: appendAudit,
+  getProvider,
+  broadcast,
+});
+const hookUrl = hookServer.url;
+
+const sessions = new SessionManager({
+  providers: { get: getProvider },
+  approvals,
+  notifier,
+  store,
+  workspace,
+  broadcast,
+  defaultProvider: () => loadConfig().defaultProvider,
+  mcpConfigFor: ({ sessionId, provider }) => writeMcpConfig({ sessionId, provider, daemonUrl: hookUrl, token }),
+  settingsFor: ({ sessionId, provider }) => {
+    const p = getProvider(provider);
+    if (!p) return '';
+    try {
+      return writeSessionHookConfig(p, sessionId, hookUrl, token).settingsPath;
+    } catch {
+      return '';
+    }
+  },
+  audit: appendAudit,
+});
+
+const providerStates: ProviderDetect[] = [];
+async function refreshProviders(): Promise<ProviderDetect[]> {
+  const list: ProviderDetect[] = [];
+  for (const p of listProviders()) list.push(await p.detect());
+  providerStates.length = 0;
+  providerStates.push(...list);
+  return [...providerStates];
+}
+await refreshProviders();
+
+function sessionSummaries(): SessionSummary[] {
+  return sessions.list().map((s) => ({ id: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id), createdAt: s.createdAt }));
+}
+
+server = startServer({
   token,
   port,
-  handle(_ws, msg: ClientMsg) {
-    // 业务消息在后续任务中接线；此处先做最小应答
-    if (msg.type === 'providers.list') server.broadcast({ type: 'error', code: 'not_ready', message: 'providers 尚未接入' });
+  providers: () => providerStates,
+  onConnect(ws) {
+    for (const req of approvals.pending()) {
+      server?.send(ws, { type: 'approval.request', ...req });
+    }
+  },
+  handle(ws, msg: ClientMsg) {
+    switch (msg.type) {
+      case 'chat.send':
+        sessions
+          .send({ sessionId: msg.sessionId, provider: msg.provider, model: msg.model, text: msg.text, attachments: msg.attachments })
+          .catch((err) => broadcast({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err) }));
+        break;
+      case 'run.cancel':
+        sessions.cancel(msg.sessionId);
+        break;
+      case 'approval.respond':
+        approvals.respond(msg.id, msg.action);
+        break;
+      case 'session.list':
+        server?.send(ws, { type: 'sessions.state', sessions: sessionSummaries() });
+        break;
+      case 'session.create': {
+        const provider = msg.provider || loadConfig().defaultProvider;
+        const s = store.create(provider, '新对话');
+        server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: false });
+        server?.send(ws, { type: 'sessions.state', sessions: sessionSummaries() });
+        break;
+      }
+      case 'session.resume': {
+        const s = store.get(msg.id);
+        if (!s) {
+          server?.send(ws, { type: 'error', code: 'session_not_found', message: '会话不存在' });
+        } else {
+          server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id) });
+        }
+        break;
+      }
+      case 'session.delete':
+        sessions.cancel(msg.id);
+        store.delete(msg.id);
+        server?.send(ws, { type: 'sessions.state', sessions: sessionSummaries() });
+        break;
+      case 'providers.list':
+        refreshProviders()
+          .then((providers) => server?.send(ws, { type: 'providers.state', providers }))
+          .catch((err) => server?.send(ws, { type: 'error', code: 'providers_failed', message: String(err) }));
+        break;
+      case 'config.get':
+        server?.send(ws, { type: 'config.state', config: loadConfig() });
+        break;
+      case 'config.set': {
+        const cfg = saveConfig(msg.patch);
+        broadcast({ type: 'config.state', config: cfg });
+        break;
+      }
+      default:
+        break;
+    }
   },
 });
 
-// 宿主进程读取这一行获得连接地址（含 token）
+// 宿主进程读取这两行获得连接地址（含 token）
 process.stdout.write(`LITEBUDDY_WS=${server.url}?token=${token}\n`);
+process.stdout.write(`LITEBUDDY_HOOK=${hookServer.url}\n`);
 
 const shutdown = () => {
-  server.stop();
+  server?.stop();
+  hookServer.stop();
+  store.close();
   process.exit(0);
 };
 process.on('SIGTERM', shutdown);

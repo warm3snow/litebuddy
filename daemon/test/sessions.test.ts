@@ -1,0 +1,148 @@
+import { describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SessionManager } from '../src/sessions';
+import { SessionStore } from '../src/session-store';
+import { Workspace } from '../src/workspace';
+import { Notifier } from '../src/notify';
+import { ApprovalQueue } from '../src/approvals';
+import { codebuddyProvider } from '../src/providers/codebuddy';
+import type { AgentProvider, TurnContext } from '../src/providers/types';
+import type { ServerMsg } from '../src/protocol';
+
+const OK_SCRIPT = `
+const out = (o) => console.log(JSON.stringify(o));
+out({ type: 'system', subtype: 'init', session_id: 'native-1' });
+out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: '/tmp/x' } }] } });
+out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok', is_error: false }] } });
+out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'DONE' }] } });
+out({ type: 'result', subtype: 'success', is_error: false, result: 'DONE' });
+`;
+
+function makeFakeProvider(turns: TurnContext[], script: string): AgentProvider {
+  return {
+    id: 'fake',
+    displayName: 'Fake',
+    capabilities: { streaming: true, partialMessages: false, images: false, resume: true, subagents: false, hooks: 'none' },
+    async detect() {
+      return { id: 'fake', displayName: 'Fake', installed: true };
+    },
+    buildTurn(t) {
+      turns.push(t);
+      return { cmd: [process.execPath, '-e', script], stdin: 'ignored' };
+    },
+    parseLine: (line) => codebuddyProvider.parseLine(line),
+    resumeArg: (id) => ['--resume', id],
+    sessionIdOf: (evs) => codebuddyProvider.sessionIdOf(evs),
+    toolKind: (tool) => codebuddyProvider.toolKind(tool),
+    hookSpec: () => codebuddyProvider.hookSpec(),
+    encodeHookDecision: (d, r) => codebuddyProvider.encodeHookDecision(d, r),
+  };
+}
+
+function setup(script = OK_SCRIPT, opts: { timeoutMs?: number } = {}) {
+  const home = mkdtempSync(join(tmpdir(), 'lb-sess-'));
+  process.env.LITEBUDDY_HOME = home;
+  const msgs: ServerMsg[] = [];
+  const notifier = new Notifier((m) => msgs.push(m));
+  const approvals = new ApprovalQueue({ timeoutMs: opts.timeoutMs ?? 5000, notifier, broadcast: (m) => msgs.push(m) });
+  const store = new SessionStore(':memory:');
+  const workspace = new Workspace();
+  workspace.ensure();
+  const turns: TurnContext[] = [];
+  const provider = makeFakeProvider(turns, script);
+  const manager = new SessionManager({
+    providers: { get: (id) => (id === 'fake' ? provider : undefined) },
+    approvals,
+    notifier,
+    store,
+    workspace,
+    broadcast: (m) => msgs.push(m),
+    defaultProvider: () => 'fake',
+    mcpConfigFor: () => join(home, 'mcp.json'),
+    settingsFor: () => join(home, 'settings.json'),
+  });
+  return { home, msgs, store, workspace, turns, manager, notifier, approvals };
+}
+
+async function waitFor(cond: () => boolean, ms = 2000): Promise<void> {
+  const t0 = Date.now();
+  while (!cond()) {
+    if (Date.now() - t0 > ms) throw new Error('waitFor timeout');
+    await Bun.sleep(10);
+  }
+}
+
+describe('SessionManager', () => {
+  test('send 转发流式事件、保存 nativeSessionId、落库并触发完成提醒', async () => {
+    const { msgs, store, manager } = setup();
+    const sid = await manager.send({ text: 'hello', provider: 'fake' });
+    expect(sid).toBeTruthy();
+    const types = msgs.map((m) => m.type);
+    expect(types).toContain('run.start');
+    expect(types).toContain('step.start');
+    expect(types).toContain('step.update');
+    expect(types).toContain('text.done');
+    expect(types).toContain('run.end');
+    const end = msgs.find((m) => m.type === 'run.end');
+    expect(end).toMatchObject({ ok: true, steps: 1 });
+    expect(store.get(sid)?.nativeSessionId).toBe('native-1');
+    expect(store.messages(sid).map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(msgs.some((m) => m.type === 'notify' && m.kind === 'done' && m.title === '任务完成')).toBe(true);
+    expect(manager.isRunning(sid)).toBe(false);
+  });
+
+  test('第二轮使用 nativeSessionId 作为 resume 会话 id', async () => {
+    const { manager, turns } = setup();
+    const sid = await manager.send({ text: 'one', provider: 'fake' });
+    await manager.send({ text: 'two', sessionId: sid });
+    expect(turns[0].round).toBe(0);
+    expect(turns[0].sessionId).toBe(sid);
+    expect(turns[1].round).toBe(1);
+    expect(turns[1].sessionId).toBe('native-1');
+  });
+
+  test('附件被复制到 ~/.litebuddy/uploads/<sessionId>/ 且不改动原文件', async () => {
+    const { manager, turns, home } = setup();
+    const src = join(home, '源文件.txt');
+    writeFileSync(src, 'hello');
+    const sid = await manager.send({ text: 'look', provider: 'fake', attachments: [{ kind: 'file', path: src, name: '源文件.txt' }] });
+    const dest = join(home, 'uploads', sid, '源文件.txt');
+    expect(existsSync(dest)).toBe(true);
+    expect(existsSync(src)).toBe(true);
+    expect(turns[0].attachments[0].path).toBe(dest);
+  });
+
+  test('cancel 终止进程并广播 run.end ok=false（不触发完成提醒）', async () => {
+    const { manager, msgs, store } = setup('setTimeout(() => {}, 10000);');
+    const pending = manager.send({ text: 'slow', provider: 'fake' });
+    await waitFor(() => store.list().length === 1 && manager.isRunning(store.list()[0].id));
+    const sid = store.list()[0].id;
+    manager.cancel(sid);
+    const result = await pending;
+    expect(result).toBe(sid);
+    const end = msgs.find((m) => m.type === 'run.end');
+    expect(end).toMatchObject({ ok: false });
+    if (end && end.type === 'run.end') expect(end.error).toContain('取消');
+    expect(msgs.some((m) => m.type === 'notify' && m.kind === 'done')).toBe(false);
+  });
+
+  test('同一会话运行中再次 send 返回 busy 错误', async () => {
+    const { manager, msgs, store } = setup('setTimeout(() => {}, 10000);');
+    const p1 = manager.send({ text: 'slow', provider: 'fake' });
+    await waitFor(() => store.list().length === 1 && manager.isRunning(store.list()[0].id));
+    const sid = store.list()[0].id;
+    const same = await manager.send({ sessionId: sid, text: 'again' });
+    expect(same).toBe(sid);
+    expect(msgs.some((m) => m.type === 'error' && m.code === 'busy')).toBe(true);
+    manager.cancel(sid);
+    await p1;
+  });
+
+  test('未知 provider 广播 provider_unavailable', async () => {
+    const { manager, msgs } = setup();
+    await manager.send({ text: 'x', provider: 'missing' });
+    expect(msgs.some((m) => m.type === 'error' && m.code === 'provider_unavailable')).toBe(true);
+  });
+});

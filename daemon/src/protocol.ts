@@ -20,7 +20,7 @@ export interface AuditEntry {
   tool: string;
   summary: string;
   decision: 'allow' | 'deny';
-  source: 'auto' | 'hard-rule' | 'high-risk-user' | 'high-risk-timeout';
+  source: 'auto' | 'hard-rule' | 'high-risk-user' | 'high-risk-timeout' | 'high-risk-cancelled';
 }
 
 export interface ProviderDetect {
@@ -132,6 +132,8 @@ export type ServerMsg =
   | { type: 'approval.resolved'; id: string; action: 'allow' | 'deny' | 'timeout' | 'cancelled' }
   | { type: 'notify'; kind: 'done' | 'approval' | 'error'; sessionId?: string; approvalId?: string; title: string; body: string }
   | { type: 'live.frame'; kind: 'browser' | 'screen'; dataUrl: string; caption: string }
+  | { type: 'providers.state'; providers: ProviderDetect[] }
+  | { type: 'sessions.state'; sessions: SessionSummary[] }
   | { type: 'config.state'; config: Config };
 
 export function parseClientMsg(raw: string): ClientMsg | null {

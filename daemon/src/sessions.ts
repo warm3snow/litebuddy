@@ -1,0 +1,256 @@
+import type { AgentProvider } from './providers/types';
+import type { Attachment, AuditEntry, ServerMsg } from './protocol';
+import type { ApprovalQueue } from './approvals';
+import type { Notifier } from './notify';
+import type { SessionRow, SessionStore } from './session-store';
+import type { Workspace } from './workspace';
+
+export interface SessionManagerOptions {
+  providers: { get(id: string): AgentProvider | undefined };
+  approvals: ApprovalQueue;
+  notifier: Notifier;
+  store: SessionStore;
+  workspace: Workspace;
+  broadcast: (msg: ServerMsg) => void;
+  defaultProvider: () => string;
+  mcpConfigFor: (opts: { sessionId: string; provider: string }) => string;
+  settingsFor: (opts: { sessionId: string; provider: string }) => string;
+  audit?: (entry: AuditEntry) => void;
+}
+
+export interface SendRequest {
+  sessionId?: string;
+  provider?: string;
+  model?: string;
+  text: string;
+  attachments?: Attachment[];
+}
+
+interface RunningEntry {
+  abort: () => void;
+}
+
+function titleFrom(text: string): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  if (!t) return '新对话';
+  return t.length > 24 ? t.slice(0, 24) + '…' : t;
+}
+
+async function readLines(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void): Promise<void> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx: number;
+      while ((idx = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, idx);
+        buf = buf.slice(idx + 1);
+        if (line.trim()) onLine(line);
+      }
+    }
+    buf += decoder.decode();
+    if (buf.trim()) onLine(buf);
+  } catch {
+    /* stream closed early */
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let out = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      out += decoder.decode(value, { stream: true });
+    }
+    out += decoder.decode();
+  } catch {
+    /* ignore */
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      /* ignore */
+    }
+  }
+  return out;
+}
+
+export class SessionManager {
+  private readonly running = new Map<string, RunningEntry>();
+
+  constructor(private readonly opts: SessionManagerOptions) {}
+
+  isRunning(sessionId: string): boolean {
+    return this.running.has(sessionId);
+  }
+
+  list(): SessionRow[] {
+    return this.opts.store.list();
+  }
+
+  cancel(sessionId: string): void {
+    const entry = this.running.get(sessionId);
+    if (entry) entry.abort();
+    this.opts.approvals.cancel(sessionId);
+  }
+
+  async send(req: SendRequest): Promise<string> {
+    const { broadcast } = this.opts;
+    let session = req.sessionId ? this.opts.store.get(req.sessionId) : null;
+    if (req.sessionId && !session) {
+      broadcast({ type: 'error', code: 'session_not_found', message: '会话不存在' });
+      return req.sessionId;
+    }
+
+    const providerId = session?.provider ?? req.provider ?? this.opts.defaultProvider();
+    const provider = this.opts.providers.get(providerId);
+    if (!provider) {
+      broadcast({ type: 'error', code: 'provider_unavailable', message: `未找到 provider：${providerId}` });
+      return session?.id ?? '';
+    }
+
+    if (!session) session = this.opts.store.create(providerId, titleFrom(req.text));
+    const sid = session.id;
+
+    if (this.running.has(sid)) {
+      broadcast({ type: 'error', code: 'busy', message: '该会话正在运行中' });
+      return sid;
+    }
+
+    let attachments = req.attachments ?? [];
+    if (attachments.length) {
+      attachments = await this.opts.workspace.stageUploads(sid, attachments);
+    }
+    this.opts.store.addMessage(sid, 'user', req.text);
+
+    const round = session.nativeSessionId ? 1 : 0;
+    const cliSessionId = session.nativeSessionId || sid;
+
+    broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: true });
+    broadcast({ type: 'run.start', sessionId: sid, provider: providerId });
+
+    const t0 = Date.now();
+    let stepCount = 0;
+    let lastHtml = '';
+    let resultOk: boolean | null = null;
+    let resultError: string | undefined;
+    let aborted = false;
+
+    try {
+      const turn = provider.buildTurn({
+        sessionId: cliSessionId,
+        round,
+        cwd: this.opts.workspace.workspaceDir(),
+        text: req.text,
+        attachments,
+        model: req.model,
+        mcpConfigPath: this.opts.mcpConfigFor({ sessionId: sid, provider: providerId }),
+        settingsPath: this.opts.settingsFor({ sessionId: sid, provider: providerId }),
+      });
+
+      const env: Record<string, string> = { ...(process.env as Record<string, string>), ...(turn.env ?? {}) };
+      const proc = Bun.spawn({
+        cmd: turn.cmd,
+        cwd: this.opts.workspace.workspaceDir(),
+        env,
+        stdin: 'pipe',
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+
+      const abortEntry: RunningEntry = {
+        abort: () => {
+          aborted = true;
+          try {
+            proc.kill();
+          } catch {
+            /* already exited */
+          }
+        },
+      };
+      this.running.set(sid, abortEntry);
+
+      // 写入 stdin 并关闭
+      try {
+        if (proc.stdin) {
+          if (turn.stdin) proc.stdin.write(turn.stdin);
+          await proc.stdin.end();
+        }
+      } catch {
+        /* process may exit before reading stdin */
+      }
+
+      const handleLine = (line: string) => {
+        for (const ev of provider.parseLine(line)) {
+          if (ev.type === 'session.init') {
+            if (!session!.nativeSessionId) {
+              session!.nativeSessionId = ev.sessionId;
+              this.opts.store.setNativeSessionId(sid, ev.sessionId);
+            }
+          } else if (ev.type === 'step.start') {
+            stepCount++;
+            broadcast({ type: 'step.start', id: ev.id, code: ev.code, title: ev.title, meta: ev.meta, detail: ev.detail });
+          } else if (ev.type === 'step.update') {
+            broadcast({ type: 'step.update', id: ev.id, status: ev.status, meta: ev.meta });
+          } else if (ev.type === 'text.delta') {
+            broadcast({ type: 'text.delta', text: ev.text });
+          } else if (ev.type === 'text.done') {
+            lastHtml = ev.html;
+            broadcast({ type: 'text.done', html: ev.html });
+          } else if (ev.type === 'run.end') {
+            resultOk = ev.ok;
+            resultError = ev.error;
+          }
+        }
+      };
+
+      const stdoutTask = readLines(proc.stdout as ReadableStream<Uint8Array>, handleLine);
+      const stderrTask = readAll(proc.stderr as ReadableStream<Uint8Array>);
+      await Promise.all([stdoutTask, proc.exited, stderrTask]);
+      const stderrTail = (await stderrTask).slice(-4096);
+      const exitCode = proc.exitCode;
+
+      const ok = !aborted && exitCode === 0 && resultOk !== false && !resultError;
+      const error = aborted
+        ? '已取消'
+        : resultError || (ok ? undefined : exitCode !== 0 ? stderrTail.trim() || `进程退出码 ${exitCode}` : '运行失败');
+
+      broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: Date.now() - t0, steps: stepCount, error });
+      this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '');
+      broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
+
+      if (!aborted) {
+        this.opts.notifier.notify({
+          kind: ok ? 'done' : 'error',
+          sessionId: sid,
+          title: ok ? '任务完成' : '任务出错',
+          body: ok ? `已完成 ${stepCount} 个步骤` : (error || '运行失败').slice(0, 200),
+        });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      aborted = true;
+      broadcast({ type: 'run.end', sessionId: sid, ok: false, durationMs: Date.now() - t0, steps: stepCount, error: message });
+      broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
+      this.opts.store.addMessage(sid, 'assistant', message);
+      this.opts.notifier.notify({ kind: 'error', sessionId: sid, title: '任务出错', body: message.slice(0, 200) });
+    } finally {
+      this.running.delete(sid);
+    }
+
+    return sid;
+  }
+}
