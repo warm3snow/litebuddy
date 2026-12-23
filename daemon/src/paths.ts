@@ -1,0 +1,31 @@
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+export function dataDir(): string {
+  return process.env.LITEBUDDY_HOME || join(homedir(), '.litebuddy');
+}
+
+export function safeSessionId(id: string): string {
+  const clean = id.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+/, '');
+  return clean || 'default';
+}
+
+export function ensureDir(dir: string): string {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return dir;
+}
+
+export const paths = {
+  dataDir,
+  configFile: () => join(dataDir(), 'config.json'),
+  sessionsDb: () => join(dataDir(), 'sessions.db'),
+  auditFile: () => join(dataDir(), 'audit.jsonl'),
+  workspaceDir: () => ensureDir(join(dataDir(), 'workspace')),
+  uploadsDir: (sid: string) => ensureDir(join(dataDir(), 'uploads', safeSessionId(sid))),
+  outputsDir: (sid: string) => ensureDir(join(dataDir(), 'outputs', safeSessionId(sid))),
+  tmpDir: () => ensureDir(join(dataDir(), 'tmp')),
+  logsDir: () => ensureDir(join(dataDir(), 'logs')),
+  hooksDir: () => ensureDir(join(dataDir(), 'agent-hooks')),
+  browserDir: () => ensureDir(join(dataDir(), 'browser')),
+};
