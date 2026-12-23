@@ -244,7 +244,7 @@ svg{display:block}
 .send-btn{width:30px;height:30px;border-radius:9px;background:var(--accent);color:#1a0f08;display:inline-flex;align-items:center;justify-content:center;transition:transform .15s,opacity .2s,background .2s;flex:none}
 .send-btn:disabled{opacity:.28;cursor:default}
 .send-btn:not(:disabled):hover{transform:translateY(-1px);background:#ff8c5e}
-.composer-hint{display:flex;justify-content:space-between;gap:10px;margin-top:8px;padding:0 2px;font:10.5px/1.5 var(--mono);color:var(--faint)}
+.composer-hint{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin-top:8px;padding:0 2px;font:10.5px/1.5 var(--mono);color:var(--faint)}
 .composer-hint kbd{font:inherit;padding:1px 4px;border-radius:4px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04)}
 .hint-right{color:var(--muted);white-space:nowrap}
 

@@ -94,6 +94,10 @@ const DEFAULT_SCREENSHOT_HOTKEY: &str = "Alt+Shift+S";
 const FALLBACK_SCREENSHOT_HOTKEYS: [&str; 2] = ["Ctrl+Alt+S", "Ctrl+Alt+Shift+S"];
 const DEFAULT_FILE_HOTKEY: &str = "Alt+Shift+F";
 const FALLBACK_FILE_HOTKEYS: [&str; 2] = ["Ctrl+Alt+F", "Ctrl+Alt+Shift+F"];
+const DEFAULT_NEW_CHAT_HOTKEY: &str = "Alt+Shift+N";
+const FALLBACK_NEW_CHAT_HOTKEYS: [&str; 2] = ["Ctrl+Alt+N", "Ctrl+Alt+Shift+N"];
+const DEFAULT_SESSIONS_HOTKEY: &str = "Alt+Shift+L";
+const FALLBACK_SESSIONS_HOTKEYS: [&str; 2] = ["Ctrl+Alt+L", "Ctrl+Alt+Shift+L"];
 
 #[derive(Default)]
 struct DaemonInfo(Mutex<Option<String>>);
@@ -108,6 +112,8 @@ fn hotkey_action_label(action: &str) -> &str {
     match action {
         "screenshot" => "截取屏幕",
         "file" => "添加文件",
+        "newChat" => "新建会话",
+        "sessions" => "会话列表",
         _ => "唤起面板",
     }
 }
@@ -200,6 +206,29 @@ fn show_window(app: &AppHandle) {
     }
 }
 
+/// 展示/收起会话列表（完整窗口侧栏）；窗口隐藏时直接以完整窗口打开
+fn toggle_sessions_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let visible = win.is_visible().unwrap_or(false);
+        let current = app
+            .state::<WindowMode>()
+            .0
+            .lock()
+            .ok()
+            .map(|g| g.clone())
+            .unwrap_or_else(|| "panel".to_string());
+        if visible && current == "expanded" {
+            let _ = apply_window_mode(app, "panel");
+            let _ = app.emit("window-mode", "panel");
+        } else {
+            let _ = apply_window_mode(app, "expanded");
+            let _ = win.show();
+            let _ = win.set_focus();
+            let _ = app.emit("window-mode", "expanded");
+        }
+    }
+}
+
 fn read_config_hotkey(key: &str) -> Option<String> {
     let home = std::env::var("HOME").ok()?;
     let path = PathBuf::from(home).join(".litebuddy").join("config.json");
@@ -261,7 +290,7 @@ fn apply_hotkey(app: &AppHandle, action: &str, shortcut_str: &str) -> Result<(),
 }
 
 fn init_hotkeys(app: &AppHandle) -> Result<(), String> {
-    let specs: [(&str, Option<String>, &str, &[&str]); 3] = [
+    let specs: [(&str, Option<String>, &str, &[&str]); 5] = [
         ("toggle", read_config_hotkey("hotkey"), DEFAULT_HOTKEY, &FALLBACK_HOTKEYS),
         (
             "screenshot",
@@ -270,6 +299,18 @@ fn init_hotkeys(app: &AppHandle) -> Result<(), String> {
             &FALLBACK_SCREENSHOT_HOTKEYS,
         ),
         ("file", read_config_hotkey("fileHotkey"), DEFAULT_FILE_HOTKEY, &FALLBACK_FILE_HOTKEYS),
+        (
+            "newChat",
+            read_config_hotkey("newChatHotkey"),
+            DEFAULT_NEW_CHAT_HOTKEY,
+            &FALLBACK_NEW_CHAT_HOTKEYS,
+        ),
+        (
+            "sessions",
+            read_config_hotkey("sessionsHotkey"),
+            DEFAULT_SESSIONS_HOTKEY,
+            &FALLBACK_SESSIONS_HOTKEYS,
+        ),
     ];
     let mut failed: Vec<String> = Vec::new();
     for (action, configured, default, fallbacks) in specs {
@@ -308,10 +349,12 @@ fn reset_hotkeys_internal(app: &AppHandle) -> Result<serde_json::Value, String> 
             }
         }
     }
-    let specs: [(&str, &str, &[&str]); 3] = [
+    let specs: [(&str, &str, &[&str]); 5] = [
         ("toggle", DEFAULT_HOTKEY, &FALLBACK_HOTKEYS),
         ("screenshot", DEFAULT_SCREENSHOT_HOTKEY, &FALLBACK_SCREENSHOT_HOTKEYS),
         ("file", DEFAULT_FILE_HOTKEY, &FALLBACK_FILE_HOTKEYS),
+        ("newChat", DEFAULT_NEW_CHAT_HOTKEY, &FALLBACK_NEW_CHAT_HOTKEYS),
+        ("sessions", DEFAULT_SESSIONS_HOTKEY, &FALLBACK_SESSIONS_HOTKEYS),
     ];
     for (action, default, fallbacks) in specs {
         let mut candidates: Vec<String> = Vec::new();
@@ -419,6 +462,8 @@ async fn set_hotkey(app: AppHandle, action: String, shortcut: String) -> Result<
     let action = match action.as_str() {
         "screenshot" => "screenshot",
         "file" => "file",
+        "newChat" => "newChat",
+        "sessions" => "sessions",
         _ => "toggle",
     };
     // 异步命令运行在工作线程：注册/注销全局快捷键时会派发到主线程执行，避免阻塞事件循环
@@ -561,6 +606,11 @@ fn main() {
                                 show_window(app);
                                 let _ = app.emit("shortcut:file", ());
                             }
+                            Some("newChat") => {
+                                show_window(app);
+                                let _ = app.emit("shortcut:new-chat", ());
+                            }
+                            Some("sessions") => toggle_sessions_window(app),
                             Some("toggle") | None => toggle_launcher(app),
                             _ => {}
                         }

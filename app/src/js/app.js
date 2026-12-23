@@ -95,7 +95,16 @@ const hotkey = initHotkey({
         return { ok: false, error: String(msg || '快捷键不可用') };
       }
     }
-    const key = act === 'screenshot' ? 'screenshotHotkey' : act === 'file' ? 'fileHotkey' : 'hotkey';
+    const key =
+      act === 'screenshot'
+        ? 'screenshotHotkey'
+        : act === 'file'
+          ? 'fileHotkey'
+          : act === 'newChat'
+            ? 'newChatHotkey'
+            : act === 'sessions'
+              ? 'sessionsHotkey'
+              : 'hotkey';
     transport.send({ type: 'config.set', patch: { [key]: accelerator } });
     return { ok: true };
   },
@@ -173,6 +182,7 @@ function applyLocalMode(next) {
     expandBtn.classList.toggle('active', mode === 'expanded');
     expandBtn.title = mode === 'expanded' ? '收起为悬浮面板' : '展开为完整窗口';
   }
+  hotkey?.refreshTitles?.();
   if (mode === 'launcher') {
     launcher?.clear();
     setTimeout(() => launcher?.focus(), 20);
@@ -212,6 +222,16 @@ function sendFromLauncher(text) {
   void setMode('panel').then(() => {
     sendMessage(text, []);
   });
+}
+
+function handleNewChatShortcut() {
+  if (mode === 'launcher') void setMode('panel');
+  startNewChat();
+  composer.focus();
+}
+
+function toggleSessionsShortcut() {
+  void setMode(mode === 'expanded' ? 'panel' : 'expanded');
 }
 
 function currentProviderId() {
@@ -557,6 +577,16 @@ function wireInteractions() {
 
   document.addEventListener('keydown', (e) => {
     if (hotkey.recording) return;
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+      e.preventDefault();
+      handleNewChatShortcut();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'l') {
+      e.preventDefault();
+      toggleSessionsShortcut();
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'w') {
       e.preventDefault();
       void hideWindow();
@@ -611,6 +641,11 @@ function wireInteractions() {
     tauri.event
       .listen('shortcut:file', () => {
         void pickFiles();
+      })
+      .catch(() => {});
+    tauri.event
+      .listen('shortcut:new-chat', () => {
+        handleNewChatShortcut();
       })
       .catch(() => {});
   }

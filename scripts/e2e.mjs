@@ -122,8 +122,11 @@ await page.waitForSelector('#hotkeyPop.open');
 assert((await page.locator('#hotkeyLabel').innerText()) === '⌥⇧Space', 'default hotkey shown');
 assert((await page.locator('#hotkeyScreenshotLabel').innerText()) === '⌥⇧S', 'default screenshot hotkey shown');
 assert((await page.locator('#hotkeyFileLabel').innerText()) === '⌥⇧F', 'default file hotkey shown');
+assert((await page.locator('#hotkeyNewChatLabel').innerText()) === '⌥⇧N', 'default new chat hotkey shown');
+assert((await page.locator('#hotkeySessionsLabel').innerText()) === '⌥⇧L', 'default sessions hotkey shown');
 assert((await page.getAttribute('#btnShot', 'title')).includes('⌥⇧S'), 'screenshot button title shows shortcut');
 assert((await page.getAttribute('#btnFile', 'title')).includes('⌥⇧F'), 'file button title shows shortcut');
+assert((await page.getAttribute('#expandBtn', 'title')).includes('⌥⇧L'), 'session list button title shows shortcut');
 await page.click('#hotkeyRecord');
 await page.keyboard.press('Shift+L');
 await page.waitForFunction(() => document.getElementById('hotkeyLabel')?.textContent === '⇧L');
@@ -135,8 +138,21 @@ await page.click('#hotkeyReset');
 await page.waitForFunction(() => document.getElementById('hotkeyLabel')?.textContent === '⌥⇧Space');
 await page.waitForFunction(() => document.getElementById('hotkeyScreenshotLabel')?.textContent === '⌥⇧S');
 await page.waitForFunction(() => document.getElementById('hotkeyFileLabel')?.textContent === '⌥⇧F');
+await page.waitForFunction(() => document.getElementById('hotkeyNewChatLabel')?.textContent === '⌥⇧N');
+await page.waitForFunction(() => document.getElementById('hotkeySessionsLabel')?.textContent === '⌥⇧L');
 await page.keyboard.press('Escape');
 assert((await page.locator('#hotkeyPop.open').count()) === 0, 'Esc closes hotkey popover');
+
+// 窗口内任务快捷键：⌘N 新建会话、⌘L 展示/收起会话列表
+await page.keyboard.press('Meta+l');
+await page.waitForFunction(() => document.body.dataset.mode === 'expanded');
+assert(await page.locator('.sidebar').isVisible(), 'Cmd+L expands window and shows session list');
+await page.keyboard.press('Meta+l');
+await page.waitForFunction(() => document.body.dataset.mode === 'panel');
+assert(await page.locator('.sidebar').isHidden(), 'Cmd+L collapses session list');
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+assert((await page.locator('.empty-state').count()) === 1, 'Cmd+N starts a new conversation');
 
 // Agent / 模型选择：启动后自动检测并默认选中排序第一个；选 Agent 后可进一步选模型（含默认项）
 await page.waitForFunction(() => document.getElementById('providerChipLabel')?.textContent?.includes('codebuddy'));

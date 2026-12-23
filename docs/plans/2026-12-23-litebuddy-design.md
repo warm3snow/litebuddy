@@ -403,3 +403,12 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - 默认全局快捷键新增：截屏 `Alt+Shift+S`（`⌥⇧S`）与添加文件 `Alt+Shift+F`（`⌥⇧F`），与唤起面板 `Alt+Shift+Space` 一起在 Rust `HotkeyState: HashMap<action, (accel, Shortcut)>` 中管理；同一 Shortcut 不能绑定两个功能，注册失败按各自 fallback（截屏 `Ctrl+Alt+S`→`Ctrl+Alt+Shift+S`，文件 `Ctrl+Alt+F`→`Ctrl+Alt+Shift+F`）回退；`config.json` 增加 `screenshotHotkey` / `fileHotkey`。
 - 全局快捷键触发：截屏 → 向主 WebView emit `shortcut:screenshot` → 前端 `captureScreen('region')`（Rust `capture_screen` 隐藏窗口 → `screencapture -i` → 显示窗口）→ 成功后切回完整面板（若原为 launcher）、把截图加入 composer 附件队列并聚焦输入框；文件 → Rust 先 `show_window`（面板）再 emit `shortcut:file` → 前端 `pickFiles()` 打开原生文件对话框，选中文件后加入 composer 附件队列并聚焦输入框。
 - 顶栏快捷键菜单扩展为三行（唤起面板 / 截取屏幕 / 添加文件）分别录制 + 「恢复默认（全部）」（Rust `reset_hotkeys` 清空后重新注册默认值）；`get_hotkeys` 返回三项当前实际绑定；截屏/文件按钮 title 与 composer 提示行同步显示当前快捷键；e2e 覆盖默认快捷键显示、录制截屏快捷键与恢复默认。
+
+### 12.8 任务型快捷键：新建会话 / 会话列表（2026-12-23）
+
+- 原则：快捷键只承载高频任务动作（唤起、截屏、选文件、新建会话、会话列表、关闭），不为模型/外观/Provider 等低频配置增加快捷键，避免快捷键体系复杂化。
+- 新增全局快捷键（延续 `Alt+Shift+*` 两修饰键 + 字母，易记且不占用常见应用快捷键，均可在顶栏快捷键菜单录制/恢复）：
+  - `Alt+Shift+N` 新建会话：Rust `show_window` 打开完整面板并 emit `shortcut:new-chat` → 前端 `startNewChat()` + 输入框聚焦。
+  - `Alt+Shift+L` 会话列表：Rust `toggle_sessions_window` 将窗口切为 `expanded`（`1040×720` 居中）并显示会话侧栏；已处于 expanded 且可见时再按收起为 `panel`；窗口隐藏时直接以完整窗口打开。
+- 窗口内本地快捷键：`⌘N` 新建会话、`⌘L` 展示/收起会话列表（与按钮 title、`⌘N` 提示一致）。
+- 配置/菜单：Config 增加 `newChatHotkey` / `sessionsHotkey`；Rust `HotkeyState` 动作扩展为 toggle/screenshot/file/newChat/sessions（各自 fallback）；快捷键菜单五行录制 + 恢复默认；按钮 title 与 composer 提示行同步显示当前快捷键；e2e 覆盖默认显示、恢复默认与 `⌘N`/`⌘L` 行为。

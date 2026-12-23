@@ -13,6 +13,8 @@ let config: Config = {
   hotkey: 'Alt+Shift+Space',
   screenshotHotkey: 'Alt+Shift+S',
   fileHotkey: 'Alt+Shift+F',
+  newChatHotkey: 'Alt+Shift+N',
+  sessionsHotkey: 'Alt+Shift+L',
 };
 const sessions: SessionSummary[] = [];
 let memorySoul = '# LiteBuddy\n\n我是 LiteBuddy，先理解目标，再直接动手把事情做完。\n';

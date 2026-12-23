@@ -1,7 +1,19 @@
 const DEFAULT_HOTKEY = 'Alt+Shift+Space';
-const DEFAULT_HOTKEYS = { toggle: DEFAULT_HOTKEY, screenshot: 'Alt+Shift+S', file: 'Alt+Shift+F' };
-const ACTION_LABELS = { toggle: '唤起面板', screenshot: '截取屏幕', file: '添加文件' };
-const CONFIG_KEYS = { toggle: 'hotkey', screenshot: 'screenshotHotkey', file: 'fileHotkey' };
+const DEFAULT_HOTKEYS = {
+  toggle: DEFAULT_HOTKEY,
+  screenshot: 'Alt+Shift+S',
+  file: 'Alt+Shift+F',
+  newChat: 'Alt+Shift+N',
+  sessions: 'Alt+Shift+L',
+};
+const ACTION_LABELS = { toggle: '唤起面板', screenshot: '截取屏幕', file: '添加文件', newChat: '新建会话', sessions: '会话列表' };
+const CONFIG_KEYS = {
+  toggle: 'hotkey',
+  screenshot: 'screenshotHotkey',
+  file: 'fileHotkey',
+  newChat: 'newChatHotkey',
+  sessions: 'sessionsHotkey',
+};
 
 const SYMBOL = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘' };
 const KEY_TOKENS = {
@@ -94,13 +106,15 @@ export function initHotkey({ saveHotkey }) {
     toggle: document.getElementById('hotkeyLabel'),
     screenshot: document.getElementById('hotkeyScreenshotLabel'),
     file: document.getElementById('hotkeyFileLabel'),
+    newChat: document.getElementById('hotkeyNewChatLabel'),
+    sessions: document.getElementById('hotkeySessionsLabel'),
   };
   const recordBtns = [...pop.querySelectorAll('.hk-rec-btn')];
   const recordLabel = document.getElementById('hotkeyRecordLabel');
   const resetBtn = document.getElementById('hotkeyReset');
   const hint = document.getElementById('hotkeyHint');
   const DEFAULT_HINT =
-    '默认：面板 ⌥⇧Space · 截屏 ⌥⇧S · 文件 ⌥⇧F。录制时按「⌥ / ⌘ / ⌃ / ⇧ + 其他键」，Esc 取消。';
+    '默认：面板 ⌥⇧Space · 截屏 ⌥⇧S · 文件 ⌥⇧F · 新会话 ⌥⇧N · 列表 ⌥⇧L。窗口内：⌘N 新会话 · ⌘L 会话列表。Esc 取消录制。';
   let current = { ...DEFAULT_HOTKEYS };
   let recordingAction = null;
 
@@ -114,8 +128,17 @@ export function initHotkey({ saveHotkey }) {
     if (shot) shot.title = `截取屏幕（${formatHotkey(current.screenshot)}）`;
     const file = document.getElementById('btnFile');
     if (file) file.title = `添加文件（${formatHotkey(current.file)}）`;
+    const expand = document.getElementById('expandBtn');
+    if (expand) {
+      const expanded = document.body.dataset.mode === 'expanded';
+      expand.title = expanded ? `收起会话列表（${formatHotkey(current.sessions)}）` : `会话列表（${formatHotkey(current.sessions)}）`;
+    }
+    const newChat = document.getElementById('newChat');
+    if (newChat) newChat.title = `新建会话（⌘N / ${formatHotkey(current.newChat)}）`;
     const shortcutHint = document.getElementById('shortcutHint');
-    if (shortcutHint) shortcutHint.textContent = `${formatHotkey(current.screenshot)} 截屏 · ${formatHotkey(current.file)} 文件`;
+    if (shortcutHint) {
+      shortcutHint.textContent = `${formatHotkey(current.screenshot)} 截屏 · ${formatHotkey(current.file)} 文件 · ⌘N 新会话 · ⌘L 列表`;
+    }
   }
 
   function render() {
@@ -245,6 +268,9 @@ export function initHotkey({ saveHotkey }) {
     close() {
       if (recordingAction) stopRecording();
       pop.classList.remove('open');
+    },
+    refreshTitles() {
+      updateTitles();
     },
     async syncFromConfig(cfg) {
       const tauri = window.__TAURI__;

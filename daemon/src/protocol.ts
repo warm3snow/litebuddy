@@ -89,6 +89,8 @@ export interface Config {
   hotkey?: string;
   screenshotHotkey?: string;
   fileHotkey?: string;
+  newChatHotkey?: string;
+  sessionsHotkey?: string;
 }
 
 /** 统一事件模型：各 provider 输出流归一化后的结果 */
@@ -147,6 +149,8 @@ export const ClientMsgSchema = z.discriminatedUnion('type', [
         hotkey: z.string().min(1).max(64).optional(),
         screenshotHotkey: z.string().min(1).max(64).optional(),
         fileHotkey: z.string().min(1).max(64).optional(),
+        newChatHotkey: z.string().min(1).max(64).optional(),
+        sessionsHotkey: z.string().min(1).max(64).optional(),
         providers: z
           .record(
             z.string(),

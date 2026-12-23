@@ -767,3 +767,10 @@ Expected: 生成 `app/src-tauri/target/release/bundle/dmg/litebuddy_*.dmg` 与 `
 - Rust：`HotkeyState` 改为多动作映射，新增默认截屏 `Alt+Shift+S`、文件 `Alt+Shift+F` 与 fallback；`get_hotkeys` / `set_hotkey(action, shortcut)` / `reset_hotkeys`；handler 按动作分别触发 `toggle_launcher`、`shortcut:screenshot`、`show_window + shortcut:file`。
 - 配置/协议：`Config` 与 `config.set` 支持 `screenshotHotkey` / `fileHotkey`，config.ts 默认值与保存校验。
 - 前端：hotkey.js 支持三行录制/冲突错误/恢复默认；`captureScreen` 支持从 launcher 切回面板、加入附件并聚焦；`pickFiles` 完成后聚焦；监听 `shortcut:screenshot` / `shortcut:file`；按钮 title 与 composer 提示同步显示快捷键；e2e 更新。
+
+## 增量任务（新建会话 / 会话列表快捷键）
+
+- Rust：新增默认全局快捷键 `Alt+Shift+N`（新建会话）与 `Alt+Shift+L`（会话列表）及 fallback；`HotkeyState` 支持五动作；`toggle_sessions_window`；handler 分发 `shortcut:new-chat` 与会话列表切换；`reset_hotkeys`/`init_hotkeys` 同步。
+- 配置：`Config` / `config.set` / `config.ts` 增加 `newChatHotkey`、`sessionsHotkey`（默认 `Alt+Shift+N` / `Alt+Shift+L`）。
+- 前端：快捷键菜单五行；`hotkey.js` 支持新动作、title 与 composer 提示同步；`app.js` 本地 `⌘N` / `⌘L`、`shortcut:new-chat` 监听、`handleNewChatShortcut` / `toggleSessionsShortcut`。
+- 测试：e2e 覆盖默认快捷键显示、录制/恢复默认与 `⌘N`/`⌘L`；daemon 单测 102 pass。

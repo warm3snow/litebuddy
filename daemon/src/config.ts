@@ -5,6 +5,8 @@ import { readJson, writeJsonAtomic } from './store';
 export const DEFAULT_HOTKEY = 'Alt+Shift+Space';
 export const DEFAULT_SCREENSHOT_HOTKEY = 'Alt+Shift+S';
 export const DEFAULT_FILE_HOTKEY = 'Alt+Shift+F';
+export const DEFAULT_NEW_CHAT_HOTKEY = 'Alt+Shift+N';
+export const DEFAULT_SESSIONS_HOTKEY = 'Alt+Shift+L';
 
 export const DEFAULT_CONFIG: Config = {
   appearance: 'system',
@@ -12,6 +14,8 @@ export const DEFAULT_CONFIG: Config = {
   hotkey: DEFAULT_HOTKEY,
   screenshotHotkey: DEFAULT_SCREENSHOT_HOTKEY,
   fileHotkey: DEFAULT_FILE_HOTKEY,
+  newChatHotkey: DEFAULT_NEW_CHAT_HOTKEY,
+  sessionsHotkey: DEFAULT_SESSIONS_HOTKEY,
 };
 
 const APPEARANCES: Appearance[] = ['system', 'light', 'dark'];
@@ -26,6 +30,10 @@ export function loadConfig(file: string = paths.configFile()): Config {
   const screenshotHotkey =
     typeof raw.screenshotHotkey === 'string' && raw.screenshotHotkey.trim() ? raw.screenshotHotkey.trim() : DEFAULT_SCREENSHOT_HOTKEY;
   const fileHotkey = typeof raw.fileHotkey === 'string' && raw.fileHotkey.trim() ? raw.fileHotkey.trim() : DEFAULT_FILE_HOTKEY;
+  const newChatHotkey =
+    typeof raw.newChatHotkey === 'string' && raw.newChatHotkey.trim() ? raw.newChatHotkey.trim() : DEFAULT_NEW_CHAT_HOTKEY;
+  const sessionsHotkey =
+    typeof raw.sessionsHotkey === 'string' && raw.sessionsHotkey.trim() ? raw.sessionsHotkey.trim() : DEFAULT_SESSIONS_HOTKEY;
   const cfg: Config = {
     ...DEFAULT_CONFIG,
     ...raw,
@@ -34,6 +42,8 @@ export function loadConfig(file: string = paths.configFile()): Config {
     hotkey,
     screenshotHotkey,
     fileHotkey,
+    newChatHotkey,
+    sessionsHotkey,
   };
   return cfg;
 }
@@ -57,6 +67,8 @@ export function saveConfig(patch: Partial<Config>, file: string = paths.configFi
   if (patch.hotkey && patch.hotkey.trim()) next.hotkey = patch.hotkey.trim();
   if (patch.screenshotHotkey && patch.screenshotHotkey.trim()) next.screenshotHotkey = patch.screenshotHotkey.trim();
   if (patch.fileHotkey && patch.fileHotkey.trim()) next.fileHotkey = patch.fileHotkey.trim();
+  if (patch.newChatHotkey && patch.newChatHotkey.trim()) next.newChatHotkey = patch.newChatHotkey.trim();
+  if (patch.sessionsHotkey && patch.sessionsHotkey.trim()) next.sessionsHotkey = patch.sessionsHotkey.trim();
   writeJsonAtomic(file, next);
   return next;
 }
