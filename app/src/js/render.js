@@ -63,7 +63,7 @@ export function renderWelcome(chat) {
     </div>`;
 }
 
-export function createAgentMessage(chat, { model = '' } = {}) {
+export function createAgentMessage(chat, { model = '', artifactHandlers = {} } = {}) {
   const root = document.createElement('div');
   root.className = 'msg agent';
   root.innerHTML = `
@@ -84,12 +84,14 @@ export function createAgentMessage(chat, { model = '' } = {}) {
       </div>
       <div class="approval-slot"></div>
       <div class="answer-slot"></div>
+      <div class="artifacts-slot"></div>
     </div>`;
   chat.append(root);
 
   const stepsBox = root.querySelector('.steps');
   const approvalSlot = root.querySelector('.approval-slot');
   const answerSlot = root.querySelector('.answer-slot');
+  const artifactsSlot = root.querySelector('.artifacts-slot');
   const runIco = root.querySelector('.run-ico');
   const runStatus = root.querySelector('.run-status');
   const badge = root.querySelector('.agent-badge');
@@ -167,6 +169,9 @@ export function createAgentMessage(chat, { model = '' } = {}) {
     addApprovalCard(card) {
       approvalSlot.append(card);
       scrollBottom(chat);
+    },
+    setArtifacts(items) {
+      renderArtifactList(artifactsSlot, items, artifactHandlers);
     },
     setLiveFrame(frame) {
       let live = answerSlot.querySelector('.live');
@@ -249,4 +254,63 @@ export function resolveApprovalCard(card, action) {
           : '已拒绝';
   resolved.innerHTML = `<span>${allow ? '✓' : '✕'}</span>${label}：${esc(card.__req?.title ?? '')}`;
   card.replaceWith(resolved);
+}
+
+
+const ART_LABELS = {
+  image: '图片',
+  pdf: 'PDF',
+  doc: '文档',
+  sheet: '表格',
+  slide: '演示文稿',
+  code: '代码',
+  archive: '压缩包',
+  audio: '音频',
+  video: '视频',
+  other: '文件',
+};
+
+function fmtSize(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`;
+}
+
+export function renderArtifactList(container, items, handlers = {}) {
+  const list = Array.isArray(items) ? items.filter((a) => a && a.path) : [];
+  container.innerHTML = '';
+  container.style.display = list.length ? '' : 'none';
+  if (!list.length) return;
+  const box = document.createElement('div');
+  box.className = 'artifacts';
+  for (const a of list) {
+    const kind = a.kind || 'other';
+    const label = ART_LABELS[kind] || ART_LABELS.other;
+    const size = fmtSize(a.size);
+    const card = document.createElement('div');
+    card.className = 'artifact-card';
+    card.dataset.path = a.path;
+    card.innerHTML = `<span class="art-badge kind-${esc(kind)}">${esc(kind === 'other' ? 'FILE' : kind === 'slide' ? 'PPT' : kind === 'sheet' ? 'XLS' : kind === 'archive' ? 'ZIP' : kind.toUpperCase().slice(0, 4))}</span>
+      <div class="art-main">
+        <div class="art-name" title="${esc(a.path)}">${esc(a.name || String(a.path).split('/').pop())}</div>
+        <div class="art-meta">${esc([label, size].filter(Boolean).join(' · '))}</div>
+      </div>
+      <div class="art-actions">
+        <button class="pbtn primary art-open" type="button">打开</button>
+        <button class="pbtn art-download" type="button">下载</button>
+      </div>`;
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.art-download')) {
+        handlers.download?.(a);
+        return;
+      }
+      if (!e.target.closest('.art-open') && e.target.closest('.art-actions')) return;
+      handlers.open?.(a);
+    });
+    box.append(card);
+  }
+  container.append(box);
 }

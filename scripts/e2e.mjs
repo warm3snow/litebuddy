@@ -288,9 +288,12 @@ const notifyCtx = await browser.newContext({ viewport: { width: 900, height: 700
 await notifyCtx.addInitScript(() => {
   const listeners = new Map();
   window.__notifyPayloads = [];
+  window.__tauriCalls = [];
   window.__TAURI__ = {
     core: {
       invoke: async (cmd, args) => {
+        window.__tauriCalls.push({ cmd, args });
+        if (cmd === 'download_artifact') return '/tmp/季度报告.md';
         if (cmd === 'check_permissions') return { accessibility: true, screenRecording: true };
         if (cmd === 'get_hotkeys') {
           return {
@@ -367,6 +370,33 @@ await notifyPage.waitForSelector('.perm');
 assert(await notifyPage.locator('.perm').isVisible(), 'approval card restored after notification click');
 await notifyPage.click('.perm [data-act="deny"]');
 await notifyPage.waitForSelector('.perm-resolved.deny');
+
+// 对话产物：直接显示可打开/下载的卡片（实时 + 历史）
+await notifyPage.keyboard.press('Meta+n');
+await notifyPage.waitForSelector('.empty-state');
+await notifyPage.fill('#input', '生成报告文件');
+await notifyPage.click('#sendBtn');
+await notifyPage.waitForSelector('.artifact-card');
+assert((await notifyPage.locator('.artifact-card').count()) === 2, 'artifact cards rendered');
+assert((await notifyPage.locator('.artifact-card').first().innerText()).includes('季度报告.md'), 'artifact card shows file name');
+await notifyPage.click('.artifact-card .art-open');
+await notifyPage.waitForFunction(() => window.__tauriCalls.some((c) => c.cmd === 'open_artifact'));
+const openCall = await notifyPage.evaluate(() => window.__tauriCalls.find((c) => c.cmd === 'open_artifact'));
+assert(openCall.args.path.includes('季度报告.md'), 'open artifact passes file path');
+await notifyPage.click('.artifact-card .art-download');
+await notifyPage.waitForFunction(() => window.__tauriCalls.some((c) => c.cmd === 'download_artifact'));
+const dlCall = await notifyPage.evaluate(() => window.__tauriCalls.find((c) => c.cmd === 'download_artifact'));
+assert(dlCall.args.path.includes('季度报告.md') && dlCall.args.name === '季度报告.md', 'download artifact passes path and name');
+await notifyPage.waitForFunction(() => window.__notifyPayloads.some((p) => p.kind === 'done' && p.title.includes('生成报告文件')));
+const reportSid = await notifyPage.evaluate(() => {
+  const list = window.__notifyPayloads.filter((p) => p.kind === 'done' && p.title.includes('生成报告文件'));
+  return list[list.length - 1]?.sessionId;
+});
+await notifyPage.keyboard.press('Meta+n');
+await notifyPage.waitForSelector('.empty-state');
+await notifyPage.evaluate((sid) => window.__fireEvent('notification-clicked', { kind: 'done', sessionId: sid }), reportSid);
+await notifyPage.waitForSelector('.artifact-card');
+assert((await notifyPage.locator('.artifact-card').count()) === 2, 'artifacts restored when reopening session');
 await notifyCtx.close();
 
 // 深色系统 context 下默认解析为 dark

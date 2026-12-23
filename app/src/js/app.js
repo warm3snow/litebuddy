@@ -11,6 +11,7 @@ import {
   nowHM,
   esc,
   SPARK,
+  renderArtifactList,
 } from './render.js';
 import { createNotifier } from './notifications.js';
 import { initAppearance } from './appearance.js';
@@ -254,6 +255,31 @@ function modelLabel(providerId) {
   return model ? `${providerId} · ${model}` : `${providerId} · 默认`;
 }
 
+async function openArtifact(a) {
+  const tauri = window.__TAURI__;
+  if (!tauri?.core?.invoke) return;
+  try {
+    await tauri.core.invoke('open_artifact', { path: a.path });
+  } catch (err) {
+    const msg = err && typeof err === 'object' && 'message' in err ? err.message : err;
+    appendSystem(chat, `打开失败：${msg || '无法打开文件'}`, true);
+  }
+}
+
+async function downloadArtifact(a) {
+  const tauri = window.__TAURI__;
+  if (!tauri?.core?.invoke) return;
+  try {
+    const dest = await tauri.core.invoke('download_artifact', { path: a.path, name: a.name });
+    if (dest) appendSystem(chat, `已保存到：${dest}`);
+  } catch (err) {
+    const msg = String(err && typeof err === 'object' && 'message' in err ? err.message : err || '');
+    if (!msg.includes('取消')) appendSystem(chat, `下载失败：${msg || '保存失败'}`, true);
+  }
+}
+
+const artifactHandlers = { open: openArtifact, download: downloadArtifact };
+
 function startNewChat() {
   activeSessionId = null;
   store.state.activeSessionId = null;
@@ -278,7 +304,7 @@ function openSessionById(id, force = false) {
   transport.send({ type: 'session.resume', id });
 }
 
-function renderHistory(sessionId, messages) {
+function renderHistory(sessionId, messages, artifacts = []) {
   if (activeSessionId !== sessionId) return;
   chat.innerHTML = '';
   if (!messages.length) appendSystem(chat, '这个会话还没有消息。');
@@ -298,6 +324,12 @@ function renderHistory(sessionId, messages) {
       ans.innerHTML = /^\s*</.test(content) ? content : `<p>${esc(content)}</p>`;
       chat.append(wrap);
     }
+  }
+  if (Array.isArray(artifacts) && artifacts.length) {
+    const artSlot = document.createElement('div');
+    artSlot.className = 'artifacts-slot';
+    chat.append(artSlot);
+    renderArtifactList(artSlot, artifacts, artifactHandlers);
   }
   // 把该会话仍未处理的确认卡片挂回来（切换会话或点击通知后仍可见）
   let slot = null;
@@ -380,7 +412,7 @@ function sendMessage(text, attachments) {
   appendUser(chat, text, attachments);
   const provider = currentProviderId();
   const model = currentModelId(provider);
-  currentAgent = createAgentMessage(chat, { model: modelLabel(provider) });
+  currentAgent = createAgentMessage(chat, { model: modelLabel(provider), artifactHandlers });
   scrollBottom(chat);
   store.state.running = true;
   composer.setBusy(true);
@@ -398,7 +430,7 @@ function handleApprovalRequest(msg) {
   const card = createApprovalCard(msg, (id, action) => transport.send({ type: 'approval.respond', id, action }));
   pendingApprovals.set(msg.id, card);
   if (!activeSessionId || !msg.sessionId || msg.sessionId === activeSessionId) {
-    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: msg.provider });
+    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: msg.provider, artifactHandlers });
     currentAgent.addApprovalCard(card);
   }
   notifier.approvalToast({
@@ -517,7 +549,14 @@ function wireTransport() {
 
   transport.on('session.messages', (msg) => {
     if (msg.sessionId !== activeSessionId) return;
-    renderHistory(msg.sessionId, msg.messages ?? []);
+    renderHistory(msg.sessionId, msg.messages ?? [], msg.artifacts ?? []);
+  });
+
+  transport.on('artifacts', (msg) => {
+    if (msg.sessionId !== activeSessionId) return;
+    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(currentProviderId()), artifactHandlers });
+    currentAgent.setArtifacts(msg.items ?? []);
+    scrollBottom(chat);
   });
 
   transport.on('memory.state', (msg) => {
@@ -545,7 +584,7 @@ function wireTransport() {
     activeSessionId = msg.sessionId;
     store.state.running = true;
     composer.setBusy(true);
-    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(msg.provider) });
+    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(msg.provider), artifactHandlers });
     else currentAgent.setModel(modelLabel(msg.provider));
     scrollBottom(chat);
   });

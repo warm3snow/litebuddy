@@ -547,6 +547,68 @@ async fn pick_files(app: AppHandle) -> Result<Vec<String>, String> {
     rx.await.map_err(|e| e.to_string())
 }
 
+fn resolve_artifact_path(path: &str) -> Result<PathBuf, String> {
+    let home = std::env::var("HOME").map_err(|_| "无法确定用户目录".to_string())?;
+    let data = PathBuf::from(&home).join(".litebuddy");
+    let data_real = std::fs::canonicalize(&data).map_err(|e| format!("数据目录不可用：{e}"))?;
+    let raw = PathBuf::from(path);
+    let candidate = if raw.is_absolute() { raw } else { data.join(raw) };
+    let real = std::fs::canonicalize(&candidate).map_err(|e| format!("产物文件不存在：{e}"))?;
+    if !real.starts_with(&data_real) {
+        return Err("只能打开 litebuddy 数据目录内的产物".to_string());
+    }
+    if !real.is_file() {
+        return Err("产物不是文件".to_string());
+    }
+    Ok(real)
+}
+
+#[tauri::command]
+fn open_artifact(path: String) -> Result<(), String> {
+    let file = resolve_artifact_path(&path)?;
+    let status = Command::new("/usr/bin/open")
+        .arg(&file)
+        .status()
+        .map_err(|e| format!("打开失败：{e}"))?;
+    if !status.success() {
+        return Err("系统无法打开该文件".to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn download_artifact(app: AppHandle, path: String, name: Option<String>) -> Result<String, String> {
+    let src = resolve_artifact_path(&path)?;
+    let default_name = name
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            src.file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("artifact")
+                .to_string()
+        });
+    let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
+    app.dialog()
+        .file()
+        .set_file_name(&default_name)
+        .save_file(move |dest| {
+            let out = dest
+                .and_then(|p| p.into_path().ok())
+                .map(|p| p.to_string_lossy().to_string());
+            let _ = tx.send(out);
+        });
+    let dest = rx
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "已取消".to_string())?;
+    let dest_path = PathBuf::from(&dest);
+    if let Some(parent) = dest_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::copy(&src, &dest_path).map_err(|e| format!("保存失败：{e}"))?;
+    Ok(dest)
+}
+
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NotifyPayload {
@@ -667,6 +729,8 @@ fn main() {
             daemon_info,
             capture_screen,
             pick_files,
+            open_artifact,
+            download_artifact,
             notify_system,
             open_privacy_settings,
             check_permissions,

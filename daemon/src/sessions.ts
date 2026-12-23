@@ -1,6 +1,7 @@
 import type { AgentProvider } from './providers/types';
 import { augmentedEnv } from './bin-path';
 import { buildSystemPrompt } from './system-prompt';
+import { collectArtifacts } from './artifacts';
 import type { Attachment, AuditEntry, ServerMsg } from './protocol';
 import type { ApprovalQueue } from './approvals';
 import type { Notifier } from './notify';
@@ -153,6 +154,13 @@ export class SessionManager {
     let aborted = false;
 
     try {
+      const outputsDir = this.opts.workspace.outputsDir(sid);
+      const uploadsDir = this.opts.workspace.uploadsDir(sid);
+      const basePrompt = buildSystemPrompt(this.opts.memoryContext?.());
+      const systemPrompt = [
+        basePrompt,
+        `当前会话目录：工作目录 ${this.opts.workspace.workspaceDir()}；生成的产物请保存到 ${outputsDir}；用户上传的文件在 ${uploadsDir}。完成后说明文件名即可，界面会自动展示可打开/下载的产物卡片。`,
+      ].join('\n\n');
       const turn = provider.buildTurn({
         sessionId: cliSessionId,
         round,
@@ -160,7 +168,7 @@ export class SessionManager {
         text: req.text,
         attachments,
         model: req.model,
-        systemPrompt: buildSystemPrompt(this.opts.memoryContext?.()),
+        systemPrompt,
         mcpConfigPath: this.opts.mcpConfigFor({ sessionId: sid, provider: providerId }),
         settingsPath: this.opts.settingsFor({ sessionId: sid, provider: providerId }),
       });
@@ -234,6 +242,18 @@ export class SessionManager {
         : resultError || (ok ? undefined : exitCode !== 0 ? stderrTail.trim() || `进程退出码 ${exitCode}` : '运行失败');
 
       const sessionExists = Boolean(this.opts.store.get(sid));
+      if (sessionExists) {
+        try {
+          const artifacts = collectArtifacts({
+            sessionId: sid,
+            outputsDir: this.opts.workspace.outputsDir(sid),
+            texts: [lastHtml, error || ''],
+          });
+          if (artifacts.length) broadcast({ type: 'artifacts', sessionId: sid, items: artifacts });
+        } catch {
+          /* 产物收集失败不影响任务结束 */
+        }
+      }
       broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: Date.now() - t0, steps: stepCount, error });
       if (sessionExists) {
         this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '');

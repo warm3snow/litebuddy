@@ -147,6 +147,20 @@ describe('SessionManager', () => {
     expect(msgs.some((m) => m.type === 'error' && m.code === 'provider_unavailable')).toBe(true);
   });
 
+  test('任务结束后收集会话 outputs 产物并广播 artifacts 事件', async () => {
+    const { manager, store, workspace, msgs } = setup();
+    const sid = await manager.send({ text: 'one', provider: 'fake' });
+    writeFileSync(join(workspace.outputsDir(sid), 'report.md'), 'hello');
+    await manager.send({ text: 'two', sessionId: sid });
+    expect(store.get(sid)).toBeTruthy();
+    const art = msgs.filter((m) => m.type === 'artifacts').pop();
+    expect(art).toMatchObject({
+      type: 'artifacts',
+      sessionId: sid,
+      items: [{ name: 'report.md', kind: 'doc', size: 5 }],
+    });
+  });
+
   test('系统提示包含长期记忆与决策记录规则（SOUL + MEMORY）', async () => {
     const memDir = mkdtempSync(join(tmpdir(), 'lb-sess-mem-'));
     const { MemoryStore } = await import('../src/memory');

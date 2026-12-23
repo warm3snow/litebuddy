@@ -1,5 +1,5 @@
 import { startServer, type ClientSocket } from '../daemon/src/server';
-import type { ClientMsg, Config, DreamSummary, MemoryCategory, MemoryEntry, ProviderDetect, SessionSummary } from '../daemon/src/protocol';
+import type { Artifact, ClientMsg, Config, DreamSummary, MemoryCategory, MemoryEntry, ProviderDetect, SessionSummary } from '../daemon/src/protocol';
 
 const token = 'mocktoken';
 const providers: ProviderDetect[] = [
@@ -18,6 +18,7 @@ let config: Config = {
 };
 const sessions: SessionSummary[] = [];
 const sessionMessages = new Map<string, Array<{ role: 'user' | 'assistant'; content: string; createdAt: number }>>();
+const sessionArtifacts = new Map<string, Artifact[]>();
 function messagesFor(sid: string) {
   let list = sessionMessages.get(sid);
   if (!list) {
@@ -66,12 +67,14 @@ const srv = startServer({
         const i = sessions.findIndex((s) => s.id === msg.id);
         if (i >= 0) sessions.splice(i, 1);
         sessionMessages.delete(msg.id);
+        sessionArtifacts.delete(msg.id);
         srv.broadcast({ type: 'sessions.state', sessions });
         break;
       }
       case 'session.delete_all':
         sessions.length = 0;
         sessionMessages.clear();
+        sessionArtifacts.clear();
         srv.broadcast({ type: 'sessions.state', sessions });
         break;
       case 'session.resume': {
@@ -80,7 +83,12 @@ const srv = startServer({
           srv.send(ws, { type: 'error', code: 'session_not_found', message: '会话不存在' });
         } else {
           srv.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: s.running });
-          srv.send(ws, { type: 'session.messages', sessionId: s.id, messages: messagesFor(s.id) });
+          srv.send(ws, {
+            type: 'session.messages',
+            sessionId: s.id,
+            messages: messagesFor(s.id),
+            artifacts: sessionArtifacts.get(s.id) || [],
+          });
         }
         break;
       }
@@ -134,6 +142,8 @@ const srv = startServer({
 });
 
 function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assistantContent = '') {
+  const artifacts = sessionArtifacts.get(sid) || [];
+  if (artifacts.length) srv.broadcast({ type: 'artifacts', sessionId: sid, items: artifacts });
   srv.broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: 1200, steps });
   if (assistantContent) messagesFor(sid).push({ role: 'assistant', content: assistantContent, createdAt: Date.now() });
   const s = sessions.find((x) => x.id === sid);
@@ -149,6 +159,13 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
   }
   const provider = msg.provider ?? sessions.find((s) => s.id === sid)?.provider ?? 'codebuddy';
   messagesFor(sid).push({ role: 'user', content: msg.text, createdAt: Date.now() });
+  if (/生成.*(文件|报告)|artifact/i.test(msg.text)) {
+    const home = process.env.HOME || '/Users/demo';
+    sessionArtifacts.set(sid, [
+      { path: `${home}/.litebuddy/outputs/${sid}/季度报告.md`, name: '季度报告.md', kind: 'doc', size: 2048 },
+      { path: `${home}/.litebuddy/outputs/${sid}/chart.png`, name: 'chart.png', kind: 'image', size: 4096 },
+    ]);
+  }
   srv.broadcast({ type: 'run.start', sessionId: sid, provider });
 
   if (/dream|沉淀/i.test(msg.text)) {

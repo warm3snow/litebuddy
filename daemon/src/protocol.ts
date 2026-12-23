@@ -27,6 +27,15 @@ export interface DreamSummary {
   skippedOneOff: number;
 }
 
+export type ArtifactKind = 'image' | 'pdf' | 'doc' | 'sheet' | 'slide' | 'code' | 'archive' | 'audio' | 'video' | 'other';
+
+export interface Artifact {
+  path: string;
+  name: string;
+  kind: ArtifactKind;
+  size?: number;
+}
+
 export interface Attachment {
   kind: 'file' | 'image' | 'pdf' | 'shot';
   path: string;
@@ -188,7 +197,8 @@ export type ServerMsg =
   | { type: 'live.frame'; kind: 'browser' | 'screen'; dataUrl: string; caption: string }
   | { type: 'providers.state'; providers: ProviderDetect[] }
   | { type: 'sessions.state'; sessions: SessionSummary[] }
-  | { type: 'session.messages'; sessionId: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number }> }
+  | { type: 'session.messages'; sessionId: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number }>; artifacts?: Artifact[] }
+  | { type: 'artifacts'; sessionId: string; items: Artifact[] }
   | { type: 'memory.state'; soul: string; entries: MemoryEntry[]; lastDream?: DreamSummary | null; pendingDecisions?: number }
   | { type: 'config.state'; config: Config };
 

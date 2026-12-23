@@ -781,3 +781,10 @@ Expected: 生成 `app/src-tauri/target/release/bundle/dmg/litebuddy_*.dmg` 与 `
 - Rust：`notify_system` 改为结构化 payload（title/body/kind/sessionId/approvalId）并通过 `NotificationBuilder::extra` 附带上下文；setup 注册 `on_action`，点击后聚焦窗口（`focus_main_window`）并 emit `notification-clicked`。
 - 前端：`notifications.js` 计算 ≤20 字「任务标题 · 状态」简介并始终调用系统通知；`app.js` 处理 `notification-clicked`、历史渲染 `renderHistory`、审批卡片重挂、侧栏点击加载历史；样式补充 `.pending-approvals`。
 - 测试：e2e 新增系统通知与点击回跳场景；daemon 102 pass。
+
+## 增量任务（对话产物卡片）
+
+- daemon：新增 `artifacts.ts` 收集器；`sessions.ts` 写入实际会话目录提示并在任务结束广播 `artifacts`；`main.ts` 的 `session.resume` 附带历史产物；协议新增 `Artifact` / `artifacts` / `session.messages.artifacts`。
+- Rust：`open_artifact`、`download_artifact` 命令与 `dialog:allow-save` 能力。
+- 前端：`render.js` 产物卡片组件、`app.js` 打开/下载处理与 `artifacts` 事件/历史渲染；样式新增 `.artifact-card` / `.artifacts`。
+- 测试：daemon 105 pass；e2e 覆盖产物卡片与历史恢复。

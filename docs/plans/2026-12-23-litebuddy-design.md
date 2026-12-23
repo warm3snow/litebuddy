@@ -420,3 +420,11 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - 点击回跳：Rust 在 setup 阶段注册 `NotificationExt::on_action`，通知通过 `.extra("kind"/"sessionId"/"approvalId")` 携带上下文；点击后 `focus_main_window`（隐藏/launcher 时切回 panel，已展开则保持 expanded，show + focus + emit `window-mode`），再 emit `notification-clicked {kind, sessionId, approvalId, actionId}` 给前端。
 - 前端：`handleNotificationClick` 根据 `sessionId`/`approvalId` 切换会话并加载历史（新增协议 `session.resume` 回复 `session.messages {sessionId, messages[]}`、侧栏点击也加载历史消息）；审批通知切回相关会话后把仍在 pending 的确认卡片重新挂回 DOM 并滚动定位；同一会话时直接滚动到卡片/底部。
 - e2e：新增 fake Tauri 记录 `notify_system` payload，验证完成/审批系统通知标题精确为「〈任务标题〉· 状态」且 ≤20 字；切到新会话后触发 `notification-clicked` 回到原会话展示历史消息，并恢复待处理的审批卡片。
+
+### 12.10 对话产物卡片（点击打开 / 下载）
+
+- 采集：`daemon/src/artifacts.ts` 的 `collectArtifacts` 递归扫描当前会话 `~/.litebuddy/outputs/<sessionId>/`（按 mtime 倒序，深度≤3 跳过隐藏文件），并解析回答 HTML/文本中提到的 `~/.litebuddy/...` 路径；仅保留 litebuddy 数据目录内真实存在的文件（`realpath` 校验防符号链接逃逸），按扩展名分类（image/pdf/doc/sheet/slide/code/archive/audio/video/other），最多 20 个。系统提示补充实际工作目录/输出目录/上传目录，引导模型把产物写入会话 outputs。
+- 协议：`Artifact {path,name,kind,size?}`；任务结束时 daemon 先广播 `artifacts {sessionId, items}` 再广播 `run.end`；`session.resume` 回复的 `session.messages` 附带该会话历史产物（来自文件扫描 + 历史回答路径解析）。
+- Rust 命令：`open_artifact(path)` 校验路径位于 `~/.litebuddy` 且为真实文件后用 `/usr/bin/open` 打开；`download_artifact(path, name?)` 通过保存对话框（新增 `dialog:allow-save` 能力）复制文件到用户选择位置并返回目标路径。
+- 前端：回复底部渲染 `.artifact-card`（类型徽标、文件名、大小/类型、「打开」「下载」按钮），点击卡片主体/打开调用 `open_artifact`，下载调用 `download_artifact`；实时 `artifacts` 事件更新当前回复，历史渲染 `renderHistory` 在消息末尾还原产物卡片；失败时在对话中提示原因（取消保存不提示）。
+- 测试：`daemon/test/artifacts.test.ts` 覆盖 outputs 扫描、路径解析、越界/不存在忽略、limit 与类型；`sessions.test.ts` 验证任务结束广播 `artifacts`；e2e 在 fake Tauri 页面验证产物卡片渲染、打开/下载命令参数，以及点击通知重新打开会话后产物卡片恢复。

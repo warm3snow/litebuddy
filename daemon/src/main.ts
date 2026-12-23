@@ -7,6 +7,7 @@ import { Notifier } from './notify';
 import { SessionStore } from './session-store';
 import { SessionManager } from './sessions';
 import { Workspace } from './workspace';
+import { collectArtifacts } from './artifacts';
 import { MemoryStore } from './memory';
 import { DecisionLog } from './decisions';
 import { DreamRunner, memoryStateFor } from './dream';
@@ -14,7 +15,7 @@ import { loadConfig, saveConfig } from './config';
 import { appendAudit } from './store';
 import { writeMcpConfig } from './mcp-config';
 import { writeGeminiSessionConfig, writeSessionHookConfig } from './hook-configs';
-import type { ClientMsg, ProviderDetect, ServerMsg, SessionSummary } from './protocol';
+import type { Artifact, ClientMsg, ProviderDetect, ServerMsg, SessionSummary } from './protocol';
 
 function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -170,11 +171,14 @@ server = startServer({
           server?.send(ws, { type: 'error', code: 'session_not_found', message: '会话不存在' });
         } else {
           server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id) });
-          server?.send(ws, {
-            type: 'session.messages',
-            sessionId: s.id,
-            messages: store.messages(s.id).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt })),
-          });
+          const msgs = store.messages(s.id).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt }));
+          let artifacts: Artifact[] = [];
+          try {
+            artifacts = collectArtifacts({ sessionId: s.id, texts: msgs.map((m) => m.content) });
+          } catch {
+            artifacts = [];
+          }
+          server?.send(ws, { type: 'session.messages', sessionId: s.id, messages: msgs, artifacts });
         }
         break;
       }

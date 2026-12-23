@@ -571,3 +571,18 @@ body{overflow:hidden}
 :root[data-theme="light"] .perm.memory{background:linear-gradient(180deg,rgba(31,138,76,.1),rgba(31,138,76,.03));border-color:rgba(31,138,76,.35)}
 :root[data-theme="light"] .perm.memory .perm-heading{color:#1a5f39}
 :root[data-theme="light"] .mp-close:hover,:root[data-theme="light"] .mp-del:hover{background:rgba(60,50,38,.07)}
+
+
+/* ===== artifacts ===== */
+.artifacts-slot:empty{display:none}
+.artifacts{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.artifact-card{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.035);cursor:pointer;transition:background .15s,border-color .15s;animation:rise .25s ease both}
+.artifact-card:hover{background:rgba(255,255,255,.065);border-color:rgba(255,122,69,.38)}
+.art-badge{width:34px;height:34px;border-radius:9px;background:var(--accent-soft);color:var(--accent);font:600 9.5px/34px var(--mono);text-align:center;flex:none;letter-spacing:.3px}
+.art-main{flex:1;min-width:0}
+.art-name{font-size:12.5px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.art-meta{font:10px var(--mono);color:var(--faint);margin-top:2px}
+.art-actions{display:flex;gap:6px;flex:none}
+.art-actions .pbtn{padding:5px 9px;font-size:11.5px}
+:root[data-theme="light"] .artifact-card{background:rgba(255,255,255,.6)}
+:root[data-theme="light"] .artifact-card:hover{background:rgba(255,255,255,.92)}
