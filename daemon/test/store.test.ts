@@ -36,21 +36,29 @@ describe('json atomic store', () => {
 });
 
 describe('config', () => {
-  test('默认 appearance = system，defaultProvider = codebuddy', () => {
+  test('默认 appearance = system，hotkey = Alt+Shift+Space', () => {
     const file = join(tempDir(), 'config.json');
     const cfg = loadConfig(file);
     expect(cfg).toEqual(DEFAULT_CONFIG);
     expect(cfg.appearance).toBe('system');
+    expect(cfg.hotkey).toBe('Alt+Shift+Space');
   });
-  test('saveConfig 合并 patch 并落盘；非法 appearance 被忽略', () => {
+  test('saveConfig 合并 patch 并落盘；非法 appearance 被忽略；hotkey 支持保存与修剪', () => {
     const file = join(tempDir(), 'config.json');
     const next = saveConfig({ appearance: 'dark' }, file);
     expect(next.appearance).toBe('dark');
+    expect(next.hotkey).toBe('Alt+Shift+Space');
     expect(loadConfig(file).appearance).toBe('dark');
     const again = loadConfig(file);
     expect(again.defaultProvider).toBe('codebuddy');
+    const withHotkey = saveConfig({ hotkey: '  Alt+Shift+L  ' }, file);
+    expect(withHotkey.hotkey).toBe('Alt+Shift+L');
+    expect(loadConfig(file).hotkey).toBe('Alt+Shift+L');
+    // 空 hotkey 不清空已有值
+    expect(saveConfig({ hotkey: '   ' }, file).hotkey).toBe('Alt+Shift+L');
     writeFileSync(file, JSON.stringify({ appearance: 'rainbow' }));
     expect(loadConfig(file).appearance).toBe('system');
+    expect(loadConfig(file).hotkey).toBe('Alt+Shift+Space');
   });
 });
 

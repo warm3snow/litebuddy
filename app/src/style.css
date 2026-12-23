@@ -460,3 +460,14 @@ body{overflow:hidden}
 .sys-banner .sb-close:hover{background:rgba(255,255,255,.08);color:var(--ink)}
 :root[data-theme="light"] .sys-banner{background:rgba(165,106,0,.07);border-color:rgba(165,106,0,.28)}
 :root[data-theme="light"] .sys-banner .sb-close:hover{background:rgba(60,50,38,.08)}
+
+/* hotkey popover */
+.hotkey-pop{position:absolute;top:calc(100% + 8px);right:68px;z-index:22;width:256px;padding:6px;border-radius:12px;border:1px solid var(--line);background:rgba(28,26,24,.97);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:0 18px 50px -12px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.06);display:none;flex-direction:column;gap:2px}
+.hotkey-pop.open{display:flex;animation:rise .16s ease both}
+.hk-current{margin:2px 6px 6px;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.04);text-align:center;font:600 13px var(--mono);color:var(--ink);letter-spacing:.4px;user-select:none}
+.hk-current.recording{border-color:rgba(255,122,69,.55);color:var(--accent);background:var(--accent-soft)}
+.hk-hint{padding:6px 9px 5px;font-size:11px;line-height:1.55;color:var(--faint);word-break:break-word}
+.hk-hint.warn{color:var(--warn)}
+.hk-hint.error{color:var(--danger)}
+:root[data-theme="light"] .hotkey-pop{background:rgba(255,253,249,.98);box-shadow:0 18px 50px -14px rgba(70,50,25,.35), inset 0 1px 0 rgba(255,255,255,.8)}
+:root[data-theme="light"] .hk-current{background:rgba(60,50,38,.03)}

@@ -108,6 +108,7 @@ export const ClientMsgSchema = z.discriminatedUnion('type', [
       .object({
         appearance: z.enum(['system', 'light', 'dark']).optional(),
         defaultProvider: z.string().optional(),
+        hotkey: z.string().min(1).max(64).optional(),
       })
       .strict(),
   }),

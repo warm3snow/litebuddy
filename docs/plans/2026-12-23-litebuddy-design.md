@@ -13,6 +13,7 @@
 - **权限隐式 + 高风险确认**：界面里没有权限侧栏或开关；常规操作自动执行，自保持在 `~/.litebuddy` 工作区内（上传文件、生成产物、会话数据都在这里），仅靠硬规则静默拦截真正危险的操作；只有识别到**高风险操作**（删除/覆盖外部文件、安装/卸载、系统级命令、批量修改等）时才在对话内显示确认卡片并在右上角提醒，由用户允许或拒绝。
 - **右上角提醒**：任务完成、需要用户确认高风险操作、任务出错时，在屏幕右上角弹出提醒卡片；面板隐藏时同样可见，点击可唤起面板并定位到对应对话/卡片（同时支持 macOS 系统通知）。
 - **外观设置**：支持 `system`（跟随系统）/ `light`（浅色）/ `dark`（深色）三种外观，**默认 `system`**；顶栏提供小弹出菜单切换，即时生效并持久化到 `config.json`；`system` 模式下监听系统深浅色变化自动切换。
+- **唤起快捷键**：全局快捷键默认 `Alt+Shift+Space`（`⌥⇧Space`，不与 Spotlight / 输入法 / Raycast 默认冲突，也不影响字母输入）；顶栏键盘图标可录制自定义快捷键或恢复默认，持久化到 `config.json` 的 `hotkey`；与系统冲突时恢复旧值并提示，启动时不可用则自动回退到 `Alt+Space` / `Ctrl+Alt+Space`。
 - **多 Agent 可切换**：首版支持 CodeBuddy / Claude Code / Codex / Gemini CLI，同一套 UI、工具与工作区；直接驱动本机已登录的 CLI，不依赖各家 Agent SDK。
 
 **非目标**
@@ -255,7 +256,7 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 
 ```
 ~/.litebuddy/
-├── config.json          # appearance(system|light|dark, 默认 system), defaultProvider, providers{model,args}, hotkey, panel, browser, policy.extraDeny
+├── config.json          # appearance(system|light|dark, 默认 system), hotkey(默认 Alt+Shift+Space), defaultProvider, providers{model,args}, browser, policy.extraDeny
 ├── sessions.db          # SQLite(bun:sqlite): sessions(含 provider) / messages / steps
 ├── audit.jsonl          # 策略判定日志（内部）
 ├── workspace/           # CLI 默认 cwd（临时脚本、中间文件）
@@ -299,7 +300,8 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - 以 `prototype/index.html`（v0.2，已移除权限 chip/抽屉/确认卡片）为视觉与交互基线，去掉演示数据与假逻辑，改为由 WS 事件驱动；保持无框架（原生 HTML/CSS/JS）。
 - 窗口：Tauri 无边框透明窗口 + `tauri-plugin-global-shortcut`（`Alt+Space`）+ 托盘；面板模式居中悬浮，展开模式可调整大小；`⌥Space` / `Esc` 收起。
 - 前端模块：`ui/transport.js`、`ui/store.js`、`ui/render.js`、`ui/composer.js`、`ui/providers.js`、`ui/app.js`。
-- 顶栏：品牌 + provider 选择器（显示 `codebuddy · deepseek-v4.1`，点击切换 provider/模型）+ 外观按钮 + 展开按钮。没有权限入口。
+- 顶栏：品牌 + provider 选择器（显示 `codebuddy · deepseek-v4.1`，点击切换 provider/模型）+ 快捷键按钮 + 外观按钮 + 展开按钮。没有权限入口。
+- 快捷键设置：顶栏键盘图标按钮 → 小弹出菜单（当前快捷键、`重新录制`、`恢复默认（⌥⇧Space）`）；录制时捕获下一次按键（至少一个修饰键 + 主键），通过 Rust 命令 `set_hotkey` 重新注册并写回 `config.json`，失败（被占用/无效）时恢复原快捷键并提示；仅 `Shift/⌥ + 字母` 会提示占用正常输入的风险。Rust 启动时读取 `config.json.hotkey`，不可用则按 `Alt+Space` → `Ctrl+Alt+Space` 回退。
 - 外观设置：顶栏太阳图标按钮 → 小弹出菜单（`跟随系统` / `浅色` / `深色`，默认跟随系统，当前项高亮）。切换即时生效：设置 `documentElement.dataset.theme = 'light'|'dark'`；`system` 模式监听 `prefers-color-scheme`（Tauri 下同时用 `getCurrentWindow().setTheme(null|'light'|'dark')` 让原生窗口/菜单跟随）；偏好经 `config.set` 持久化到 `config.json`。浅色主题为暖白纸感配色，深色主题为默认暖黑配色，两套共享同一组 CSS 变量。没有独立的设置窗口。
 - 输入区：附件队列、文本框、截图/文件按钮、发送；底部提示“文件默认读写 `~/.litebuddy`”。
 - 步骤时间线：常规步骤直接执行，无审批卡；仅高风险步骤显示等待状态，并在时间线下方插入确认卡片（`允许执行 / 拒绝`）。每个步骤可展开详情。

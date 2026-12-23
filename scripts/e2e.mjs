@@ -116,6 +116,19 @@ await page.click('#appearanceBtn');
 await page.click('.ap-item[data-mode="system"]');
 assert((await page.getAttribute('html', 'data-theme')) === 'light', 'system mode follows light OS');
 
+// 快捷键设置：默认 ⌥⇧Space；录制 Shift+L 给出风险提示；恢复默认；Esc 关闭菜单
+await page.click('#hotkeyBtn');
+await page.waitForSelector('#hotkeyPop.open');
+assert((await page.locator('#hotkeyLabel').innerText()) === '⌥⇧Space', 'default hotkey shown');
+await page.click('#hotkeyRecord');
+await page.keyboard.press('Shift+L');
+await page.waitForFunction(() => document.getElementById('hotkeyLabel')?.textContent === '⇧L');
+assert((await page.locator('#hotkeyHint').innerText()).includes('注意'), 'risky shift+letter hint shown');
+await page.click('#hotkeyReset');
+await page.waitForFunction(() => document.getElementById('hotkeyLabel')?.textContent === '⌥⇧Space');
+await page.keyboard.press('Escape');
+assert((await page.locator('#hotkeyPop.open').count()) === 0, 'Esc closes hotkey popover');
+
 // Provider 切换
 await page.click('#providerChip');
 await page.waitForSelector('#providerPop.open .pv-item');

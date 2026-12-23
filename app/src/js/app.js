@@ -13,6 +13,7 @@ import {
 } from './render.js';
 import { createNotifier } from './notifications.js';
 import { initAppearance } from './appearance.js';
+import { initHotkey } from './hotkey.js';
 import { initProviders } from './providers.js';
 import { initComposer } from './composer.js';
 
@@ -30,6 +31,22 @@ const pendingApprovals = new Map();
 
 const appearance = initAppearance({
   saveConfig: (patch) => transport.send({ type: 'config.set', patch }),
+});
+
+const hotkey = initHotkey({
+  saveHotkey: async (accelerator) => {
+    const tauri = window.__TAURI__;
+    if (tauri?.core?.invoke) {
+      try {
+        await tauri.core.invoke('set_hotkey', { shortcut: accelerator });
+      } catch (err) {
+        const msg = err && typeof err === 'object' && 'message' in err ? err.message : err;
+        return { ok: false, error: String(msg || '快捷键不可用') };
+      }
+    }
+    transport.send({ type: 'config.set', patch: { hotkey: accelerator } });
+    return { ok: true };
+  },
 });
 
 const providerUI = initProviders({
@@ -209,6 +226,7 @@ function wireTransport() {
     if (!msg.config) return;
     store.state.config = msg.config;
     appearance.syncFromConfig(msg.config);
+    hotkey.syncFromConfig(msg.config);
     if (!selectedProvider) {
       selectedProvider = msg.config.defaultProvider || 'codebuddy';
       providerUI.update(store.state.providers, selectedProvider);
@@ -341,6 +359,7 @@ function wireInteractions() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       appearance.close();
+      hotkey.close();
       providerUI.close();
     }
   });

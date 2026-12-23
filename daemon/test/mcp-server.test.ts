@@ -75,24 +75,31 @@ describe('litebuddy-mcp stdio (integration)', () => {
       },
     });
 
-    const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
-    const decoder = new TextDecoder();
-    let buf = '';
+    const lines: string[] = [];
+    void (async () => {
+      const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let idx: number;
+          while ((idx = buf.indexOf('\n')) >= 0) {
+            lines.push(buf.slice(0, idx));
+            buf = buf.slice(idx + 1);
+          }
+        }
+      } catch {
+        /* process closed */
+      }
+    })();
     const next = async (): Promise<Record<string, unknown>> => {
       const deadline = Date.now() + 8000;
       while (Date.now() < deadline) {
-        const idx = buf.indexOf('\n');
-        if (idx >= 0) {
-          const line = buf.slice(0, idx);
-          buf = buf.slice(idx + 1);
-          return JSON.parse(line);
-        }
-        const { value, done } = await Promise.race([
-          reader.read(),
-          Bun.sleep(400).then(() => ({ value: undefined, done: false })),
-        ]);
-        if (value) buf += decoder.decode(value, { stream: true });
-        if (done) throw new Error('mcp process exited early');
+        if (lines.length) return JSON.parse(lines.shift() as string);
+        await Bun.sleep(10);
       }
       throw new Error('timeout waiting for mcp response');
     };

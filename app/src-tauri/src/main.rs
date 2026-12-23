@@ -3,6 +3,7 @@
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::str::FromStr;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -11,14 +12,20 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
+
+const DEFAULT_HOTKEY: &str = "Alt+Shift+Space";
+const FALLBACK_HOTKEYS: [&str; 2] = ["Alt+Space", "Ctrl+Alt+Space"];
 
 #[derive(Default)]
 struct DaemonInfo(Mutex<Option<String>>);
 
 #[derive(Default)]
 struct DaemonChild(Mutex<Option<Child>>);
+
+#[derive(Default)]
+struct HotkeyState(Mutex<Option<String>>);
 
 fn random_token() -> String {
     let mut buf = [0u8; 24];
@@ -48,6 +55,69 @@ fn show_window(app: &AppHandle) {
         let _ = win.show();
         let _ = win.set_focus();
     }
+}
+
+fn read_config_hotkey() -> Option<String> {
+    let home = std::env::var("HOME").ok()?;
+    let path = PathBuf::from(home).join(".litebuddy").join("config.json");
+    let text = std::fs::read_to_string(path).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let s = value.get("hotkey")?.as_str()?.trim().to_string();
+    if s.is_empty() {
+        None
+    } else {
+        Some(s)
+    }
+}
+
+fn apply_hotkey(app: &AppHandle, shortcut_str: &str) -> Result<(), String> {
+    let next = Shortcut::from_str(shortcut_str).map_err(|e| format!("无法解析快捷键 {shortcut_str}：{e}"))?;
+    let gs = app.global_shortcut();
+    let prev = app.state::<HotkeyState>().0.lock().ok().and_then(|g| g.clone());
+    if prev.as_deref() == Some(shortcut_str) {
+        return Ok(());
+    }
+    if let Some(prev_str) = prev.clone() {
+        if let Ok(prev_sc) = Shortcut::from_str(&prev_str) {
+            let _ = gs.unregister(prev_sc);
+        }
+    }
+    match gs.register(next) {
+        Ok(_) => {
+            if let Ok(mut guard) = app.state::<HotkeyState>().0.lock() {
+                *guard = Some(shortcut_str.to_string());
+            }
+            Ok(())
+        }
+        Err(err) => {
+            // 注册失败：恢复旧快捷键，保持可用
+            if let Some(prev_str) = prev {
+                if let Ok(prev_sc) = Shortcut::from_str(&prev_str) {
+                    let _ = gs.register(prev_sc);
+                }
+            }
+            Err(format!("快捷键 {shortcut_str} 已被占用或不可用：{err:?}"))
+        }
+    }
+}
+
+fn init_hotkey(app: &AppHandle) -> Result<String, String> {
+    let mut candidates: Vec<String> = Vec::new();
+    if let Some(configured) = read_config_hotkey() {
+        candidates.push(configured);
+    }
+    candidates.push(DEFAULT_HOTKEY.to_string());
+    for fb in FALLBACK_HOTKEYS {
+        candidates.push(fb.to_string());
+    }
+    let mut last_err = String::new();
+    for candidate in candidates {
+        match apply_hotkey(app, &candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(err) => last_err = err,
+        }
+    }
+    Err(format!("没有可用的全局快捷键：{last_err}"))
 }
 
 fn resolve_helper() -> Option<PathBuf> {
@@ -131,6 +201,27 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
 #[tauri::command]
 fn daemon_info(state: State<'_, DaemonInfo>) -> Option<String> {
     state.0.lock().ok().and_then(|g| g.clone())
+}
+
+#[tauri::command]
+fn get_hotkey(state: State<'_, HotkeyState>) -> String {
+    state
+        .0
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .unwrap_or_else(|| DEFAULT_HOTKEY.to_string())
+}
+
+#[tauri::command]
+async fn set_hotkey(app: AppHandle, shortcut: String) -> Result<String, String> {
+    let s = shortcut.trim().to_string();
+    if s.is_empty() {
+        return Err("快捷键不能为空".to_string());
+    }
+    // 异步命令运行在工作线程：注册/注销全局快捷键时会派发到主线程执行，避免阻塞事件循环
+    apply_hotkey(&app, &s)?;
+    Ok(s)
 }
 
 #[tauri::command]
@@ -234,18 +325,22 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![])))
         .manage(DaemonInfo::default())
         .manage(DaemonChild::default())
+        .manage(HotkeyState::default())
         .invoke_handler(tauri::generate_handler![
             daemon_info,
             capture_screen,
             pick_files,
             notify_system,
             open_privacy_settings,
-            check_permissions
+            check_permissions,
+            get_hotkey,
+            set_hotkey
         ])
         .setup(|app| {
-            // ⌥Space 全局快捷键
-            let shortcut = Shortcut::new(Some(Modifiers::ALT), Code::Space);
-            app.global_shortcut().register(shortcut)?;
+            // 全局快捷键：读取 config.json 的 hotkey，默认 ⌥⇧Space（冲突时自动回退）
+            if let Err(err) = init_hotkey(app.handle()) {
+                eprintln!("{err}");
+            }
 
             // 托盘
             let show_i = MenuItem::with_id(app, "show", "显示 litebuddy", true, None::<&str>)?;

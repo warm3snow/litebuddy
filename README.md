@@ -65,7 +65,7 @@ bun run scripts/build.sh
 
 ## 首次使用与系统授权
 
-1. 安装并打开 litebuddy，按 `⌥Space` 唤起/收起悬浮面板；顶部栏可切换 Agent、外观、展开为完整窗口。
+1. 安装并打开 litebuddy，按默认快捷键 `⌥⇧Space` 唤起/收起悬浮面板；顶部栏可切换 Agent、设置唤起快捷键、切换外观、展开为完整窗口。
 2. 面板顶部出现授权横幅时，按提示到「系统设置 → 隐私与安全性」为 litebuddy 开启：
    - **辅助功能**：读取界面结构与点击/输入（`computer_*`）
    - **屏幕录制**：截屏（`computer_screenshot` 与面板截图按钮）
@@ -94,8 +94,11 @@ bun run scripts/build.sh
 
 ## 快捷键
 
-- `⌥Space`：唤起 / 收起悬浮面板（全局）
-- `Esc`：关闭外观/Provider 菜单；面板收起
+- **默认 `⌥⇧Space`（Alt+Shift+Space）**：唤起 / 收起悬浮面板（全局生效）。不占用 Spotlight（`⌘Space`）、输入法切换（`⌃Space`）和 Alfred / Raycast 常用的 `⌥Space`，也不影响字母输入。
+- 顶栏键盘图标 → 可「重新录制」或「恢复默认」；自定义快捷键保存在 `~/.litebuddy/config.json` 的 `hotkey`（例如 `Alt+Shift+L`、`Cmd+Shift+Space`）。
+- 录制规则：至少一个修饰键 + 一个主键；与系统或其他应用冲突时应用会恢复原快捷键并提示。**不建议只用 `Shift+字母`**（如 `Shift+L`）：全局生效后会占用正常输入大写字母（界面会给出警告，但仍可保存）。
+- 应用启动时若配置的快捷键不可用，会自动回退：`Alt+Space` → `Ctrl+Alt+Space`。
+- `Esc`：关闭快捷键/外观/Provider 菜单；取消录制；收起面板
 - `⏎` 发送 · `⇧⏎` 换行
 - 托盘菜单：显示 litebuddy / 开机自启（切换）/ 退出
 
@@ -103,7 +106,7 @@ bun run scripts/build.sh
 
 ```
 ~/.litebuddy/
-├── config.json          # appearance(system|light|dark, 默认 system), defaultProvider, policy.extraDeny
+├── config.json          # appearance(system|light|dark, 默认 system), hotkey(默认 Alt+Shift+Space), defaultProvider, policy.extraDeny
 ├── sessions.db          # SQLite：会话与消息
 ├── audit.jsonl          # 策略判定日志（内部）
 ├── workspace/           # Agent CLI 默认 cwd（临时脚本、中间文件）
