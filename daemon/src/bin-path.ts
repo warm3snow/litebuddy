@@ -96,3 +96,4 @@ export function readVersion(bin: string, timeoutMs = 5000): string | undefined {
     return undefined;
   }
 }
+

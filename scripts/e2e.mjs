@@ -129,14 +129,27 @@ await page.waitForFunction(() => document.getElementById('hotkeyLabel')?.textCon
 await page.keyboard.press('Escape');
 assert((await page.locator('#hotkeyPop.open').count()) === 0, 'Esc closes hotkey popover');
 
-// Provider 切换
+// Agent / 模型选择：启动后自动检测并默认选中排序第一个；选 Agent 后可进一步选模型（含默认项）
+await page.waitForFunction(() => document.getElementById('providerChipLabel')?.textContent?.includes('codebuddy'));
+assert((await page.locator('#providerChipLabel').innerText()) === 'codebuddy · 默认', 'first ready agent auto-selected on startup');
 await page.click('#providerChip');
 await page.waitForSelector('#providerPop.open .pv-item');
 const text = await page.locator('#providerPop').innerText();
 assert(text.includes('Claude Code'), 'provider list shows Claude Code');
 await page.click('#providerPop .pv-item[data-id="claude"]');
-assert((await page.locator('#providerChipLabel').innerText()) === 'claude', 'provider chip updates');
+await page.waitForSelector('#providerPop.open .pv-model');
+assert((await page.locator('#providerChipLabel').innerText()) === 'claude · 默认', 'provider chip updates after agent selection');
 assert((await page.locator('.empty-state').count()) === 1, 'switching provider starts new chat');
+assert((await page.locator('#providerPop').innerText()).includes('默认（跟随 Agent 设置）'), 'model list has default option');
+await page.click('#providerPop .pv-model[data-model="sonnet"]');
+await page.waitForFunction(() => document.getElementById('providerChipLabel')?.textContent === 'claude · sonnet');
+assert((await page.locator('#providerPop.open').count()) === 0, 'model selection closes popover');
+// 再选回默认模型
+await page.click('#providerChip');
+await page.click('#providerPop .pv-item[data-id="claude"]');
+await page.waitForSelector('#providerPop.open .pv-model');
+await page.click('#providerPop .pv-model[data-model=""]');
+await page.waitForFunction(() => document.getElementById('providerChipLabel')?.textContent === 'claude · 默认');
 
 // 长期记忆：面板不提供手动添加；对话决策 → 每晚 03:00 Dream 沉淀 → 面板查看/删除
 await page.click('#memoryBtn');

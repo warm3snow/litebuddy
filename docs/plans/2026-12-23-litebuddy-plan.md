@@ -755,3 +755,9 @@ Expected: 生成 `app/src-tauri/target/release/bundle/dmg/litebuddy_*.dmg` 与 `
 - MCP：新增 `decision_record` 工具与 daemon `/decision/record`；`memory_propose` 移除 `add`；WS 移除 `memory.add`；审批 `onUserDecision` 写入决策日志。
 - 前端：记忆面板移除手动添加，增加 Dream 状态行与待沉淀计数；提示文案同步。
 - 测试与文档同步（README、设计 §12.4、本计划）。
+
+## 增量任务（Agent/模型选择 + TCC 稳定签名）
+
+- daemon：`refreshProviders` 并行检测、排序、后台广播且不阻塞 WS 启动；`readVersion` 超时 2s；各 provider 返回 `models`；`config.set` 支持 `providers` 并清理空条目；`config.test` 覆盖。
+- 前端：`providers.js` 两步选择（Agent → 模型，含「默认（跟随 Agent 设置）」）；启动自动选择第一个就绪 Agent；按 Agent 持久化模型并在 `chat.send` 携带；chip 显示 `agent · 默认/model`；e2e 覆盖自动选中、切 Agent、选模型与选回默认。
+- 签名/TCC：build.sh 嵌入稳定 designated requirement（identifier `com.litebuddy.app`）并自行生成 dmg；验证 `codesign -d -r-` 为 identifier-only、`codesign --verify --deep --strict` 通过；横幅提示补充移除旧条目。

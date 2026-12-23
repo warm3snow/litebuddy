@@ -29,9 +29,55 @@ const transport = createTransport();
 let currentAgent = null;
 let activeSessionId = null;
 let selectedProvider = null;
+let selectedModels = {};
 let launcher = null;
 let mode = 'panel';
 const pendingApprovals = new Map();
+
+function providerReady(p) {
+  return Boolean(p && p.installed && p.loggedIn !== false);
+}
+
+function persistProvidersConfig() {
+  const next = {};
+  for (const [id, v] of Object.entries(store.state.config.providers || {})) next[id] = { ...v };
+  const ids = new Set([...Object.keys(next), ...Object.keys(selectedModels)]);
+  for (const id of ids) {
+    const entry = { ...(next[id] || {}) };
+    const model = selectedModels[id] || '';
+    if (model) entry.model = model;
+    else delete entry.model;
+    if (Object.keys(entry).length) next[id] = entry;
+    else delete next[id];
+  }
+  transport.send({ type: 'config.set', patch: { providers: next } });
+}
+
+function syncProviders(list) {
+  const incoming = Array.isArray(list) ? list : [];
+  // 后端已按「已就绪优先 + 内置顺序」排好序；这里只做就绪优先的稳定排序
+  const sorted = incoming
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => {
+      const ra = providerReady(a.p) ? 0 : 1;
+      const rb = providerReady(b.p) ? 0 : 1;
+      return ra - rb || a.i - b.i;
+    })
+    .map((x) => x.p);
+  store.state.providers = sorted;
+  const cur = selectedProvider ? sorted.find((p) => p.id === selectedProvider) : null;
+  if (!cur || !providerReady(cur)) {
+    const first = sorted.find(providerReady) || sorted[0] || null;
+    if (first && first.id !== selectedProvider) {
+      const hadSelection = selectedProvider !== null;
+      selectedProvider = first.id;
+      store.state.selectedProvider = first.id;
+      currentAgent = null;
+      if (hadSelection) startNewChat();
+    }
+  }
+  providerUI.update(store.state.providers, selectedProvider || undefined);
+}
 
 const appearance = initAppearance({
   saveConfig: (patch) => transport.send({ type: 'config.set', patch }),
@@ -54,11 +100,19 @@ const hotkey = initHotkey({
 });
 
 const providerUI = initProviders({
+  getModel: (id) => selectedModels[id] || '',
   onSelect: (id) => {
     selectedProvider = id;
     store.state.selectedProvider = id;
     providerUI.update(store.state.providers, id);
     startNewChat();
+  },
+  onSelectModel: (id, model) => {
+    if (model) selectedModels[id] = model;
+    else delete selectedModels[id];
+    store.state.selectedModels = { ...selectedModels };
+    persistProvidersConfig();
+    providerUI.update(store.state.providers, selectedProvider || id);
   },
 });
 
@@ -159,7 +213,19 @@ function sendFromLauncher(text) {
 }
 
 function currentProviderId() {
-  return selectedProvider || store.state.config.defaultProvider || 'codebuddy';
+  if (selectedProvider) return selectedProvider;
+  const list = store.state.providers || [];
+  const first = list.find(providerReady) || list[0];
+  return first?.id || store.state.config.defaultProvider || 'codebuddy';
+}
+
+function currentModelId(providerId = currentProviderId()) {
+  return selectedModels[providerId] || '';
+}
+
+function modelLabel(providerId) {
+  const model = currentModelId(providerId);
+  return model ? `${providerId} · ${model}` : `${providerId} · 默认`;
 }
 
 function startNewChat() {
@@ -199,14 +265,17 @@ function renderSessions() {
 function sendMessage(text, attachments) {
   if (chat.querySelector('.empty-state')) chat.innerHTML = '';
   appendUser(chat, text, attachments);
-  currentAgent = createAgentMessage(chat, { model: currentProviderId() });
+  const provider = currentProviderId();
+  const model = currentModelId(provider);
+  currentAgent = createAgentMessage(chat, { model: modelLabel(provider) });
   scrollBottom(chat);
   store.state.running = true;
   composer.setBusy(true);
   const payload = { type: 'chat.send', text };
   if (attachments && attachments.length) payload.attachments = attachments;
   if (activeSessionId) payload.sessionId = activeSessionId;
-  else payload.provider = currentProviderId();
+  else payload.provider = provider;
+  if (model) payload.model = model;
   transport.send(payload);
 }
 
@@ -286,7 +355,7 @@ function wireTransport() {
 
   transport.on('hello.ok', (msg) => {
     if (hintEl()) hintEl().textContent = `已连接 · v${msg.version ?? ''}`;
-    if (msg.providers?.length) providerUI.update(msg.providers, selectedProvider || undefined);
+    if (msg.providers?.length) syncProviders(msg.providers);
     transport.send({ type: 'providers.list' });
     transport.send({ type: 'session.list' });
     transport.send({ type: 'config.get' });
@@ -294,8 +363,7 @@ function wireTransport() {
   });
 
   transport.on('providers.state', (msg) => {
-    store.state.providers = msg.providers ?? [];
-    providerUI.update(store.state.providers, selectedProvider || store.state.config.defaultProvider);
+    syncProviders(msg.providers ?? []);
   });
 
   transport.on('config.state', (msg) => {
@@ -303,10 +371,13 @@ function wireTransport() {
     store.state.config = msg.config;
     appearance.syncFromConfig(msg.config);
     hotkey.syncFromConfig(msg.config);
-    if (!selectedProvider) {
-      selectedProvider = msg.config.defaultProvider || 'codebuddy';
-      providerUI.update(store.state.providers, selectedProvider);
+    selectedModels = {};
+    for (const [id, v] of Object.entries(msg.config.providers || {})) {
+      if (v && typeof v.model === 'string' && v.model.trim()) selectedModels[id] = v.model.trim();
     }
+    store.state.selectedModels = { ...selectedModels };
+    if (store.state.providers.length) syncProviders(store.state.providers);
+    else providerUI.update(store.state.providers, selectedProvider || undefined);
   });
 
   transport.on('sessions.state', (msg) => {
@@ -345,8 +416,8 @@ function wireTransport() {
     activeSessionId = msg.sessionId;
     store.state.running = true;
     composer.setBusy(true);
-    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: msg.provider });
-    else currentAgent.setModel(msg.provider);
+    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(msg.provider) });
+    else currentAgent.setModel(modelLabel(msg.provider));
     scrollBottom(chat);
   });
 
@@ -595,7 +666,7 @@ function renderPermissionBanner(perms) {
   }
   bar.innerHTML = `<div class="sb-text">LiteBuddy 需要 macOS 系统授权才能操作本机 App 与截屏：${needs
     .map((n) => `<button class="sb-link" type="button" data-kind="${n.kind}">${n.label}</button>`)
-    .join(' · ')}<span class="sb-hint">授权后会自动消失；若已开启仍提示，请退出并重新打开 LiteBuddy。</span></div><button class="sb-close" type="button" title="关闭">×</button>`;
+    .join(' · ')}<span class="sb-hint">授权后会自动消失；若已开启仍提示，请在系统设置中移除旧的 litebuddy 条目后重新授权，或退出并重新打开 LiteBuddy。</span></div><button class="sb-close" type="button" title="关闭">×</button>`;
   return false;
 }
 

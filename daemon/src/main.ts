@@ -102,14 +102,31 @@ const sessions = new SessionManager({
 });
 
 const providerStates: ProviderDetect[] = [];
-async function refreshProviders(): Promise<ProviderDetect[]> {
-  const list: ProviderDetect[] = [];
-  for (const p of listProviders()) list.push(await p.detect());
-  providerStates.length = 0;
-  providerStates.push(...list);
-  return [...providerStates];
+const PROVIDER_PRIORITY: Record<string, number> = { codebuddy: 0, claude: 1, codex: 2, gemini: 3 };
+let providersRefresh: Promise<ProviderDetect[]> | null = null;
+function refreshProviders(): Promise<ProviderDetect[]> {
+  if (providersRefresh) return providersRefresh;
+  const run = (async () => {
+    const detected = await Promise.all(listProviders().map((p) => p.detect()));
+    // 排序规则：已安装且已登录优先，其次按内置优先级（codebuddy/claude/codex/gemini），最后按名称
+    detected.sort((a, b) => {
+      const readyA = a.installed && a.loggedIn !== false ? 0 : 1;
+      const readyB = b.installed && b.loggedIn !== false ? 0 : 1;
+      if (readyA !== readyB) return readyA - readyB;
+      const pa = PROVIDER_PRIORITY[a.id] ?? 99;
+      const pb = PROVIDER_PRIORITY[b.id] ?? 99;
+      if (pa !== pb) return pa - pb;
+      return (a.displayName || a.id).localeCompare(b.displayName || b.id, 'en');
+    });
+    providerStates.length = 0;
+    providerStates.push(...detected);
+    return [...providerStates];
+  })();
+  providersRefresh = run.finally(() => {
+    providersRefresh = null;
+  });
+  return providersRefresh;
 }
-await refreshProviders();
 
 function sessionSummaries(): SessionSummary[] {
   return sessions.list().map((s) => ({ id: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id), createdAt: s.createdAt }));
@@ -214,6 +231,11 @@ server = startServer({
     }
   },
 });
+
+// 先启动 WS 并输出地址（避免等待各 CLI 检测），provider 检测在后台并行完成并广播
+void refreshProviders()
+  .then((providers) => broadcast({ type: 'providers.state', providers }))
+  .catch(() => {});
 
 // 每晚本地 03:00 进行 Dream 记忆沉淀（启动时补跑错过的决策）
 const dreamRunner = new DreamRunner({ memory, decisions, onState: (msg) => broadcast(msg) });

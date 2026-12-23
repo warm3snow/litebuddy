@@ -3,8 +3,8 @@ import type { ClientMsg, Config, DreamSummary, MemoryCategory, MemoryEntry, Prov
 
 const token = 'mocktoken';
 const providers: ProviderDetect[] = [
-  { id: 'codebuddy', displayName: 'CodeBuddy', installed: true, version: '2.37.0', path: '/usr/local/bin/codebuddy', loggedIn: true },
-  { id: 'claude', displayName: 'Claude Code', installed: true, version: '2.1.356', path: '/usr/local/bin/claude', loggedIn: true },
+  { id: 'codebuddy', displayName: 'CodeBuddy', installed: true, version: '2.37.0', path: '/usr/local/bin/codebuddy', loggedIn: true, models: ['deepseek-v4.1-flash', 'deepseek-v4-pro', 'glm-5.3'] },
+  { id: 'claude', displayName: 'Claude Code', installed: true, version: '2.1.356', path: '/usr/local/bin/claude', loggedIn: true, models: ['sonnet', 'opus', 'fable', 'haiku'] },
 ];
 
 let config: Config = { appearance: 'system', defaultProvider: 'codebuddy' };

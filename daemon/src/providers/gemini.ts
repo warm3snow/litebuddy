@@ -54,9 +54,17 @@ class GeminiProvider implements AgentProvider {
   async detect(): Promise<ProviderDetect> {
     const bin = findExecutable('gemini');
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    const version = readVersion(bin);
+    const version = readVersion(bin, 2000);
     const loggedIn = existsSync(join(homedir(), '.gemini'));
-    return { id: this.id, displayName: this.displayName, installed: true, version, path: bin, loggedIn };
+    return {
+      id: this.id,
+      displayName: this.displayName,
+      installed: true,
+      version,
+      path: bin,
+      loggedIn,
+      models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+    };
   }
 
   buildTurn(t: TurnContext): { cmd: string[]; env?: Record<string, string>; stdin?: string } {

@@ -60,6 +60,15 @@ describe('config', () => {
     expect(loadConfig(file).appearance).toBe('system');
     expect(loadConfig(file).hotkey).toBe('Alt+Shift+Space');
   });
+  test('saveConfig 支持按 Agent 保存模型并清理空条目', () => {
+    const file = join(tempDir(), 'config.json');
+    const saved = saveConfig({ providers: { claude: { model: 'sonnet' }, codex: { model: '  ' }, codebuddy: { model: 'glm-5.3', args: ['--fast'] } } }, file);
+    expect(saved.providers).toEqual({ claude: { model: 'sonnet' }, codebuddy: { model: 'glm-5.3', args: ['--fast'] } });
+    expect(loadConfig(file).providers).toEqual(saved.providers);
+    // 清空模型后条目被移除
+    const cleared = saveConfig({ providers: { claude: {} } }, file);
+    expect(cleared.providers).toEqual({});
+  });
 });
 
 describe('paths', () => {

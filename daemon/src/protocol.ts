@@ -50,6 +50,7 @@ export interface ProviderDetect {
   version?: string;
   path?: string;
   loggedIn?: boolean;
+  models?: string[];
 }
 
 export interface StepView {
@@ -142,6 +143,17 @@ export const ClientMsgSchema = z.discriminatedUnion('type', [
         appearance: z.enum(['system', 'light', 'dark']).optional(),
         defaultProvider: z.string().optional(),
         hotkey: z.string().min(1).max(64).optional(),
+        providers: z
+          .record(
+            z.string(),
+            z
+              .object({
+                model: z.string().max(200).optional(),
+                args: z.array(z.string()).optional(),
+              })
+              .strict()
+          )
+          .optional(),
       })
       .strict(),
   }),

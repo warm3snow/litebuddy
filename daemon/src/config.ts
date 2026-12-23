@@ -34,7 +34,17 @@ export function saveConfig(patch: Partial<Config>, file: string = paths.configFi
   const next: Config = { ...cur };
   if (patch.appearance !== undefined) next.appearance = normalizeAppearance(patch.appearance);
   if (patch.defaultProvider) next.defaultProvider = patch.defaultProvider;
-  if (patch.providers) next.providers = patch.providers;
+  if (patch.providers) {
+    // 清理空条目（既没有 model 也没有 args），避免配置里留下无意义记录
+    const clean: Record<string, { model?: string; args?: string[] }> = {};
+    for (const [id, v] of Object.entries(patch.providers)) {
+      const entry: { model?: string; args?: string[] } = {};
+      if (typeof v?.model === 'string' && v.model.trim()) entry.model = v.model.trim();
+      if (Array.isArray(v?.args) && v.args.length) entry.args = v.args;
+      if (Object.keys(entry).length) clean[id] = entry;
+    }
+    next.providers = clean;
+  }
   if (patch.hotkey && patch.hotkey.trim()) next.hotkey = patch.hotkey.trim();
   writeJsonAtomic(file, next);
   return next;

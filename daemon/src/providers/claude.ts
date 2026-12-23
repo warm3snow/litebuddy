@@ -50,9 +50,9 @@ class ClaudeProvider implements AgentProvider {
   async detect(): Promise<ProviderDetect> {
     const bin = findExecutable('claude');
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    const version = readVersion(bin);
+    const version = readVersion(bin, 2000);
     const loggedIn = existsSync(join(homedir(), '.claude'));
-    return { id: this.id, displayName: this.displayName, installed: true, version, path: bin, loggedIn };
+    return { id: this.id, displayName: this.displayName, installed: true, version, path: bin, loggedIn, models: ['sonnet', 'opus', 'fable', 'haiku'] };
   }
 
   buildTurn(t: TurnContext): { cmd: string[]; env?: Record<string, string>; stdin?: string } {

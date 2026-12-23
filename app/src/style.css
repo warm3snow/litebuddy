@@ -443,6 +443,16 @@ body{overflow:hidden}
 .pv-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none;box-shadow:0 0 0 3px rgba(125,220,154,.12)}
 .pv-dot.off{background:var(--faint);box-shadow:none}
 .pv-right{margin-left:auto;font:10px var(--mono);color:var(--faint);text-align:right}
+#providerChipLabel{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-head{display:flex;align-items:center;gap:8px;padding:4px 4px 8px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.pv-back{width:24px;height:24px;border-radius:7px;color:var(--muted);font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.pv-back:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+.pv-head-title{font-size:12.5px;font-weight:600;color:var(--ink)}
+.pv-head-sub{font:10px var(--mono);color:var(--faint);margin-top:2px}
+.pv-model-name{font:12px var(--mono);color:var(--ink-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}
+.pv-item.on .pv-model-name{color:var(--accent)}
+.pv-empty{font-size:11px;line-height:1.55;color:var(--faint);padding:6px 8px}
+.provider-pop{max-height:min(420px,calc(100vh - 80px));overflow-y:auto}
 .appearance-pop,.provider-pop{z-index:22}
 :root[data-theme="light"] .provider-pop{background:rgba(255,253,249,.98);box-shadow:0 18px 50px -14px rgba(70,50,25,.35), inset 0 1px 0 rgba(255,255,255,.8)}
 :root[data-theme="light"] .pv-item:hover{background:rgba(60,50,38,.06)}

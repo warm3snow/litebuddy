@@ -2,7 +2,8 @@
 
 个人使用的轻量桌面超级智能体（macOS）：菜单栏常驻的悬浮面板，可对话、截图/拖拽文件、操作本机 App 与浏览器、读写文件系统。
 
-- **多 Agent 接入**：直接驱动本机已登录的 CodeBuddy / Claude Code / Codex / Gemini CLI（不使用各家 SDK，沿用现有登录与订阅）
+- **多 Agent 接入**：启动时自动并行检测本机已安装并登录的 CodeBuddy / Claude Code / Codex / Gemini CLI，按「已就绪优先 + 内置顺序」排序并**默认选中第一个**，无需手动检测或点击；直接驱动本机 CLI（不使用各家 SDK，沿用现有登录与订阅）
+- **模型选择**：点击顶栏 Agent 菜单选择 Agent 后进入模型列表；首项为「默认（跟随 Agent 设置）」，也可选择该 Agent 的具体模型（如 CodeBuddy 的 deepseek-v4.1-flash、Claude 的 sonnet/opus 等），选择按 Agent 持久化到 `config.json` 的 `providers.<id>.model`
 - **权限模型**：没有权限侧栏或开关；常规操作自动放行，硬规则静默拒绝，高风险操作在对话内弹确认卡片并在右上角提醒
 - **长期记忆**：对话中的用户决策由 `decision_record` 记入 `~/.litebuddy/decisions.jsonl`，每晚本地 03:00 由 Dream 合并沉淀到 `~/.litebuddy/MEMORY.md`（用户画像 / 偏好 / 决策 / 工作流）；`~/.litebuddy/SOUL.md` 保存工作原则与方法论；记忆面板只用于查看/删除，不提供手动新增
 - **轻量唤起**：快捷键打开时只显示一个 Spotlight 风格的输入框，回车后展开为完整面板；顶栏、`Esc`、`⌘W` 均可关闭窗口
@@ -157,7 +158,7 @@ bun run scripts/ws-cli.ts "<LITEBUDDY_WS 地址>" "用 Bash 执行 rm -rf /tmp/l
 
 ## 已知限制
 
-- 打包后的 `.app` 是 ad-hoc 签名（`signingIdentity: "-"`），macOS 把辅助功能/屏幕录制/通知权限绑定到应用签名与路径：首次使用、重新打包或替换安装后都需要在系统设置中重新授权；授权后横幅会自动消失（无需刷新页面），若已开启仍提示请退出并重新打开 LiteBuddy。应用主进程直接检查 TCC 状态（不再依赖 sidecar helper 的检测结果），点击横幅中的权限名称会触发系统授权提示并打开对应设置页。
+- 打包后的 `.app` 使用 ad-hoc 签名，并嵌入仅基于 bundle id（`com.litebuddy.app`）的 designated requirement，使 macOS TCC 授权在重新打包后仍可沿用；若系统设置里残留旧版本（旧 cdhash）的 litebuddy 条目，请在辅助功能/屏幕录制列表中移除旧条目后重新授权一次。应用主进程直接检查 TCC 状态（不依赖 sidecar helper），点击横幅中的权限名称会触发系统授权提示并打开对应设置页，授权后横幅会自动消失（无需刷新页面）；若已开启仍提示，请退出并重新打开 LiteBuddy。
 - Claude / Gemini 的真实账号联调取决于本机登录与额度；当前仓库已通过格式 fixture 与单测覆盖其解析与配置生成。
 - macOS 系统通知的点击定位依赖通知插件能力，当前由应用内右上角提醒兜底。
 - 自动更新、独立偏好设置窗口、Windows/Linux 支持不在首版范围内。

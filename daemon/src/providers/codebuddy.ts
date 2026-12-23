@@ -78,10 +78,29 @@ class CodeBuddyProvider implements AgentProvider {
   async detect(): Promise<ProviderDetect> {
     const bin = findExecutable(['codebuddy', 'cbc']);
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    const raw = readVersion(bin);
+    const raw = readVersion(bin, 2000);
     const version = raw ? raw.replace(/^.*?(\d+\.\d+\.\d+.*)$/, '$1') || raw : undefined;
     const loggedIn = existsSync(join(homedir(), '.codebuddy'));
-    return { id: this.id, displayName: this.displayName, installed: true, version, path: bin, loggedIn };
+    return {
+      id: this.id,
+      displayName: this.displayName,
+      installed: true,
+      version,
+      path: bin,
+      loggedIn,
+      models: [
+        'deepseek-v4.1-flash',
+        'deepseek-v4-pro',
+        'glm-5.3',
+        'glm-5.4',
+        'minimax-m4',
+        'kimi-k3.2-flash',
+        'qwen4-max',
+        'hy4flash',
+        'space-bunny',
+        'custom-local:wlyd/deepseek-v4.1-flash-1214',
+      ],
+    };
   }
 
   buildTurn(t: TurnContext): { cmd: string[]; stdin?: string } {

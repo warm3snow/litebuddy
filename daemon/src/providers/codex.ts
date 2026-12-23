@@ -57,9 +57,17 @@ class CodexProvider implements AgentProvider {
   async detect(): Promise<ProviderDetect> {
     const bin = findExecutable('codex');
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    const version = readVersion(bin);
+    const version = readVersion(bin, 2000);
     const loggedIn = existsSync(join(process.env.HOME ?? '', '.codex'));
-    return { id: this.id, displayName: this.displayName, installed: true, version, path: bin, loggedIn };
+    return {
+      id: this.id,
+      displayName: this.displayName,
+      installed: true,
+      version,
+      path: bin,
+      loggedIn,
+      models: ['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-6-astra', 'gpt-5.6-luna', 'gpt-5.3-codex', 'gpt-5.2-codex'],
+    };
   }
 
   private mcpOverrides(mcpConfigPath?: string): string[] {
