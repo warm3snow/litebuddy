@@ -16,7 +16,6 @@
 
 ```
 litebuddy/
-├── prototype/index.html          # 已完成的交互原型 v0.2（视觉基线，只读参考）
 ├── docs/plans/                   # 设计文档与本计划
 ├── daemon/                       # Bun + TS 守护进程
 │   ├── package.json  tsconfig.json  bunfig.toml

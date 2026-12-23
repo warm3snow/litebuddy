@@ -17,7 +17,6 @@
 
 ```
 litebuddy/
-├── prototype/index.html          # 可交互界面原型（视觉与交互基线）
 ├── daemon/                       # Bun + TS 守护进程（Provider、策略、确认队列、会话、MCP 工具）
 │   ├── src/                      # 主入口 main.ts / mcp-server.ts / providers / tools / hooks
 │   ├── fixtures/<provider>/      # 真实 CLI 输出录制的 stream-json 样本

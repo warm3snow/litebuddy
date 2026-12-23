@@ -12,12 +12,6 @@ import type { AgentProvider, TurnContext } from './types';
 
 const SYSTEM_PROMPT = BASE_SYSTEM_PROMPT;
 
-function argValue(v: unknown, n = 80): string {
-  if (typeof v === 'string') return v.length > n ? v.slice(0, n - 1) + '…' : v;
-  if (Array.isArray(v)) return v.map((x) => String(x)).join(' ').slice(0, n);
-  return '';
-}
-
 function codeForKind(kind: ToolKind, tool: string): StepCode {
   switch (kind) {
     case 'fsRead':

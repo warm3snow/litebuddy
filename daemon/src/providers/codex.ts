@@ -170,7 +170,6 @@ class CodexProvider implements AgentProvider {
         const changes = Array.isArray(item.changes) ? (item.changes as Array<Record<string, unknown>>) : [];
         const files = changes.map((c) => String(c.path ?? '')).filter(Boolean);
         if (type === 'item.started') {
-          const desc = describeTool('apply_patch', { path: files[0] ?? '', path2: files.join(', ') });
           return [{ type: 'step.start', id: itemId, code: 'fs', title: '修改文件', meta: 'file_change', detail: files.join('\n') }];
         }
         if (type === 'item.completed') {

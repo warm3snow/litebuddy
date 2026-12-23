@@ -62,15 +62,6 @@ export interface ProviderDetect {
   models?: string[];
 }
 
-export interface StepView {
-  id: string;
-  code: StepCode;
-  title: string;
-  meta: string;
-  detail?: string;
-  status: StepStatus;
-}
-
 export interface SessionSummary {
   id: string;
   provider: ProviderId;

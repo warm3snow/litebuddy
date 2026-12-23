@@ -188,7 +188,7 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
             if (!existing) throw new Error('找不到要更新的记忆，请提供正确的 id');
             const category = body.category !== undefined ? mem.normalizeCategory(body.category) : existing.category;
             const text = body.text !== undefined ? mem.normalizeText(body.text) : existing.text;
-            mem.checkAdd(category, text, existing.id);
+            mem.checkAdd(text, existing.id);
             plan = { kind: 'update', id: existing.id, category, text, oldText: existing.text };
             title = '更新长期记忆';
             target = `[${MEMORY_CATEGORY_LABELS[category]}] ${text}`;

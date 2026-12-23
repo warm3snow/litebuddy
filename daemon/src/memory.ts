@@ -210,7 +210,7 @@ export class MemoryStore {
     return a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();
   }
 
-  checkAdd(category: MemoryCategory, text: string, ignoreId?: string): void {
+  checkAdd(text: string, ignoreId?: string): void {
     const entries = this.list();
     if (entries.some((e) => e.id !== ignoreId && this.sameText(e.text, text))) {
       throw new Error('这条记忆已经存在，无需重复添加');
@@ -282,7 +282,7 @@ export class MemoryStore {
   add(category: MemoryCategory, rawText: string): MemoryEntry {
     const cat = this.normalizeCategory(category);
     const text = this.normalizeText(rawText);
-    this.checkAdd(cat, text);
+    this.checkAdd(text);
     const entry: MemoryEntry = { id: `m_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`, category: cat, text, date: today() };
     const entries = [entry, ...this.list()];
     writeAtomic(this.memoryFile, serialize(entries));

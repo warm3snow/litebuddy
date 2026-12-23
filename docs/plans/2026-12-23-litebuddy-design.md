@@ -1,6 +1,6 @@
 # litebuddy 技术设计
 
-> 日期：2026-12-23 · 状态：已与用户确认方向（原型 `prototype/index.html`）
+> 日期：2026-12-23 · 状态：已实现（早期原型已移除）
 > 平台：macOS（x86_64 / arm64 通用构建）· 单用户 · 本地运行
 
 ## 1. 目标与非目标
@@ -27,7 +27,7 @@
 
 ```
 ┌─────────────────── litebuddy.app（Tauri 2 · WKWebView）───────────────────┐
-│ 前端（无框架 HTML/CSS/JS，源自 prototype/index.html）                       │
+│ 前端（无框架 HTML/CSS/JS）                                                  │
 │   悬浮面板 / 展开窗口 · 对话 · 步骤时间线 · 实时预览 · 输入区（附件/截图）   │
 │   Provider 选择器（CodeBuddy / Claude / Codex / Gemini）· 模型显示          │
 │ Rust 宿主                                                                  │
@@ -297,7 +297,7 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 
 ## 8. 界面
 
-- 以 `prototype/index.html`（v0.2，已移除权限 chip/抽屉/确认卡片）为视觉与交互基线，去掉演示数据与假逻辑，改为由 WS 事件驱动；保持无框架（原生 HTML/CSS/JS）。
+- 前端保持无框架（原生 HTML/CSS/JS），界面由 WebSocket 事件驱动；早期交互原型已完成使命并移除。
 - 窗口：Tauri 无边框透明窗口 + `tauri-plugin-global-shortcut`（`Alt+Space`）+ 托盘；面板模式居中悬浮，展开模式可调整大小；`⌥Space` / `Esc` 收起。
 - 前端模块：`ui/transport.js`、`ui/store.js`、`ui/render.js`、`ui/composer.js`、`ui/providers.js`、`ui/app.js`。
 - 顶栏：品牌 + provider 选择器（显示 `codebuddy · deepseek-v4.1`，点击切换 provider/模型）+ 快捷键按钮 + 外观按钮 + 展开按钮。没有权限入口。
@@ -307,7 +307,7 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - 步骤时间线：常规步骤直接执行，无审批卡；仅高风险步骤显示等待状态，并在时间线下方插入确认卡片（`允许执行 / 拒绝`）。每个步骤可展开详情。
 - **右上角提醒栈**（`toast-stack`，屏幕右上角、Menu Bar 下方）：`任务完成`（绿色、6s 自动消失、点击唤起面板）、`需要确认`（橙色、常驻、带允许/拒绝、点击定位到对话卡片）、`出错`（红色、10s）；面板隐藏时同样可见，并同步发 macOS 系统通知。
 - 新增状态：空对话、连接中/重连中、provider 未安装/未登录引导、辅助功能/屏幕录制未授权横幅（系统级权限，非 litebuddy 权限模型）、运行中可取消、错误卡片带重试。
-- 原型中的「实时预览」卡片改为真实 `live.frame` 图片流（节流）。
+- 实时预览卡片使用真实 `live.frame` 图片流（节流）。
 
 ## 9. 错误处理
 

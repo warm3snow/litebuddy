@@ -81,7 +81,7 @@ describe('Workspace', () => {
   });
 
   test('cleanupTmp 只删 7 天前的 tmp 文件，不动新文件与 uploads/outputs', async () => {
-    const home = useTempHome();
+    useTempHome();
     const ws = new Workspace();
     ws.ensure();
     const oldFile = join(paths.tmpDir(), 'old.png');
