@@ -84,17 +84,19 @@ const appearance = initAppearance({
 });
 
 const hotkey = initHotkey({
-  saveHotkey: async (accelerator) => {
+  saveHotkey: async (action, accelerator) => {
+    const act = action || 'toggle';
     const tauri = window.__TAURI__;
     if (tauri?.core?.invoke) {
       try {
-        await tauri.core.invoke('set_hotkey', { shortcut: accelerator });
+        await tauri.core.invoke('set_hotkey', { action: act, shortcut: accelerator });
       } catch (err) {
         const msg = err && typeof err === 'object' && 'message' in err ? err.message : err;
         return { ok: false, error: String(msg || '快捷键不可用') };
       }
     }
-    transport.send({ type: 'config.set', patch: { hotkey: accelerator } });
+    const key = act === 'screenshot' ? 'screenshotHotkey' : act === 'file' ? 'fileHotkey' : 'hotkey';
+    transport.send({ type: 'config.set', patch: { [key]: accelerator } });
     return { ok: true };
   },
 });
@@ -314,7 +316,7 @@ function classifyFile(name) {
   return 'file';
 }
 
-async function captureScreen(mode) {
+async function captureScreen(captureMode) {
   const tauri = window.__TAURI__;
   if (!tauri?.core?.invoke) {
     const name = `截图 ${nowHM()}.png`;
@@ -322,8 +324,12 @@ async function captureScreen(mode) {
     return;
   }
   try {
-    const p = await tauri.core.invoke('capture_screen', { mode });
-    if (p) composer.addAttachment({ kind: 'shot', name: String(p).split('/').pop(), path: p });
+    const p = await tauri.core.invoke('capture_screen', { mode: captureMode });
+    if (p) {
+      if (mode === 'launcher') await setMode('panel');
+      composer.addAttachment({ kind: 'shot', name: String(p).split('/').pop(), path: p });
+      composer.focus();
+    }
   } catch {
     /* user cancelled */
   }
@@ -334,10 +340,12 @@ async function pickFiles() {
   if (tauri?.core?.invoke) {
     try {
       const paths = await tauri.core.invoke('pick_files');
-      if (Array.isArray(paths)) {
+      if (Array.isArray(paths) && paths.length) {
+        if (mode === 'launcher') await setMode('panel');
         composer.addAttachments(
           paths.map((p) => ({ kind: classifyFile(p), name: String(p).split('/').pop(), path: p }))
         );
+        composer.focus();
       }
     } catch {
       /* cancelled or not implemented yet */
@@ -593,6 +601,16 @@ function wireInteractions() {
       .listen('window-mode', (event) => {
         const next = typeof event.payload === 'string' ? event.payload : 'panel';
         applyLocalMode(next);
+      })
+      .catch(() => {});
+    tauri.event
+      .listen('shortcut:screenshot', () => {
+        void captureScreen('region');
+      })
+      .catch(() => {});
+    tauri.event
+      .listen('shortcut:file', () => {
+        void pickFiles();
       })
       .catch(() => {});
   }

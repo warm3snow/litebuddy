@@ -3,11 +3,15 @@ import { paths } from './paths';
 import { readJson, writeJsonAtomic } from './store';
 
 export const DEFAULT_HOTKEY = 'Alt+Shift+Space';
+export const DEFAULT_SCREENSHOT_HOTKEY = 'Alt+Shift+S';
+export const DEFAULT_FILE_HOTKEY = 'Alt+Shift+F';
 
 export const DEFAULT_CONFIG: Config = {
   appearance: 'system',
   defaultProvider: 'codebuddy',
   hotkey: DEFAULT_HOTKEY,
+  screenshotHotkey: DEFAULT_SCREENSHOT_HOTKEY,
+  fileHotkey: DEFAULT_FILE_HOTKEY,
 };
 
 const APPEARANCES: Appearance[] = ['system', 'light', 'dark'];
@@ -19,12 +23,17 @@ function normalizeAppearance(value: unknown): Appearance {
 export function loadConfig(file: string = paths.configFile()): Config {
   const raw = readJson<Partial<Config>>(file) ?? {};
   const hotkey = typeof raw.hotkey === 'string' && raw.hotkey.trim() ? raw.hotkey.trim() : DEFAULT_HOTKEY;
+  const screenshotHotkey =
+    typeof raw.screenshotHotkey === 'string' && raw.screenshotHotkey.trim() ? raw.screenshotHotkey.trim() : DEFAULT_SCREENSHOT_HOTKEY;
+  const fileHotkey = typeof raw.fileHotkey === 'string' && raw.fileHotkey.trim() ? raw.fileHotkey.trim() : DEFAULT_FILE_HOTKEY;
   const cfg: Config = {
     ...DEFAULT_CONFIG,
     ...raw,
     appearance: normalizeAppearance(raw.appearance),
     defaultProvider: raw.defaultProvider || DEFAULT_CONFIG.defaultProvider,
     hotkey,
+    screenshotHotkey,
+    fileHotkey,
   };
   return cfg;
 }
@@ -46,6 +55,8 @@ export function saveConfig(patch: Partial<Config>, file: string = paths.configFi
     next.providers = clean;
   }
   if (patch.hotkey && patch.hotkey.trim()) next.hotkey = patch.hotkey.trim();
+  if (patch.screenshotHotkey && patch.screenshotHotkey.trim()) next.screenshotHotkey = patch.screenshotHotkey.trim();
+  if (patch.fileHotkey && patch.fileHotkey.trim()) next.fileHotkey = patch.fileHotkey.trim();
   writeJsonAtomic(file, next);
   return next;
 }

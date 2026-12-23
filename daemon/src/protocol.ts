@@ -87,6 +87,8 @@ export interface Config {
   defaultProvider: ProviderId;
   providers?: Record<string, { model?: string; args?: string[] }>;
   hotkey?: string;
+  screenshotHotkey?: string;
+  fileHotkey?: string;
 }
 
 /** 统一事件模型：各 provider 输出流归一化后的结果 */
@@ -143,6 +145,8 @@ export const ClientMsgSchema = z.discriminatedUnion('type', [
         appearance: z.enum(['system', 'light', 'dark']).optional(),
         defaultProvider: z.string().optional(),
         hotkey: z.string().min(1).max(64).optional(),
+        screenshotHotkey: z.string().min(1).max(64).optional(),
+        fileHotkey: z.string().min(1).max(64).optional(),
         providers: z
           .record(
             z.string(),

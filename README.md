@@ -114,7 +114,10 @@ bun run scripts/build.sh
 ## 快捷键
 
 - **默认 `⌥⇧Space`（Alt+Shift+Space）**：唤起 / 收起。唤起时只显示一个紧凑的输入框（可截屏、选文件、展开或关闭），回车后展开为完整面板；托盘点击「显示 litebuddy」直接打开完整面板。不占用 Spotlight（`⌘Space`）、输入法切换（`⌃Space`）和 Alfred / Raycast 常用的 `⌥Space`，也不影响字母输入。
-- 顶栏键盘图标 → 可「重新录制」或「恢复默认」；自定义快捷键保存在 `~/.litebuddy/config.json` 的 `hotkey`（例如 `Alt+Shift+L`、`Cmd+Shift+Space`）。
+- **默认 `⌥⇧S`（Alt+Shift+S）截取屏幕**：任何地方按下即发起区域截屏（隐藏面板 → `screencapture -i` → 完成后自动显示面板并把截图放入对话输入框附件队列，光标定位到输入框）；取消则不添加附件。
+- **默认 `⌥⇧F`（Alt+Shift+F）添加文件**：任何地方按下即显示面板并打开系统文件选择对话框，选中的文件自动加入对话输入框附件队列。
+- 顶栏键盘图标 → 可分别重新录制「唤起面板 / 截取屏幕 / 添加文件」三项全局快捷键，或「恢复默认（全部）」；自定义快捷键保存在 `~/.litebuddy/config.json` 的 `hotkey` / `screenshotHotkey` / `fileHotkey`。录制时检查冲突（同一快捷键不能绑定两个功能），被占用或不可用会恢复原值并提示。**不建议只用 `Shift+字母`**（如 `Shift+L`）：全局生效后会占用正常输入大写字母（界面会给出警告，但仍可保存）。
+- 应用启动时若配置的快捷键不可用，会自动回退：面板 `Alt+Space` → `Ctrl+Alt+Space`；截屏 `Ctrl+Alt+S` → `Ctrl+Alt+Shift+S`；文件 `Ctrl+Alt+F` → `Ctrl+Alt+Shift+F`。
 - 录制规则：至少一个修饰键 + 一个主键；与系统或其他应用冲突时应用会恢复原快捷键并提示。**不建议只用 `Shift+字母`**（如 `Shift+L`）：全局生效后会占用正常输入大写字母（界面会给出警告，但仍可保存）。
 - 应用启动时若配置的快捷键不可用，会自动回退：`Alt+Space` → `Ctrl+Alt+Space`。
 - `Esc`：关闭快捷键/外观/Provider/记忆菜单；取消录制；收起或关闭窗口

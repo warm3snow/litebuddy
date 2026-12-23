@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::collections::HashMap;
 use std::ffi::{c_void, CString};
 use std::io::{BufRead, BufReader, Read};
 use std::os::raw::c_char;
@@ -89,6 +90,10 @@ use tauri_plugin_notification::NotificationExt;
 
 const DEFAULT_HOTKEY: &str = "Alt+Shift+Space";
 const FALLBACK_HOTKEYS: [&str; 2] = ["Alt+Space", "Ctrl+Alt+Space"];
+const DEFAULT_SCREENSHOT_HOTKEY: &str = "Alt+Shift+S";
+const FALLBACK_SCREENSHOT_HOTKEYS: [&str; 2] = ["Ctrl+Alt+S", "Ctrl+Alt+Shift+S"];
+const DEFAULT_FILE_HOTKEY: &str = "Alt+Shift+F";
+const FALLBACK_FILE_HOTKEYS: [&str; 2] = ["Ctrl+Alt+F", "Ctrl+Alt+Shift+F"];
 
 #[derive(Default)]
 struct DaemonInfo(Mutex<Option<String>>);
@@ -97,7 +102,15 @@ struct DaemonInfo(Mutex<Option<String>>);
 struct DaemonChild(Mutex<Option<Child>>);
 
 #[derive(Default)]
-struct HotkeyState(Mutex<Option<String>>);
+struct HotkeyState(Mutex<HashMap<String, (String, Shortcut)>>);
+
+fn hotkey_action_label(action: &str) -> &str {
+    match action {
+        "screenshot" => "截取屏幕",
+        "file" => "添加文件",
+        _ => "唤起面板",
+    }
+}
 
 struct WindowMode(Mutex<String>);
 
@@ -187,12 +200,12 @@ fn show_window(app: &AppHandle) {
     }
 }
 
-fn read_config_hotkey() -> Option<String> {
+fn read_config_hotkey(key: &str) -> Option<String> {
     let home = std::env::var("HOME").ok()?;
     let path = PathBuf::from(home).join(".litebuddy").join("config.json");
     let text = std::fs::read_to_string(path).ok()?;
     let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-    let s = value.get("hotkey")?.as_str()?.trim().to_string();
+    let s = value.get(key)?.as_str()?.trim().to_string();
     if s.is_empty() {
         None
     } else {
@@ -200,54 +213,124 @@ fn read_config_hotkey() -> Option<String> {
     }
 }
 
-fn apply_hotkey(app: &AppHandle, shortcut_str: &str) -> Result<(), String> {
+fn hotkeys_json(app: &AppHandle) -> serde_json::Value {
+    let mut obj = serde_json::Map::new();
+    if let Ok(map) = app.state::<HotkeyState>().0.lock() {
+        for (action, (accel, _)) in map.iter() {
+            obj.insert(action.clone(), serde_json::Value::String(accel.clone()));
+        }
+    }
+    serde_json::Value::Object(obj)
+}
+
+fn apply_hotkey(app: &AppHandle, action: &str, shortcut_str: &str) -> Result<(), String> {
     let next = Shortcut::from_str(shortcut_str).map_err(|e| format!("无法解析快捷键 {shortcut_str}：{e}"))?;
     let gs = app.global_shortcut();
-    let prev = app.state::<HotkeyState>().0.lock().ok().and_then(|g| g.clone());
-    if prev.as_deref() == Some(shortcut_str) {
+    let prev = app
+        .state::<HotkeyState>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|g| g.get(action).cloned());
+    if prev.as_ref().map(|(s, _)| s.as_str()) == Some(shortcut_str) {
         return Ok(());
     }
-    if let Some(prev_str) = prev.clone() {
-        if let Ok(prev_sc) = Shortcut::from_str(&prev_str) {
-            let _ = gs.unregister(prev_sc);
+    if let Ok(map) = app.state::<HotkeyState>().0.lock() {
+        if let Some((other, _)) = map.iter().find(|(a, (_, sc))| a.as_str() != action && *sc == next) {
+            return Err(format!("快捷键 {shortcut_str} 已被「{}」占用", hotkey_action_label(other)));
         }
+    }
+    if let Some((_, prev_sc)) = prev.clone() {
+        let _ = gs.unregister(prev_sc);
     }
     match gs.register(next) {
         Ok(_) => {
             if let Ok(mut guard) = app.state::<HotkeyState>().0.lock() {
-                *guard = Some(shortcut_str.to_string());
+                guard.insert(action.to_string(), (shortcut_str.to_string(), next));
             }
             Ok(())
         }
         Err(err) => {
             // 注册失败：恢复旧快捷键，保持可用
-            if let Some(prev_str) = prev {
-                if let Ok(prev_sc) = Shortcut::from_str(&prev_str) {
-                    let _ = gs.register(prev_sc);
-                }
+            if let Some((_, prev_sc)) = prev {
+                let _ = gs.register(prev_sc);
             }
             Err(format!("快捷键 {shortcut_str} 已被占用或不可用：{err:?}"))
         }
     }
 }
 
-fn init_hotkey(app: &AppHandle) -> Result<String, String> {
-    let mut candidates: Vec<String> = Vec::new();
-    if let Some(configured) = read_config_hotkey() {
-        candidates.push(configured);
-    }
-    candidates.push(DEFAULT_HOTKEY.to_string());
-    for fb in FALLBACK_HOTKEYS {
-        candidates.push(fb.to_string());
-    }
-    let mut last_err = String::new();
-    for candidate in candidates {
-        match apply_hotkey(app, &candidate) {
-            Ok(()) => return Ok(candidate),
-            Err(err) => last_err = err,
+fn init_hotkeys(app: &AppHandle) -> Result<(), String> {
+    let specs: [(&str, Option<String>, &str, &[&str]); 3] = [
+        ("toggle", read_config_hotkey("hotkey"), DEFAULT_HOTKEY, &FALLBACK_HOTKEYS),
+        (
+            "screenshot",
+            read_config_hotkey("screenshotHotkey"),
+            DEFAULT_SCREENSHOT_HOTKEY,
+            &FALLBACK_SCREENSHOT_HOTKEYS,
+        ),
+        ("file", read_config_hotkey("fileHotkey"), DEFAULT_FILE_HOTKEY, &FALLBACK_FILE_HOTKEYS),
+    ];
+    let mut failed: Vec<String> = Vec::new();
+    for (action, configured, default, fallbacks) in specs {
+        let mut candidates: Vec<String> = Vec::new();
+        if let Some(c) = configured {
+            candidates.push(c);
+        }
+        candidates.push(default.to_string());
+        for fb in fallbacks {
+            candidates.push(fb.to_string());
+        }
+        let mut ok = false;
+        for candidate in candidates {
+            if apply_hotkey(app, action, &candidate).is_ok() {
+                ok = true;
+                break;
+            }
+        }
+        if !ok {
+            failed.push(hotkey_action_label(action).to_string());
         }
     }
-    Err(format!("没有可用的全局快捷键：{last_err}"))
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("部分全局快捷键不可用：{}", failed.join("、")))
+    }
+}
+
+fn reset_hotkeys_internal(app: &AppHandle) -> Result<serde_json::Value, String> {
+    {
+        let gs = app.global_shortcut();
+        if let Ok(mut map) = app.state::<HotkeyState>().0.lock() {
+            for (_, (_, sc)) in map.drain() {
+                let _ = gs.unregister(sc);
+            }
+        }
+    }
+    let specs: [(&str, &str, &[&str]); 3] = [
+        ("toggle", DEFAULT_HOTKEY, &FALLBACK_HOTKEYS),
+        ("screenshot", DEFAULT_SCREENSHOT_HOTKEY, &FALLBACK_SCREENSHOT_HOTKEYS),
+        ("file", DEFAULT_FILE_HOTKEY, &FALLBACK_FILE_HOTKEYS),
+    ];
+    for (action, default, fallbacks) in specs {
+        let mut candidates: Vec<String> = Vec::new();
+        candidates.push(default.to_string());
+        for fb in fallbacks {
+            candidates.push(fb.to_string());
+        }
+        let mut ok = false;
+        for candidate in candidates {
+            if apply_hotkey(app, action, &candidate).is_ok() {
+                ok = true;
+                break;
+            }
+        }
+        if !ok {
+            return Err(format!("无法注册默认快捷键：{}", hotkey_action_label(action)));
+        }
+    }
+    Ok(hotkeys_json(app))
 }
 
 fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
@@ -323,24 +406,29 @@ fn daemon_info(state: State<'_, DaemonInfo>) -> Option<String> {
 }
 
 #[tauri::command]
-fn get_hotkey(state: State<'_, HotkeyState>) -> String {
-    state
-        .0
-        .lock()
-        .ok()
-        .and_then(|g| g.clone())
-        .unwrap_or_else(|| DEFAULT_HOTKEY.to_string())
+fn get_hotkeys(app: AppHandle) -> serde_json::Value {
+    hotkeys_json(&app)
 }
 
 #[tauri::command]
-async fn set_hotkey(app: AppHandle, shortcut: String) -> Result<String, String> {
+async fn set_hotkey(app: AppHandle, action: String, shortcut: String) -> Result<String, String> {
     let s = shortcut.trim().to_string();
     if s.is_empty() {
         return Err("快捷键不能为空".to_string());
     }
+    let action = match action.as_str() {
+        "screenshot" => "screenshot",
+        "file" => "file",
+        _ => "toggle",
+    };
     // 异步命令运行在工作线程：注册/注销全局快捷键时会派发到主线程执行，避免阻塞事件循环
-    apply_hotkey(&app, &s)?;
+    apply_hotkey(&app, action, &s)?;
     Ok(s)
+}
+
+#[tauri::command]
+async fn reset_hotkeys(app: AppHandle) -> Result<serde_json::Value, String> {
+    reset_hotkeys_internal(&app)
 }
 
 #[tauri::command]
@@ -457,9 +545,25 @@ fn main() {
     tauri::Builder::default()
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        toggle_launcher(app);
+                        let action = app
+                            .state::<HotkeyState>()
+                            .0
+                            .lock()
+                            .ok()
+                            .and_then(|map| map.iter().find(|(_, (_, sc))| sc == shortcut).map(|(a, _)| a.clone()));
+                        match action.as_deref() {
+                            Some("screenshot") => {
+                                let _ = app.emit("shortcut:screenshot", ());
+                            }
+                            Some("file") => {
+                                show_window(app);
+                                let _ = app.emit("shortcut:file", ());
+                            }
+                            Some("toggle") | None => toggle_launcher(app),
+                            _ => {}
+                        }
                     }
                 })
                 .build(),
@@ -478,15 +582,16 @@ fn main() {
             notify_system,
             open_privacy_settings,
             check_permissions,
-            get_hotkey,
+            get_hotkeys,
             set_hotkey,
+            reset_hotkeys,
             set_window_mode,
             get_window_mode,
             hide_window
         ])
         .setup(|app| {
-            // 全局快捷键：读取 config.json 的 hotkey，默认 ⌥⇧Space（冲突时自动回退）
-            if let Err(err) = init_hotkey(app.handle()) {
+            // 全局快捷键：读取 config.json：唤起面板 ⌥⇧Space / 截屏 ⌥⇧S / 添加文件 ⌥⇧F（冲突时自动回退）
+            if let Err(err) = init_hotkeys(app.handle()) {
                 eprintln!("{err}");
             }
 

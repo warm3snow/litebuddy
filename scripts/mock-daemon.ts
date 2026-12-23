@@ -7,7 +7,13 @@ const providers: ProviderDetect[] = [
   { id: 'claude', displayName: 'Claude Code', installed: true, version: '2.1.356', path: '/usr/local/bin/claude', loggedIn: true, models: ['sonnet', 'opus', 'fable', 'haiku'] },
 ];
 
-let config: Config = { appearance: 'system', defaultProvider: 'codebuddy' };
+let config: Config = {
+  appearance: 'system',
+  defaultProvider: 'codebuddy',
+  hotkey: 'Alt+Shift+Space',
+  screenshotHotkey: 'Alt+Shift+S',
+  fileHotkey: 'Alt+Shift+F',
+};
 const sessions: SessionSummary[] = [];
 let memorySoul = '# LiteBuddy\n\n我是 LiteBuddy，先理解目标，再直接动手把事情做完。\n';
 let memoryEntries: MemoryEntry[] = [];

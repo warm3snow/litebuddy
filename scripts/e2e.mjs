@@ -116,16 +116,25 @@ await page.click('#appearanceBtn');
 await page.click('.ap-item[data-mode="system"]');
 assert((await page.getAttribute('html', 'data-theme')) === 'light', 'system mode follows light OS');
 
-// 快捷键设置：默认 ⌥⇧Space；录制 Shift+L 给出风险提示；恢复默认；Esc 关闭菜单
+// 快捷键设置：默认 面板 ⌥⇧Space / 截屏 ⌥⇧S / 文件 ⌥⇧F；录制 Shift+L 给出风险提示；录制截屏快捷键；恢复默认；Esc 关闭菜单
 await page.click('#hotkeyBtn');
 await page.waitForSelector('#hotkeyPop.open');
 assert((await page.locator('#hotkeyLabel').innerText()) === '⌥⇧Space', 'default hotkey shown');
+assert((await page.locator('#hotkeyScreenshotLabel').innerText()) === '⌥⇧S', 'default screenshot hotkey shown');
+assert((await page.locator('#hotkeyFileLabel').innerText()) === '⌥⇧F', 'default file hotkey shown');
+assert((await page.getAttribute('#btnShot', 'title')).includes('⌥⇧S'), 'screenshot button title shows shortcut');
+assert((await page.getAttribute('#btnFile', 'title')).includes('⌥⇧F'), 'file button title shows shortcut');
 await page.click('#hotkeyRecord');
 await page.keyboard.press('Shift+L');
 await page.waitForFunction(() => document.getElementById('hotkeyLabel')?.textContent === '⇧L');
 assert((await page.locator('#hotkeyHint').innerText()).includes('注意'), 'risky shift+letter hint shown');
+await page.click('.hk-rec-btn[data-action="screenshot"]');
+await page.keyboard.press('Meta+Shift+9');
+await page.waitForFunction(() => document.getElementById('hotkeyScreenshotLabel')?.textContent === '⇧⌘9');
 await page.click('#hotkeyReset');
 await page.waitForFunction(() => document.getElementById('hotkeyLabel')?.textContent === '⌥⇧Space');
+await page.waitForFunction(() => document.getElementById('hotkeyScreenshotLabel')?.textContent === '⌥⇧S');
+await page.waitForFunction(() => document.getElementById('hotkeyFileLabel')?.textContent === '⌥⇧F');
 await page.keyboard.press('Escape');
 assert((await page.locator('#hotkeyPop.open').count()) === 0, 'Esc closes hotkey popover');
 
