@@ -83,8 +83,10 @@ svg{display:block}
   padding:8px 10px 8px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(20,19,17,.5);
 }
 .desktop-hint kbd{font:inherit;padding:2px 6px;border-radius:5px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:var(--ink-dim)}
-#summonBtn{padding:5px 10px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font:500 11.5px var(--sans);transition:background .15s}
-#summonBtn:hover{background:rgba(255,122,69,.24)}
+#summonBtn,#demoNotify{padding:5px 10px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font:500 11.5px var(--sans);transition:background .15s}
+#summonBtn:hover,#demoNotify:hover{background:rgba(255,122,69,.24)}
+#demoNotify{background:rgba(255,255,255,.05);color:var(--muted)}
+#demoNotify:hover{background:rgba(255,255,255,.1);color:var(--ink)}
 
 /* ---------- stage + panel ---------- */
 .stage{
@@ -100,7 +102,7 @@ svg{display:block}
   border:1px solid var(--line);border-radius:20px;overflow:hidden;
   box-shadow:0 34px 90px -24px rgba(0,0,0,.85), 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);
   transition:width .38s cubic-bezier(.2,.8,.2,1), height .38s cubic-bezier(.2,.8,.2,1), opacity .25s, transform .25s;
-  animation:panelIn .42s cubic-bezier(.2,.9,.25,1) both;
+  animation:panelIn .42s cubic-bezier(.2,.9,.25,1) backwards;
 }
 @keyframes panelIn{from{opacity:0;transform:translateY(-14px) scale(.975)}to{opacity:1;transform:none}}
 .panel.expanded{width:min(1080px,calc(100vw - 48px));height:calc(100vh - 88px);max-height:none}
@@ -262,6 +264,54 @@ svg{display:block}
 .drop-overlay span{font:11px var(--mono);color:var(--muted)}
 .panel.drag-over .drop-overlay{opacity:1}
 
+/* high-risk confirmation card (only for risky actions) */
+.perm{border:1px solid rgba(255,122,69,.42);background:linear-gradient(180deg,rgba(255,122,69,.1),rgba(255,122,69,.035));border-radius:14px;padding:12px 13px;margin-bottom:12px;animation:permGlow 2.4s ease-in-out infinite}
+@keyframes permGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,122,69,0)}50%{box-shadow:0 0 0 4px rgba(255,122,69,.08)}}
+.perm-top{display:flex;align-items:center;gap:7px;margin-bottom:8px}
+.perm-ico{width:17px;height:17px;border-radius:50%;background:var(--accent);color:#1a0f08;font:700 11px/17px var(--mono);text-align:center;flex:none}
+.perm-heading{font-size:12.5px;font-weight:600;color:#ffd9c7}
+.perm-tool{margin-left:auto;font:10.5px var(--mono);color:var(--accent)}
+.perm-title{font-size:13.5px;line-height:1.55;color:var(--ink);margin-bottom:7px}
+.perm-target{font:11.5px/1.6 var(--mono);color:var(--ink-dim);padding:7px 9px;border-radius:8px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.06);word-break:break-word;white-space:pre-wrap}
+.perm-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.pbtn{padding:6px 12px;border-radius:8px;font-size:12.5px;font-weight:500;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:var(--ink-dim);transition:background .15s,color .15s,border-color .15s,transform .1s}
+.pbtn:hover{background:rgba(255,255,255,.1);color:var(--ink)}
+.pbtn:active{transform:scale(.97)}
+.pbtn.primary{background:var(--accent);border-color:var(--accent);color:#1a0f08}
+.pbtn.primary:hover{background:#ff8c5e}
+.pbtn.ghost{color:var(--muted)}
+.pbtn.ghost:hover{color:var(--danger);border-color:rgba(255,107,107,.4);background:rgba(255,107,107,.08)}
+.perm-resolved{display:flex;align-items:center;gap:7px;font:11.5px/1.5 var(--mono);color:var(--muted);margin-bottom:11px}
+.perm-resolved span{color:var(--ok)}
+.perm-resolved.deny span{color:var(--danger)}
+.step.waiting .step-ico{color:var(--warn);background:rgba(255,209,102,.1)}
+.step.waiting .step-state{color:var(--warn)}
+
+/* top-right notifications */
+.toast-stack{position:fixed;top:40px;right:16px;z-index:100;display:flex;flex-direction:column;gap:10px;width:min(336px,calc(100vw - 32px));pointer-events:none}
+.toast{pointer-events:auto;position:relative;background:rgba(26,24,22,.94);backdrop-filter:blur(26px) saturate(140%);-webkit-backdrop-filter:blur(26px) saturate(140%);border:1px solid rgba(255,255,255,.11);border-radius:16px;padding:12px 14px 13px;box-shadow:0 18px 50px -12px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.06);animation:toastIn .34s cubic-bezier(.2,.9,.25,1) both}
+.toast.out{animation:toastOut .26s ease both}
+@keyframes toastIn{from{opacity:0;transform:translateX(24px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes toastOut{to{opacity:0;transform:translateX(24px) scale(.97)}}
+.toast.approve{border-color:rgba(255,122,69,.5);background:linear-gradient(180deg,rgba(46,31,23,.96),rgba(26,24,22,.96))}
+.toast.done{border-color:rgba(125,220,154,.28)}
+.toast-head{display:flex;align-items:center;gap:7px;margin-bottom:7px}
+.toast-logo{width:18px;height:18px;border-radius:6px;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#1a0f08;flex:none}
+.toast-app{font-size:12px;font-weight:600;color:var(--ink)}
+.toast-kind{margin-left:auto;font:500 10px var(--mono);letter-spacing:.3px;color:var(--muted);padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.06)}
+.toast.approve .toast-kind{color:var(--accent);background:var(--accent-soft)}
+.toast.done .toast-kind{color:var(--ok);background:rgba(125,220,154,.12)}
+.toast-x{position:absolute;top:10px;right:10px;width:20px;height:20px;border-radius:6px;color:var(--faint);font-size:13px;line-height:1;display:none}
+.toast.approve .toast-x{display:inline-flex;align-items:center;justify-content:center}
+.toast.approve .toast-kind{margin-right:24px}
+.toast-x:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+.toast-main{cursor:pointer}
+.toast-title{font-size:13px;font-weight:600;color:var(--ink);line-height:1.45;margin-bottom:3px}
+.toast-body{font:11.5px/1.55 var(--mono);color:var(--muted);word-break:break-word;white-space:pre-wrap}
+.toast.done .toast-title{color:#e9f7ee}
+.toast-actions{display:flex;gap:7px;margin-top:10px}
+.toast-actions .pbtn{flex:1;text-align:center;padding:6px 8px}
+
 /* responsive */
 @media (max-width:760px){
   .gw,.desktop-hint{display:none}
@@ -309,8 +359,12 @@ svg{display:block}
   <div class="desktop-hint">
     <span>按 <kbd>⌥</kbd><kbd>Space</kbd> 唤起 LiteBuddy</span>
     <button id="summonBtn" type="button">唤起面板</button>
+    <button id="demoNotify" type="button">演示提醒</button>
   </div>
 </div>
+
+<!-- 右上角提醒 -->
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <!-- ============ 智能体悬浮面板 ============ -->
 <div class="stage" id="stage">
@@ -488,7 +542,7 @@ svg{display:block}
         <footer class="composer">
           <div class="att-queue" id="attQueue"></div>
           <div class="input-wrap">
-            <textarea id="input" rows="1" placeholder="让 LiteBuddy 帮你做点什么…（试试：帮我打开备忘录，新建一条今天待办）"></textarea>
+            <textarea id="input" rows="1" placeholder="让 LiteBuddy 帮你做点什么…（试试：打开备忘录新建待办，或：清理下载目录里的旧安装包）"></textarea>
             <button class="tool-btn" id="btnShot" type="button" title="截取屏幕">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2M9 9h6v6H9z"/></svg>
             </button>
@@ -660,8 +714,8 @@ function appendStep(stepsBox, { code, title, meta = '', detail = '' }){
   return {
     node: n,
     setMeta(m){ n.querySelector('.step-meta').textContent = m; },
-    done(m){ n.classList.remove('running'); n.classList.add('done'); if (m) this.setMeta(m); n.querySelector('.step-state').textContent = '✓'; },
-    denied(m){ n.classList.remove('running'); n.classList.add('denied'); if (m) this.setMeta(m); n.querySelector('.step-state').textContent = '✕'; }
+    done(m){ n.classList.remove('running', 'waiting'); n.classList.add('done'); if (m) this.setMeta(m); n.querySelector('.step-state').textContent = '✓'; },
+    denied(m){ n.classList.remove('running', 'waiting'); n.classList.add('denied'); if (m) this.setMeta(m); n.querySelector('.step-state').textContent = '✕'; }
   };
 }
 
@@ -712,6 +766,127 @@ function guessApp(text){
     app: 'Numbers', kind: 'doc',
     stepTitle: '打开 Numbers 并填入摘要', action: '点击 4 次 · 输入 26 格'
   };
+}
+
+/* ---------- 高风险识别与确认 ---------- */
+function isHighRisk(text){
+  return /删除|清理|清空|安装|卸载|终端|命令|sudo|格式化|覆盖|批量|rm\s/.test(text);
+}
+
+function permCardHtml({ tool, title, target, detail = '' }){
+  return `<div class="perm">
+    <div class="perm-top">
+      <span class="perm-ico">!</span>
+      <span class="perm-heading">高风险操作 · 需要你的确认</span>
+      <span class="perm-tool">${esc(tool)}</span>
+    </div>
+    <div class="perm-title">${esc(title)}</div>
+    <div class="perm-target">${esc(target)}</div>
+    ${detail ? `<div class="toast-body" style="margin-top:7px">${esc(detail)}</div>` : ''}
+    <div class="perm-actions">
+      <button class="pbtn primary" type="button" data-act="allow">允许执行</button>
+      <button class="pbtn ghost" type="button" data-act="deny">拒绝</button>
+    </div>
+  </div>`;
+}
+
+/* ---------- 右上角提醒 ---------- */
+const toastStack = $('#toastStack');
+
+function pushToast({ kind = 'done', title, body = '', actions = [], autoDismiss = 0, mainClick = null }){
+  const node = document.createElement('div');
+  node.className = 'toast ' + kind;
+  const logo = `<span class="toast-logo"><svg width="10" height="10" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg></span>`;
+  const kindText = kind === 'approve' ? '需要确认' : kind === 'error' ? '出错' : '已完成';
+  node.innerHTML = `
+    <div class="toast-head">
+      ${logo}<span class="toast-app">LiteBuddy</span>
+      <span class="toast-kind">${kindText}</span>
+    </div>
+    ${kind === 'approve' ? '<button class="toast-x" type="button" title="收起">×</button>' : ''}
+    <div class="toast-main">
+      <div class="toast-title">${esc(title)}</div>
+      ${body ? `<div class="toast-body">${esc(body)}</div>` : ''}
+    </div>
+    ${actions.length ? `<div class="toast-actions">${actions.map((a, i) =>
+      `<button class="pbtn ${a.primary ? 'primary' : ''} ${a.ghost ? 'ghost' : ''}" type="button" data-a="${i}">${esc(a.label)}</button>`).join('')}</div>` : ''}`;
+  toastStack.append(node);
+
+  let closed = false;
+  const handle = {
+    node,
+    close(){
+      if (closed) return;
+      closed = true;
+      node.classList.add('out');
+      setTimeout(() => node.remove(), 260);
+    }
+  };
+
+  if (mainClick) {
+    $('.toast-main', node).addEventListener('click', () => { mainClick(); handle.close(); });
+  }
+  const xBtn = $('.toast-x', node);
+  if (xBtn) xBtn.addEventListener('click', () => handle.close());
+  $$('[data-a]', node).forEach(b => b.addEventListener('click', () => {
+    const a = actions[Number(b.dataset.a)];
+    if (a && a.onClick) a.onClick();
+    if (!a || a.close !== false) handle.close();
+  }));
+
+  if (autoDismiss > 0) {
+    setTimeout(() => { if (toastStack.contains(node)) handle.close(); }, autoDismiss);
+  }
+  return handle;
+}
+
+function notifyDone(title, body){
+  return pushToast({
+    kind: 'done', title, body, autoDismiss: 6000,
+    mainClick: () => { stage.classList.remove('hidden'); scrollBottom(false); }
+  });
+}
+
+async function askHighRisk({ slot, tool, title, target, detail }){
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = permCardHtml({ tool, title, target, detail });
+    const card = wrap.firstElementChild;
+    slot.append(card);
+    scrollBottom();
+
+    let settled = false;
+    let toast = null;
+    const decide = (act) => {
+      if (settled) return;
+      settled = true;
+      const resolved = document.createElement('div');
+      resolved.className = 'perm-resolved' + (act === 'deny' ? ' deny' : '');
+      resolved.innerHTML = `<span>${act === 'allow' ? '✓' : '✕'}</span>${act === 'allow' ? '已允许' : '已拒绝'}：${esc(tool)} · ${esc(title)}`;
+      card.replaceWith(resolved);
+      if (toast) toast.close();
+      scrollBottom();
+      resolve(act);
+    };
+
+    $$('[data-act]', card).forEach(b => b.addEventListener('click', () => decide(b.dataset.act)));
+
+    toast = pushToast({
+      kind: 'approve',
+      title: '需要你确认一项高风险操作',
+      body: `${title}\n${target}`,
+      actions: [
+        { label: '允许执行', primary: true, onClick: () => decide('allow') },
+        { label: '拒绝', ghost: true, onClick: () => decide('deny') }
+      ],
+      mainClick: null
+    });
+    // 点击提醒正文定位到对话里的确认卡片
+    $('.toast-main', toast.node).addEventListener('click', () => {
+      stage.classList.remove('hidden');
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  });
 }
 
 async function typeText(node, text, speed = 16){
@@ -770,26 +945,57 @@ async function runTask(text, atts){
   await wait(850);
   s2.done('找到 4 个来源 · 2 个高可信');
 
-  /* 3. 电脑操作：直接执行，不打断用户 */
-  const g = guessApp(text);
-  const s3 = appendStep(stepsBox, { code: 'cpu', title: g.stepTitle, meta: 'computer_use · 进行中' });
-  stepCount++;
-  scrollBottom();
-  await wait(700);
-  s3.done(g.action);
-  answerSlot.insertAdjacentHTML('beforeend', liveCardHtml(g.kind));
-  scrollBottom();
-  await wait(1000);
-  const isNote = g.kind === 'note';
-  const s4 = appendStep(stepsBox, {
-    code: isNote ? 'cpu' : 'brw',
-    title: isNote ? '保存备忘录并同步 iCloud' : '更新飞书文档',
-    meta: isNote ? 'computer_use · 进行中' : 'browser_use · 进行中'
-  });
-  stepCount++;
-  scrollBottom();
-  await wait(900);
-  s4.done(isNote ? '已保存到 iCloud · 可在手机上查看' : '在「Q4 复盘」末尾追加总结段落');
+  const risky = isHighRisk(text);
+  let denied = false;
+  let summary = '';
+
+  if (risky) {
+    /* 3a. 高风险操作：等待用户确认（对话内卡片 + 右上角提醒） */
+    const cmd = 'rm -rf ~/Downloads/old-installer.dmg ~/Downloads/*.pkg';
+    const sRisk = appendStep(stepsBox, { code: 'sh', title: '清理下载目录中的旧安装包', meta: 'shell · 等待确认', detail: cmd });
+    sRisk.node.classList.remove('running');
+    sRisk.node.classList.add('waiting');
+    stepCount++;
+    scrollBottom();
+    const act = await askHighRisk({
+      slot: answerSlot,
+      tool: 'shell',
+      title: '将删除下载目录中的 2 个旧安装包，此操作不可撤销。',
+      target: cmd,
+      detail: '仅删除 ~/Downloads 下的 old-installer.dmg 与 *.pkg；不会触碰 ~/.litebuddy。'
+    });
+    if (act === 'deny') {
+      denied = true;
+      sRisk.denied('已拒绝 · 未执行');
+      summary = '高风险操作已取消，未删除任何文件';
+    } else {
+      sRisk.done('已执行 · 释放 412 MB');
+      summary = '旧安装包已清理 · 释放 412 MB';
+    }
+    await wait(450);
+  } else {
+    /* 3b. 常规电脑操作：直接执行，不打断用户 */
+    const g = guessApp(text);
+    const s3 = appendStep(stepsBox, { code: 'cpu', title: g.stepTitle, meta: 'computer_use · 进行中' });
+    stepCount++;
+    scrollBottom();
+    await wait(700);
+    s3.done(g.action);
+    answerSlot.insertAdjacentHTML('beforeend', liveCardHtml(g.kind));
+    scrollBottom();
+    await wait(1000);
+    const isNote = g.kind === 'note';
+    const s4 = appendStep(stepsBox, {
+      code: isNote ? 'cpu' : 'brw',
+      title: isNote ? '保存备忘录并同步 iCloud' : '更新飞书文档',
+      meta: isNote ? 'computer_use · 进行中' : 'browser_use · 进行中'
+    });
+    stepCount++;
+    scrollBottom();
+    await wait(900);
+    s4.done(isNote ? '已保存到 iCloud · 可在手机上查看' : '在「Q4 复盘」末尾追加总结段落');
+    summary = isNote ? '备忘录已写入 1 条待办' : 'Numbers 摘要表已生成';
+  }
 
   /* 4. 收尾状态 */
   runIco.innerHTML = '<span class="run-ok">✓</span>';
@@ -804,20 +1010,41 @@ async function runTask(text, atts){
   const stream = $('.stream', answer);
   scrollBottom();
 
-  const b1 = isNote
-    ? '在备忘录中新建「今天待办」并写入 3 条'
-    : '在 Numbers 中新建「摘要」表并写入 3 行关键指标';
-  const b2 = isNote
-    ? '已保存到 iCloud，可随时在手机上查看'
-    : '已在飞书文档「Q4 复盘」末尾追加总结段落';
-  const followUp = isNote
-    ? '需要我顺手设一个下午 3 点的提醒吗？'
-    : '需要我把表格再导出成 PDF 吗？';
-
-  const reply = `已按你的要求处理：「${short}」\n\n- ${b1}\n- ${b2}\n- 全程都在 LiteBuddy 内完成，没有切换应用\n\n${followUp}`;
-  await typeText(stream, reply, 16);
-
-  answer.innerHTML = `<p>已按你的要求处理：「${esc(short)}」</p>
+  const isNote = guessApp(text).kind === 'note';
+  let reply, answerHtml;
+  if (risky) {
+    reply = denied
+      ? `好的，删除旧安装包这一步我先跳过了。\n\n- 已定位 2 个候选文件，未删除任何东西\n- 该操作被标为高风险：不可撤销\n\n需要的话可以换个更保守的方式，比如先移到废纸篓。`
+      : `已按你的要求处理：「${short}」\n\n- 已删除 ~/Downloads 下的 2 个旧安装包，释放 412 MB\n- 未触及 ~/.litebuddy 内的任何文件\n- 全程都在 LiteBuddy 内完成，没有切换应用`;
+    answerHtml = denied
+      ? `<p>好的，删除旧安装包这一步我先跳过了。</p>
+         <ul>
+           <li>已定位 2 个候选文件，<strong>未删除任何东西</strong></li>
+           <li>该操作被标为高风险：不可撤销</li>
+         </ul>
+         <p>需要的话可以换个更保守的方式，比如先移到废纸篓。</p>`
+      : `<p>已按你的要求处理：「${esc(short)}」</p>
+         <ul>
+           <li>已删除 <strong>~/Downloads</strong> 下的 2 个旧安装包，释放 412 MB</li>
+           <li>未触及 <strong>~/.litebuddy</strong> 内的任何文件</li>
+           <li>全程都在 LiteBuddy 内完成，没有切换应用</li>
+         </ul>
+         <div class="sources">
+           <span class="src"><i></i>shell · 已确认</span>
+           <span class="src"><i></i>下载目录 · 2 个文件</span>
+         </div>`;
+  } else {
+    const b1 = isNote
+      ? '在备忘录中新建「今天待办」并写入 3 条'
+      : '在 Numbers 中新建「摘要」表并写入 3 行关键指标';
+    const b2 = isNote
+      ? '已保存到 iCloud，可随时在手机上查看'
+      : '已在飞书文档「Q4 复盘」末尾追加总结段落';
+    const followUp = isNote
+      ? '需要我顺手设一个下午 3 点的提醒吗？'
+      : '需要我把表格再导出成 PDF 吗？';
+    reply = `已按你的要求处理：「${short}」\n\n- ${b1}\n- ${b2}\n- 全程都在 LiteBuddy 内完成，没有切换应用\n\n${followUp}`;
+    answerHtml = `<p>已按你的要求处理：「${esc(short)}」</p>
        <ul>
          <li>${esc(b1)}</li>
          <li>${esc(b2)}</li>
@@ -828,7 +1055,13 @@ async function runTask(text, atts){
          <span class="src"><i></i>网页来源 · 4</span>
          <span class="src"><i></i>${isNote ? '备忘录 · 今天待办' : 'Numbers · Q4 摘要'}</span>
        </div>`;
+  }
+  await typeText(stream, reply, 16);
+  answer.innerHTML = answerHtml;
   scrollBottom();
+
+  /* 6. 右上角完成提醒 */
+  notifyDone('任务完成', summary);
 }
 
 async function send(){
@@ -886,6 +1119,21 @@ function toggleStage(){
   }
 }
 $('#summonBtn').addEventListener('click', toggleStage);
+$('#demoNotify').addEventListener('click', () => {
+  notifyDone('任务完成', '已整理 Q4 复盘并更新飞书文档');
+  setTimeout(() => {
+    pushToast({
+      kind: 'approve',
+      title: '需要你确认一项高风险操作',
+      body: '将删除下载目录中的 2 个旧安装包\nrm -rf ~/Downloads/old-installer.dmg',
+      autoDismiss: 5000,
+      actions: [
+        { label: '允许执行', primary: true, onClick: () => notifyDone('任务完成', '旧安装包已清理 · 释放 412 MB') },
+        { label: '拒绝', ghost: true, onClick: () => notifyDone('任务完成', '高风险操作已取消') }
+      ]
+    });
+  }, 800);
+});
 window.addEventListener('keydown', e => {
   if (e.altKey && (e.code === 'Space' || e.key === ' ')) {
     e.preventDefault();

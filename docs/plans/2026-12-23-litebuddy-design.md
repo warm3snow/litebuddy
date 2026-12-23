@@ -10,7 +10,8 @@
 - 常驻菜单栏的悬浮面板（`⌥Space` 唤起，可展开为完整窗口），不跳出即可完成其他 App 的打开与操作。
 - 一站式能力：文件系统读写、截图/拖拽文件进对话框、computer use、browser use、联网搜索与 research。
 - 轻量：Tauri 壳 + 单守护进程 + 单个 Swift 辅助二进制 + 一个 stdio MCP server；无重型数据库（bun:sqlite 单文件）、无常驻浏览器服务（按需启动）。
-- **零权限打扰**：界面里没有权限侧栏、没有授权开关、不弹确认卡片；所有操作默认自动执行，自保持在 `~/.litebuddy` 工作区内（上传文件、生成产物、会话数据都在这里），仅靠硬规则静默拦截真正危险的操作并写入内部审计日志。
+- **权限隐式 + 高风险确认**：界面里没有权限侧栏或开关；常规操作自动执行，自保持在 `~/.litebuddy` 工作区内（上传文件、生成产物、会话数据都在这里），仅靠硬规则静默拦截真正危险的操作；只有识别到**高风险操作**（删除/覆盖外部文件、安装/卸载、系统级命令、批量修改等）时才在对话内显示确认卡片并在右上角提醒，由用户允许或拒绝。
+- **右上角提醒**：任务完成、需要用户确认高风险操作、任务出错时，在屏幕右上角弹出提醒卡片；面板隐藏时同样可见，点击可唤起面板并定位到对应对话/卡片（同时支持 macOS 系统通知）。
 - **多 Agent 可切换**：首版支持 CodeBuddy / Claude Code / Codex / Gemini CLI，同一套 UI、工具与工作区；直接驱动本机已登录的 CLI，不依赖各家 Agent SDK。
 
 **非目标**
@@ -37,8 +38,10 @@
 │ ProviderRegistry（一个 agent 一个描述文件：启动参数 / 流解析 / hook / resume）    │
 │   codebuddy · claude · codex · gemini ·（后续：qoder / qwen-code / cursor …）     │
 │ SessionManager ── 每轮 spawn 一次 CLI 进程，解析 stdout JSONL → 统一 AgentEvent   │
-│ PolicyGuard ◀── /hook/:provider（各家原生 hook 回调：工具事件 + 静默策略判定）    │
-│             ◀── /mcp/authorize（litebuddy-mcp 工具执行前的静默策略判定）          │
+│ PolicyGuard ◀── /hook/:provider（各家原生 hook 回调：工具事件 + 策略判定 allow/deny/confirm）│
+│             ◀── /mcp/authorize（litebuddy-mcp 工具执行前的策略判定）               │
+│ ApprovalQueue ── 高风险操作挂起等待用户确认，结果回传 hook / MCP                   │
+│ Notifier ── 任务完成 / 需要确认 / 出错 → 右上角提醒（WS notify + 系统通知）         │
 │ 存储: ~/.litebuddy/ （config.json · workspace/ · uploads/ · outputs/ · sessions.db · audit.jsonl）│
 └──────────┬────────────────────────────────────┬─────────────────────────────┘
            │ spawn: codebuddy / claude /        │ HTTP 127.0.0.1（随机端口 + token）
@@ -63,7 +66,7 @@
   - 统一 WebSocket 协议与统一事件模型（`AgentEvent`），前端完全感知不到底层跑的是哪家。
 - 系统操作用 Swift helper 而非 shell 拼命令：macOS 的辅助功能（AXUIElement）与输入事件（CGEvent）只有原生 API 稳定可靠，单二进制无运行时依赖。
 - 工具层用独立 **stdio MCP server** 而不是 SDK 的进程内自定义工具：MCP 是各家 CLI 都支持的通用扩展点，这样同一份 `computer_*` / `browser_*` 工具对所有 provider 生效。
-- 权限选择隐式化：所有用户数据与产物收敛在 `~/.litebuddy` 内，策略判定在 daemon 内自动完成，前端不暴露权限模型，保持界面极简。
+- 权限选择隐式化：所有用户数据与产物收敛在 `~/.litebuddy` 内，策略判定在 daemon 内自动完成，前端不暴露权限模型，保持界面极简；只有高风险操作才触发一次确认。
 
 ## 3. 多 Agent 接入（参考 Orca，不使用各家 SDK）
 
@@ -124,17 +127,17 @@ export interface AgentProvider {
 - **版本漂移防御**：`parseLine` 采用宽容解析（未知事件忽略、未知 item 类型降级成通用 tool step）；每个 provider 有 `fixtures/<provider>/*.jsonl` 回归测试；CLI 版本变化导致解析失败时降级显示原始文本而非崩溃。
 - 首版不做的 agent：只有 TUI 交互模式、没有 headless JSON 流也不支持 hook/MCP 的 CLI（或需要 PTY 抓屏的），不纳入；接入门槛写进 README。
 
-### 3.3 事件归口与自动策略（无人工审批）
+### 3.3 事件归口与策略判定（隐式放行 + 高风险确认）
 
-litebuddy 不弹权限确认，但 hook 仍然保留：用来自动放行/拦截 + 补全时间线事件（步骤开始/结束、工具结果）。各家 CLI 的权限交互方式不同，统一由 daemon 的 **hook 端点**处理：
+litebuddy 只在识别到高风险操作时才请求用户确认，其余一律自动放行。hook 仍然保留：用于策略判定 + 补全时间线事件（步骤开始/结束、工具结果）。各家 CLI 的权限交互方式不同，统一由 daemon 的 **hook 端点**处理：
 
 - daemon 启动时起本地 HTTP 端点 `http://127.0.0.1:<port>/hook/:provider`（带启动 token），并生成 `~/.litebuddy/agent-hooks/<provider>-hook.sh`（把 stdin 的 hook payload POST 给 daemon，把 daemon 返回的 JSON 打到 stdout）。
 - 每个 provider 用**隔离的配置注入**挂 hook，不污染用户自己的全局设置：
-  - **Claude / CodeBuddy**：写临时 settings 文件，`hooks.PreToolUse` + `hooks.PostToolUse` + `hooks.PermissionRequest` 指向 hook 脚本，用 `--settings <file>` 传入。PreToolUse 决策格式（CodeBuddy 文档已确认，Claude 兼容）：`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow|deny","permissionDecisionReason":"…"}}`；daemon 立即返回 `allow`（默认）或 `deny`（命中硬规则），不阻塞等待用户。
+  - **Claude / CodeBuddy**：写临时 settings 文件，`hooks.PreToolUse` + `hooks.PostToolUse` + `hooks.PermissionRequest` 指向 hook 脚本，用 `--settings <file>` 传入。PreToolUse 决策格式（CodeBuddy 文档已确认，Claude 兼容）：`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow|deny","permissionDecisionReason":"…"}}`；daemon 按 `PolicyGuard` 结果即时返回 `allow` / `deny`，仅 `confirm`（高风险）时挂起等待用户确认（hook 脚本 `curl --max-time 600`，卡片允许/拒绝后返回对应决策）。
   - **Codex**：用隔离 `CODEX_HOME` 挂 `[hooks]`；无法被 hook 拦截的动作由 sandbox 档位兜底；备选 `codex app-server` JSON-RPC。
-  - **Gemini**：用隔离的 `GEMINI_CONFIG_DIR` 写 hooks（`BeforeTool` / `AfterTool`），`--approval-mode default`，hook 同样即时返回放行或阻止。
-- **MCP 工具自判定**：`litebuddy-mcp` 的每个工具在执行前调用 daemon `/mcp/authorize`，daemon 用同一套 `PolicyGuard` 即时返回 allow/deny；不依赖各家 hook 的差异。同时把 `mcp__litebuddy__*` 在 agent 原生层自动放行，避免出现各家 CLI 自己的确认提示。
-- 所有判定写 `audit.jsonl`（内部日志，不在 UI 展示），附 `provider` 字段。
+  - **Gemini**：用隔离的 `GEMINI_CONFIG_DIR` 写 hooks（`BeforeTool` / `AfterTool`），`--approval-mode default`，hook 同样按 `PolicyGuard` 结果返回。
+- **MCP 工具自判定**：`litebuddy-mcp` 的每个工具在执行前调用 daemon `/mcp/authorize`，daemon 用同一套 `PolicyGuard` 判定并返回 allow / deny；命中 `confirm` 时同样经 `ApprovalQueue` 等待用户在对话卡片或右上角提醒中确认。同时把 `mcp__litebuddy__*` 在 agent 原生层自动放行，避免出现各家 CLI 自己的确认提示。
+- 所有判定写 `audit.jsonl`（内部日志，不在 UI 展示），附 `provider`、`decision`（`allow` / `deny`）、`source`（`auto` / `hard-rule` / `user` / `timeout`）。
 
 ### 3.4 会话、历史与附件
 
@@ -202,28 +205,48 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 
 优先复用各 CLI 自带检索与子代理能力（WebSearch/WebFetch/Agent/Task/Skill）；不具备的 provider 由 `browser_*` 工具兜底。litebuddy 不重复实现搜索。
 
-## 5. 隐式策略（无用户选择）
+## 5. 隐式策略 + 高风险确认 + 右上角提醒
 
-**原则**：不打扰用户。没有权限侧栏、没有开关、没有确认卡片、没有会话授权；用户和智能体的数据都在 `~/.litebuddy` 内闭环，其余操作按任务需要自动放行，只有硬规则会静默拒绝。
+**原则**：不打扰用户。没有权限侧栏、没有开关、没有会话授权；用户和智能体的数据都在 `~/.litebuddy` 内闭环（区内读写/删除全部自动放行）。只有三类结果：`allow`（自动放行）、`deny`（硬规则静默拒绝）、`confirm`（高风险，必须用户确认）。
 
-### 5.1 默认判定
+### 5.1 PolicyGuard 判定
 
 `PolicyGuard.decide({provider, tool, input, sessionId, cwd})`（hook 端点与 `/mcp/authorize` 共用）：
 
-1. **硬规则拒绝**（静默，返回可读原因给模型，不告知用户）：
+1. **硬规则拒绝**（静默，不打扰用户，把原因返回给模型）：
    - `ComputerUse` 内置工具（应走 `computer_*`）。
-   - shell 类（`Bash/PowerShell/command_execution/run_shell_command/exec_command`）命令匹配：`sudo`、`rm -rf /`、`rm -rf ~`、`curl … | sh/bash`、`chmod/chown` 系统路径、写 `/etc`、`/System`、`/usr`、`~/.ssh`、`~/.codebuddy` 凭据文件等不可逆或凭据相关操作。
+   - shell 类（`Bash/PowerShell/command_execution/run_shell_command/exec_command`）命令匹配：`sudo`、`rm -rf /`、`rm -rf ~`、`curl … | sh/bash`、`wget … | sh/bash`、写 `/etc`、`/System`、`/usr`、`~/.ssh`、`~/.codebuddy` 凭据文件等不可逆或凭据相关操作。
    - 写/改类（`Write/Edit/file_change/apply_patch`）路径落在 `~/.ssh`、`/System`、`/usr`、`/etc`、`~/.litebuddy` 以外的其他 App 配置目录。
-   - `computer_*` / `browser_*` 工具输入参数明显越界（如 URL 非 http/https、脚本注入类）。
-2. **其余全部自动放行**（包括：文件读写、shell 常规命令、Web 搜索、开 App、点击/输入、浏览器操作、`fs.write`、删除 `~/.litebuddy` 工作区内的文件）。
-3. 所有决策写 `audit.jsonl`：`{ts, sessionId, provider, tool, summary, decision:'allow'|'deny', source:'auto'|'hard-rule'}`（内部日志，仅用于排查，不做 UI）。
-4. 若未来需要更强的约束，只放在 `config.json` 的 `policy.extraDeny`（按工具名/命令正则追加拒绝规则），不暴露到界面。
+   - `browser_*` 的 URL 非 `https?://`（`about:` 除外）。
+2. **高风险 → 需要用户确认**（`{decision:'confirm', source:'high-risk', reason, summary}`）：
+   - shell 类：删除/移动/覆盖类操作（`rm`、`mv`、`dd`、`truncate`、`> 文件`）目标路径不在 `~/.litebuddy` 内；`rm -rf` 目标不在 `~/.litebuddy` 内；`rm -rf ~` / `rm -rf /` 属硬规则。
+   - shell 类：安装/卸载/系统级操作（`brew install|uninstall`、`npm/pnpm/bun install -g`、`pip install`、`kill/pkill`、`launchctl`、`chmod/chown`、`defaults write`、`git reset --hard`、`git clean -fd`）。
+   - 写类：修改/覆盖 `~/.litebuddy` 之外的已存在文件（如用户桌面原文件、其他 App 文档）；在 `~/.litebuddy` 内的新建/修改/删除自动放行。
+   - `computer_*`：打开或操作系统设置/终端/钥匙串等敏感 App；其他 App 的打开/聚焦/点击/输入/截图自动放行。
+   - `browser_*`：点击/提交的页面元素文案或 URL 命中支付、下单、删除、发布类关键词（`支付|付款|下单|删除|发布|submit order|pay|delete|publish`）。
+3. **其余全部自动放行**（`{decision:'allow', source:'auto'}`）：文件读取、`~/.litebuddy` 内读写删、常规 shell 命令、Web 搜索、App 打开/点击/输入、浏览器常规操作等。
+4. 所有判定写 `audit.jsonl`：`{ts, sessionId, provider, tool, summary, decision:'allow'|'deny', source:'auto'|'high-risk-user'|'high-risk-timeout'|'hard-rule'}`（内部日志，仅用于排查，不做 UI）。
+5. 若未来需要更强的约束，只放在 `config.json` 的 `policy.extraDeny`（按工具名/命令正则追加拒绝规则），不暴露到界面。
 
-### 5.2 编码回传
+### 5.2 高风险确认流程
 
-- hook 端点：allow 时返回各 provider 的允许决策（Claude/CodeBuddy 的 `hookSpecificOutput.permissionDecision: allow`），deny 时返回 `deny` + 原因。
-- `/mcp/authorize`：返回 `{allow, reason?}`；`litebuddy-mcp` 拒绝时给模型返回工具错误文本，不弹任何 UI。
-- 前端没有 `approval.*`、没有 `perms.*` 消息类型。
+- `PolicyGuard` 返回 `confirm` 时，daemon 生成审批项 `{id, sessionId, provider, tool, title, target, detail, createdAt}`，入队 `ApprovalQueue`：
+  - WS 推送 `approval.request` → 前端在对话流中插入确认卡片（`允许执行 / 拒绝`）**并**在右上角弹出常驻提醒卡片（同样带 `允许执行 / 拒绝`），两处任一操作都等价。
+  - 等待期间对应 hook 请求 / MCP 调用挂起（Claude/CodeBuddy hook 脚本 `curl --max-time 600`；MCP 的 HTTP 请求同样长超时）。
+  - `approval.respond {id, action:'allow'|'deny'}` → 推送 `approval.resolved`；若选 `deny`，hook 返回 `deny` + 原因、MCP 返回工具错误文本，模型可继续其余步骤。
+  - 用户取消运行 / 会话结束 → 自动拒绝并清理；挂起超过 10 分钟 → 自动拒绝（`high-risk-timeout`）并推送提醒结果。
+  - 面板隐藏时提醒卡片仍在右上角常驻；重连后 `pending()` 补发未处理的 `approval.request`。
+- 确认只需要一次：允许后该次调用放行；不提供“永久允许”开关，保持权限模型极简。
+
+### 5.3 右上角提醒（通知）
+
+- 触发场景：**任务完成**（`run.end ok`）、**需要用户确认高风险操作**（`approval.request`）、**任务出错**（`run.end error`）。
+- 传输：WS `notify {kind:'done'|'approval'|'error', sessionId, approvalId?, title, body}`；前端右上角 toast 栈渲染：
+  - `done`：绿色完成标识，展示结果摘要，6 秒自动消失；点击卡片唤起面板并滚动到该会话末尾。
+  - `approval`：橙色强调边框，展示高风险说明与命令/目标，带 `允许执行 / 拒绝` 按钮，常驻直到处理；点击正文唤起面板并定位到对话内确认卡片；右上角 `×` 仅收起提醒（不拒绝，卡片仍在对话里）。
+  - `error`：红色标识，展示错误摘要，10 秒自动消失；点击定位到错误消息。
+- 面板隐藏或应用不在前台时，同时通过 `tauri-plugin-notification` 发 macOS 系统通知；点击系统通知唤起面板并定位。前台时只显示应用内 toast，避免重复打扰（`config.json` 可配置）。
+- toast 层位于屏幕右上角（Menu Bar 下方），z-index 高于面板；多条提醒垂直堆叠，新提醒排在下方或上方按时间排序，最多保留 5 条。
 
 ## 6. 存储布局
 
@@ -248,6 +271,7 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - `hello {token}` → `hello.ok {version, providers[]}`
 - `chat.send {sessionId?, provider?, model?, text, attachments[]}`
 - `run.cancel {sessionId}`
+- `approval.respond {id, action: 'allow' | 'deny'}`（仅高风险确认）
 - `session.list` / `session.create {provider}` / `session.resume {id}` / `session.delete {id}`
 - `providers.list` → `providers.state {id, installed, version, loggedIn, models?}`
 - （截图经 Tauri invoke `capture_screen`，不走 WS）
@@ -256,8 +280,10 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 
 - `session.state {sessionId, provider, title, running}`
 - `run.start {sessionId, provider}` / `run.end {sessionId, ok, durationMs, steps}`
-- `step.start {id, code, title, meta, detail?}` / `step.update {id, status, meta}` / `step.end {id, status:'done'|'error', meta}`
+- `step.start {id, code, title, meta, detail?}` / `step.update {id, status, meta}` / `step.end {id, status:'done'|'denied'|'error', meta}`
 - `text.delta {text}` / `text.done {html}`
+- `approval.request {id, sessionId, provider, tool, title, target, detail?, createdAt}` / `approval.resolved {id, action:'allow'|'deny'|'timeout'|'cancelled'}`
+- `notify {kind:'done'|'approval'|'error', sessionId, approvalId?, title, body}`
 - `live.frame {kind:'browser'|'screen', dataUrl, caption}`
 - `error {code, message}`
 
@@ -270,7 +296,8 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 - 前端模块：`ui/transport.js`、`ui/store.js`、`ui/render.js`、`ui/composer.js`、`ui/providers.js`、`ui/app.js`。
 - 顶栏：品牌 + provider 选择器（显示 `codebuddy · deepseek-v4.1`，点击切换 provider/模型）+ 展开按钮。没有权限入口。
 - 输入区：附件队列、文本框、截图/文件按钮、发送；底部提示“文件默认读写 `~/.litebuddy`”。
-- 步骤时间线：步骤直接执行，无审批卡；每个步骤显示工具名与结果摘要，可展开详情。
+- 步骤时间线：常规步骤直接执行，无审批卡；仅高风险步骤显示等待状态，并在时间线下方插入确认卡片（`允许执行 / 拒绝`）。每个步骤可展开详情。
+- **右上角提醒栈**（`toast-stack`，屏幕右上角、Menu Bar 下方）：`任务完成`（绿色、6s 自动消失、点击唤起面板）、`需要确认`（橙色、常驻、带允许/拒绝、点击定位到对话卡片）、`出错`（红色、10s）；面板隐藏时同样可见，并同步发 macOS 系统通知。
 - 新增状态：空对话、连接中/重连中、provider 未安装/未登录引导、辅助功能/屏幕录制未授权横幅（系统级权限，非 litebuddy 权限模型）、运行中可取消、错误卡片带重试。
 - 原型中的「实时预览」卡片改为真实 `live.frame` 图片流（节流）。
 
@@ -286,15 +313,17 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 | Playwright 浏览器未安装 | 首次调用提示安装命令并后台自动安装；或改用系统 Chrome |
 | 工具输出过大 | 截图限制尺寸、文本截断，避免撑爆上下文 |
 | CLI 版本升级导致事件格式变化 | 宽容解析 + 原始文本降级展示；fixture 回归测试报警 |
+| 高风险确认无人处理 | 挂起保留在对话与右上角提醒中；10 分钟超时自动拒绝并通知；面板重开补发 |
+| 系统通知未授权 / 被勿扰模式拦截 | 应用内右上角 toast 始终兜底，不依赖系统通知 |
 
 ## 10. 测试策略
 
-- **daemon 单测**（`bun test`）：PolicyGuard 判定表（默认放行 + 各硬规则拒绝 + 工具名别名）、describe 文案、存储与审计、每个 provider 的 `parseLine` fixture 测试（录制真实 CLI 输出 `fixtures/<provider>/*.jsonl`）。
-- **hook 协议测试**：起本地端点，用各 provider 的真实 hook payload 样本打过去，断言返回的 allow/deny JSON 形状。
-- **集成冒烟**（手动/可选，消耗额度）：切到 codebuddy / claude / codex / gemini 各跑一次“读一个临时文件并回答”，验证流解析、hook 自动放行、MCP 工具调用；环境未登录的 provider 自动跳过。
+- **daemon 单测**（`bun test`）：PolicyGuard 判定表（默认放行 + 高风险 confirm + 各硬规则拒绝 + 工具名别名）、describe 文案、ApprovalQueue（allow/deny/timeout/cancel/重连补发）、Notifier 触发时机、存储与审计、每个 provider 的 `parseLine` fixture 测试（录制真实 CLI 输出 `fixtures/<provider>/*.jsonl`）。
+- **hook 协议测试**：起本地端点，用各 provider 的真实 hook payload 样本打过去，断言 allow / deny / confirm 挂起后的返回 JSON 形状；`/mcp/authorize` 同样覆盖三种结果。
+- **集成冒烟**（手动/可选，消耗额度）：切到 codebuddy / claude / codex / gemini 各跑一次“读一个临时文件并回答”，验证流解析、hook 自动放行、MCP 工具调用；再各跑一次高风险命令（如删除 `/tmp` 下临时文件）验证确认卡片与拒绝路径；环境未登录的 provider 自动跳过。
 - **helper 冒烟脚本**：`--ping`、窗口列表、当前 App 辅助功能树、截屏输出文件、点击/输入回放。
-- **前端 e2e**（Playwright + mock daemon）：悬浮/展开、发送→流式步骤→实时预览→回答、provider 切换、拖拽与截图队列、重连状态。
-- **打包验收**：构建 `.app` + `.dmg`，冷启动验证快捷键、托盘、系统权限引导、端到端“打开备忘录写一条待办”和“搜索并整理一份资料”，并分别用两个不同 provider 各跑一遍。
+- **前端 e2e**（Playwright + mock daemon）：悬浮/展开、发送→流式步骤→实时预览→回答、高风险确认卡片（允许 / 拒绝）与右上角提醒（完成、需要确认、出错）、面板隐藏时提醒可见、provider 切换、拖拽与截图队列、重连状态。
+- **打包验收**：构建 `.app` + `.dmg`，冷启动验证快捷键、托盘、系统权限引导与通知授权、端到端“打开备忘录写一条待办”和“搜索并整理一份资料”，高风险操作在面板隐藏时通过右上角提醒完成确认；分别用两个不同 provider 各跑一遍。
 
 ## 11. 里程碑
 
@@ -302,9 +331,9 @@ Playwright 驱动一个常驻 Chromium（`~/.litebuddy/browser` 持久化 profil
 | --- | --- | --- |
 | **M0 骨架** | git 仓库、目录结构、daemon 脚手架、WS 通道、Tauri 壳空窗口 | 应用启动出现悬浮面板，快捷键可显隐，WS 握手成功 |
 | **M1 对话打通（CodeBuddy）** | CodeBuddy CLI provider、流解析、SessionManager、前端接入流式回答、resume | 面板里发消息，真实模型流式回复；历史会话可恢复 |
-| **M2 自动策略与事件归口** | hook 端点 + PolicyGuard + 审计 + 工作区目录约定 | 全程无确认弹窗；危险命令被静默拒绝且模型能收到原因；常规操作全部自动通过 |
+| **M2 策略与确认** | hook 端点 + PolicyGuard + ApprovalQueue + 审计 + 工作区目录约定 | 常规操作无确认直接通过；危险命令被静默拒绝；高风险操作弹确认卡片与右上角提醒；完成时右上角提醒 |
 | **M3 附件与截图** | 上传文件入 `~/.litebuddy/uploads`、拖拽真实文件、文件选择、截图进输入队列 | 拖 PDF/图片到面板并让模型总结成功 |
-| **M3.5 多 Provider** | Claude / Codex / Gemini provider、provider 切换 UI、fixture 测试 | 同一界面下切换三个以上 provider 均可完成一轮对话与操作 |
-| **M4 电脑控制** | Swift helper + `litebuddy-mcp` + `computer_*` 工具 | “打开备忘录写一条待办”在任意已装 provider 下端到端成功并可审计 |
-| **M5 浏览器与调研** | Playwright MCP 工具 + live 预览 | “打开某页面提取要点并总结”成功，实时预览可见 |
-| **M6 打磨交付** | 托盘、自启动、偏好设置、错误引导、打包 `.app`/`.dmg` | 验收场景在一台干净机器上通过 |
+| **M3.5 多 Provider** | Claude / Codex / Gemini provider、provider 切换 UI、fixture 测试 | 同一界面下切换三个以上 provider 均可完成一轮对话与高风险确认 |
+| **M4 电脑控制** | Swift helper + `litebuddy-mcp` + `computer_*` 工具 | “打开备忘录写一条待办”在任意已装 provider 下端到端成功（敏感 App 触发确认） |
+| **M5 浏览器与调研** | Playwright MCP 工具 + live 预览 | “打开某页面提取要点并总结”成功，实时预览可见（支付/删除类操作触发确认） |
+| **M6 打磨交付** | 托盘、自启动、系统通知、偏好设置、错误引导、打包 `.app`/`.dmg` | 验收场景在一台干净机器上通过 |

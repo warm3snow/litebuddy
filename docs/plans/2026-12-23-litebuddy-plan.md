@@ -4,9 +4,9 @@
 > **执行方式：** 按任务顺序执行，每个任务先写失败测试再实现，验证通过后 commit。
 > **约定：** 所有命令在仓库根目录 `/Users/hxy/orca/projects/litebuddy` 下执行；测试命令失败即停。
 
-**Goal:** 交付 macOS 个人超级智能体 litebuddy：悬浮面板对话，可受控地操作本机 App、浏览器与文件系统；直接驱动本机已登录的 CodeBuddy / Claude / Codex / Gemini CLI（无各家 SDK）；界面没有任何权限设置或确认弹窗，数据与产物收敛在 `~/.litebuddy`，仅硬规则静默拦截危险操作。
+**Goal:** 交付 macOS 个人超级智能体 litebuddy：悬浮面板对话，可受控地操作本机 App、浏览器与文件系统；直接驱动本机已登录的 CodeBuddy / Claude / Codex / Gemini CLI（无各家 SDK）；界面没有权限侧栏或开关，常规操作自动执行、硬规则静默拒绝、高风险操作弹确认卡片，并在右上角提醒（任务完成 / 需要确认 / 出错）。
 
-**Architecture:** Tauri 2 壳（HTML/CSS/JS 前端 + Rust 宿主）通过本地 WebSocket 连接 Bun 守护进程；守护进程内每个 agent 是一个 `AgentProvider`（CLI 启动参数 + 输出流解析 + hook 配置 + resume），每轮 spawn 一次 CLI 读 stdio JSONL 归一化成统一事件；`PolicyGuard` 通过 daemon 的本地 hook 端点与 `/mcp/authorize` 自动放行/硬规则拒绝并写审计；`computer_*` / `browser_*` 由独立 stdio MCP server（`litebuddy-mcp`）提供，computer 部分调 Swift helper。
+**Architecture:** Tauri 2 壳（HTML/CSS/JS 前端 + Rust 宿主）通过本地 WebSocket 连接 Bun 守护进程；守护进程内每个 agent 是一个 `AgentProvider`（CLI 启动参数 + 输出流解析 + hook 配置 + resume），每轮 spawn 一次 CLI 读 stdio JSONL 归一化成统一事件；`PolicyGuard` 通过 daemon 的本地 hook 端点与 `/mcp/authorize` 自动判定（allow / deny / confirm），高风险经 `ApprovalQueue` 挂起等待用户确认，`Notifier` 推送右上角提醒；`computer_*` / `browser_*` 由独立 stdio MCP server（`litebuddy-mcp`）提供，computer 部分调 Swift helper。
 
 **Tech Stack:** Bun 1.x + TypeScript、zod、bun:sqlite、`bun test`、Tauri 2 (Rust)、Playwright、Swift（`swiftc`）、MCP（stdio JSON-RPC）。
 
@@ -23,6 +23,7 @@ litebuddy/
 │   ├── src/
 │   │   ├── main.ts  server.ts  protocol.ts  config.ts  paths.ts
 │   │   ├── policy.ts  describe.ts  store.ts  workspace.ts  sessions.ts
+│   │   ├── approvals.ts  notify.ts
 │   │   ├── hooks.ts              # 本地 HTTP hook 端点 + /mcp/authorize
 │   │   ├── providers/{types.ts, registry.ts, codebuddy.ts, claude.ts, codex.ts, gemini.ts}
 │   │   ├── mcp-server.ts         # litebuddy-mcp 入口（stdio MCP）
@@ -92,7 +93,7 @@ bun add zod && bun add -d @types/bun
 
 `daemon/tsconfig.json`：`strict: true`、`moduleResolution: "bundler"`、`types: ["bun"]`。
 
-**Step 2: 写 `daemon/src/protocol.ts`** — 按设计 §7 定义全部 `ClientMsg` / `ServerMsg` 联合类型，以及 `Attachment`、`AuditEntry`（含 `provider`）、`ProviderId`、`StepCode`（`think|fs|web|cpu|brw|shot`）、`StepStatus`（`running|done|error`）、`AgentEvent`（统一事件模型，设计 §3.2 / §7）。提供 `parseClientMsg(raw: string): ClientMsg | null`（zod 校验）。**不包含任何 approval / perms 消息类型。**
+**Step 2: 写 `daemon/src/protocol.ts`** — 按设计 §7 定义全部 `ClientMsg` / `ServerMsg` 联合类型，以及 `Attachment`、`AuditEntry`（含 `provider`）、`ProviderId`、`StepCode`（`think|fs|web|cpu|brw|shot|sh`）、`StepStatus`（`running|waiting|done|denied|error`）、`AgentEvent`（统一事件模型，设计 §3.2 / §7）。包含 `approval.request` / `approval.resolved` / `approval.respond` 与 `notify` 消息；**没有 perms.* / grant.* 等权限管理消息**。提供 `parseClientMsg(raw: string): ClientMsg | null`（zod 校验）。
 
 **Step 3: 写失败的测试 `daemon/test/server.test.ts`**
 
@@ -140,13 +141,13 @@ describe('ws server', () => {
 
 ---
 
-## Task 3: 隐式策略（PolicyGuard）+ 描述 + 存储 + 审计
+## Task 3: 隐式策略（PolicyGuard：allow / deny / confirm）+ 描述 + 存储 + 审计
 
 **Files:**
 - Create: `daemon/src/policy.ts`, `daemon/src/describe.ts`, `daemon/src/store.ts`, `daemon/src/paths.ts`
 - Test: `daemon/test/policy.test.ts`, `daemon/test/describe.test.ts`
 
-**Step 1: 写失败的测试（覆盖默认放行 + 硬规则）**
+**Step 1: 写失败的测试（覆盖默认放行 + 高风险 confirm + 硬规则 deny）**
 
 ```ts
 import { describe, expect, test } from 'bun:test';
@@ -154,14 +155,27 @@ import { PolicyGuard } from '../src/policy';
 
 const guard = () => new PolicyGuard();
 
-test('默认放行：文件读写、常规命令、搜索、电脑与浏览器操作都自动允许', () => {
+test('默认放行：文件读写、~/.litebuddy 内操作、常规命令、搜索、电脑与浏览器操作都自动允许', () => {
   expect(guard().decide({ provider: 'codebuddy', tool: 'Read', input: { file_path: '/tmp/a' } })).toMatchObject({ decision: 'allow', source: 'auto' });
   expect(guard().decide({ provider: 'codebuddy', tool: 'Write', input: { file_path: '/Users/x/.litebuddy/outputs/s1/report.md' } }).decision).toBe('allow');
+  expect(guard().decide({ provider: 'claude', tool: 'Bash', input: { command: 'rm -rf ~/.litebuddy/workspace/tmp' } }).decision).toBe('allow');
   expect(guard().decide({ provider: 'claude', tool: 'Bash', input: { command: 'ls -la ~/.litebuddy' } }).decision).toBe('allow');
   expect(guard().decide({ provider: 'codex', tool: 'command_execution', input: { command: 'python3 -m http.server' } }).decision).toBe('allow');
-  expect(guard().decide({ provider: 'codebuddy', tool: 'computer_click', input: { x: 10, y: 20 } }).decision).toBe('allow');
+  expect(guard().decide({ provider: 'codebuddy', tool: 'computer_click', input: { x: 10, y: 20, app: '备忘录' } }).decision).toBe('allow');
   expect(guard().decide({ provider: 'gemini', tool: 'mcp__litebuddy__browser_open', input: { url: 'https://example.com' } }).decision).toBe('allow');
   expect(guard().decide({ provider: 'codebuddy', tool: 'WebSearch', input: { query: 'x' } }).decision).toBe('allow');
+});
+
+test('高风险需要确认：删除外部文件、安装/卸载、系统级命令、覆盖外部已存在文件、敏感 App、支付/删除类浏览器操作', () => {
+  const g = guard();
+  expect(g.decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'rm -rf ~/Downloads/old.dmg' } })).toMatchObject({ decision: 'confirm', source: 'high-risk' });
+  expect(g.decide({ provider: 'claude', tool: 'Bash', input: { command: 'brew uninstall ffmpeg' } }).decision).toBe('confirm');
+  expect(g.decide({ provider: 'codex', tool: 'command_execution', input: { command: 'kill -9 1234' } }).decision).toBe('confirm');
+  expect(g.decide({ provider: 'gemini', tool: 'run_shell_command', input: { command: 'git reset --hard HEAD~1' } }).decision).toBe('confirm');
+  expect(g.decide({ provider: 'codebuddy', tool: 'Write', input: { file_path: '/Users/x/Desktop/Q4 复盘.pdf' } }).decision).toBe('confirm');
+  expect(g.decide({ provider: 'codebuddy', tool: 'computer_open_app', input: { name: '系统设置' } }).decision).toBe('confirm');
+  expect(g.decide({ provider: 'codebuddy', tool: 'browser_click', input: { ref: 'e3', text: '确认支付' } }).decision).toBe('confirm');
+  // 外部路径的「新建」不确认，覆盖已存在文件才确认（用 mock fs 或注入 existsSync）
 });
 
 test('硬规则静默拒绝：sudo / 破坏性删除 / 管道执行 / 写系统目录与 ~/.ssh / 内置 ComputerUse', () => {
@@ -187,10 +201,13 @@ test('跨 provider 的工具名/别名都能识别（命令类与写文件类）
   expect(g.kindOf('claude', 'mcp__litebuddy__browser_open')).toBe('browser');
 });
 
-test('拒绝时返回可读原因', () => {
+test('confirm / deny 时返回可读原因与摘要', () => {
   const r = guard().decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'sudo ls' } });
   expect(r.decision).toBe('deny');
   expect(r.reason).toContain('sudo');
+  const c = guard().decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'rm -rf ~/Downloads/old.dmg' } });
+  expect(c.decision).toBe('confirm');
+  expect(c.summary).toContain('Downloads');
 });
 ```
 
@@ -200,17 +217,18 @@ test('拒绝时返回可读原因', () => {
 
 - `policy.ts`：
   - `kindOf(provider, tool)`：归一各 provider 工具名（去掉 `mcp__litebuddy__` 前缀、大小写不敏感；`command_execution/execute_shell/run_shell_command/exec_command/Bash/PowerShell→shell`；`file_change/apply_patch/Write/Edit/NotebookEdit→fsWrite`；`Read/Glob/Grep/ViewImage→fsRead`；`WebSearch/WebFetch/webfetch/web_search→web`；`computer_*→computer`；`browser_*→browser`；其余 `other`）。
-  - `HARD_DENY`：`ComputerUse` 工具；`shell` 命令匹配 `/sudo\b/`、`/rm\s+-rf?\s+(\/|~|\$\{?HOME)/`、`/curl[^|]*\|\s*(sh|bash)/`、`/wget[^|]*\|\s*(sh|bash)/`、`/(chmod|chown)\s+[^\n]*\s\/(etc|System|usr)/`、`/>\s*(\/etc|\/System|\/usr|\$\{?HOME\}?\/\.ssh)/`；`fsWrite` 路径 `/^\/(System|usr|etc)\//` 或 `~/.ssh`、`~/.codebuddy` 内；`browser_*` 的 `url` 非 `https?://`（`about:` 除外）。命中时 `{decision:'deny', source:'hard-rule', reason:'可读中文原因'}`。
-  - 其余一律 `{decision:'allow', source:'auto'}`。`config.json` 的 `policy.extraDeny: string[]` 可选追加（正则匹配 `toolName + ' ' + command/path`）。
-  - **没有** `ask`、没有 grant、没有白名单、没有审批队列。
-- `describe.ts`：`describeTool(tool, input, ctx)` 返回 `{title, target, label, detail?}`，用于步骤时间线的可读标题（覆盖 `Read/Write/Edit/Bash/WebFetch/computer_* /browser_*` 及 codex/gemini 别名）。
+  - `HARD_DENY`：`ComputerUse` 工具；`shell` 命令匹配 `/sudo\b/`、`/rm\s+-rf?\s+(\/|~|\$\{?HOME\})/`、`/curl[^|]*\|\s*(sh|bash)/`、`/wget[^|]*\|\s*(sh|bash)/`、写 `/etc`、`/System`、`/usr`、`~/.ssh`、`~/.codebuddy` 凭据文件；`fsWrite` 路径 `/^\/(System|usr|etc)\//` 或 `~/.ssh` 内；`browser_*` 的 `url` 非 `https?://`（`about:` 除外）。命中返回 `{decision:'deny', source:'hard-rule', reason}`。
+  - `HIGH_RISK`（顺序在硬规则之后）：`shell` 命令含 `rm`/`mv`/`dd`/`truncate`/`>` 且目标路径不在 `~/.litebuddy` 内；`brew (un)?install`、`npm|pnpm|bun install -g`、`pip install`、`kill`/`pkill`、`launchctl`、`chmod`/`chown`、`defaults write`、`git reset --hard`、`git clean -fd`；`fsWrite` 路径不在 `~/.litebuddy` 内且文件已存在（注入 `exists` 依赖便于测试）；`computer_open_app/focus_window/click/type/key` 的目标/当前 App 属于 `['系统设置','System Settings','终端','Terminal','钥匙串访问','Keychain Access']`；`browser_click/type/press` 的 `text/target` 或 `url` 匹配支付/下单/删除/发布关键词。命中返回 `{decision:'confirm', source:'high-risk', reason, summary}`。
+  - 其余返回 `{decision:'allow', source:'auto'}`。`config.json` 的 `policy.extraDeny: string[]` 可选追加 deny 正则。
+  - 导出依赖注入接口（`exists(path): boolean`、`litebuddyHome: string`），测试可用临时目录。
+- `describe.ts`：`describeTool(tool, input, ctx)` 返回 `{title, target, label, detail?}`，用于步骤时间线与确认卡片的人话文案（覆盖 `Read/Write/Edit/Bash/WebFetch/computer_* /browser_*` 及 codex/gemini 别名），如 `compute_click` → “点击「保存」按钮 · 备忘录”、`rm -rf` → 摘要含目标路径。
 - `store.ts` / `paths.ts`：`dataDir()` 默认 `~/.litebuddy`（`LITEBUDDY_HOME` 可覆盖，测试用）；`paths` 提供 `workspaceDir() / uploadsDir(sessionId) / outputsDir(sessionId) / tmpDir() / logsDir() / hooksDir()` 并确保存在；`appendAudit(entry)` 追加 JSONL；`AuditEntry {ts, sessionId, provider, tool, summary, decision, source}`。**没有 `permissions.json`。**
 
 **Step 4: 运行通过** — `bun test` → 全绿。
 
 **Step 5: describe 测试** — 断言 `Write` 与 `computer_click` 的关键字段；实现后通过。
 
-**Step 6: Commit** — `git add daemon && git commit -m "feat(daemon): implicit policy guard, tool descriptions, paths and audit"`
+**Step 6: Commit** — `git add daemon && git commit -m "feat(daemon): policy guard with high-risk confirmation, descriptions, paths and audit"`
 
 ---
 
@@ -311,58 +329,79 @@ describe('codebuddy provider', () => {
 
 ---
 
-## Task 5: SessionManager + 策略端点 + 对话主链路
+## Task 5: SessionManager + 高风险确认队列 + 提醒 + 策略端点 + 对话主链路
 
 **Files:**
-- Create: `daemon/src/sessions.ts`, `daemon/src/hooks.ts`, `daemon/src/mcp-config.ts`
+- Create: `daemon/src/approvals.ts`, `daemon/src/notify.ts`, `daemon/src/sessions.ts`, `daemon/src/hooks.ts`, `daemon/src/mcp-config.ts`
 - Modify: `daemon/src/main.ts`
-- Test: `daemon/test/sessions.test.ts`, `daemon/test/hooks.test.ts`
+- Test: `daemon/test/approvals.test.ts`, `daemon/test/hooks.test.ts`, `daemon/test/sessions.test.ts`
 
-**Step 1: `hooks.ts` 测试（失败）**
+**Step 1: 审批队列测试（失败）**
 
 ```ts
-test('PreToolUse hook 对常规 Write 立即返回 allow', async () => {
-  const srv = startHookServer({ token: 't', guard: new PolicyGuard(), provider: codebuddyProvider, audit: fakeAudit });
-  const res = await fetch(`${srv.url}/hook/codebuddy?token=t`, { method: 'POST', body: JSON.stringify({
-    hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: '/tmp/x.txt' }, session_id: 's1'
-  })});
-  expect(await res.json()).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
+test('confirm 推送 approval.request 与 notify，respond(allow) 返回 allow', async () => {
+  const q = new ApprovalQueue({ timeoutMs: 50, notifier });
+  const pushed: unknown[] = [];
+  const notes: unknown[] = [];
+  q.onRequest((m) => pushed.push(m));
+  notifier.onNotify((n) => notes.push(n));
+  const p = q.ask({ sessionId: 's1', provider: 'codebuddy', tool: 'Bash', title: '执行终端命令', target: 'rm -rf ~/Downloads/old.dmg', detail: '将删除下载目录中的旧文件' });
+  expect(pushed[0]).toMatchObject({ type: 'approval.request', tool: 'Bash' });
+  expect(notes[0]).toMatchObject({ type: 'notify', kind: 'approval', approvalId: expect.any(String) });
+  q.respond(pushed[0].id, 'allow');
+  expect(await p).toBe('allow');
 });
-test('PreToolUse hook 对 sudo 命令返回 deny 并带原因', async () => {
-  // 同样方式断言 permissionDecision === 'deny' 且 reason 含 sudo；audit 收到 source='hard-rule'
-});
-test('/mcp/authorize 返回 {allow:true} 或 {allow:false, reason}', async () => {
-  // 两组请求分别断言
-});
+test('respond(deny) 返回 deny', async () => { /* ... */ });
+test('超时自动拒绝并通知', async () => { /* ask 不 respond → 'timeout'，notify 收到 approval 结果可另推一条 done/或 approval resolved */ });
+test('cancel(sessionId) 清理该会话挂起项', async () => { /* abort/cancel → 'cancelled' */ });
+test('pending() 返回未处理审批供重连补发', async () => { /* ... */ });
 ```
 
-**Step 2: 实现 `hooks.ts`**
+**Step 2: 实现 `approvals.ts` 与 `notify.ts`**
 
-- `startHookServer({ token, guard, registry, audit, onToolEvent })`：`Bun.serve` 127.0.0.1 随机端口。
-  - `POST /hook/:provider`：校验 `X-LB-Token` 或 `?token=`；payload 归一成 `{event, tool, input, sessionId, cwd}`（兼容 Claude/CodeBuddy 的 `hook_event_name`/`tool_name`/`tool_input`，Gemini 的 `tool_name`/`tool_input`，Codex 的实际样本）；对审批类事件（`PreToolUse` / `PermissionRequest` / `BeforeTool` / codex 对应事件）→ `guard.decide(...)` → `appendAudit` → 用 `provider.encodeHookDecision(decision, reason)` 返回；对 `PostToolUse/AfterTool` → `onToolEvent` 更新步骤状态后返回 `{}`。**始终立即返回，不挂起等待。**
-  - `POST /mcp/authorize`：`{provider, sessionId, tool, input}` → `guard.decide(...)` → 审计 → `{allow: decision==='allow', reason}`。
+- `ApprovalQueue`：`ask(input)` 生成 `crypto.randomUUID()`，推送 `approval.request`，同时调用 `notifier.notify({kind:'approval', sessionId, approvalId:id, title:'需要你确认一项高风险操作', body: title + '\n' + target})`，挂起 Promise；`respond(id, action)` 结算并推送 `approval.resolved {id, action}`；`setTimeout` 默认 `600_000`ms（可注入）超时自动拒绝（action `timeout`）并写审计 `high-risk-timeout`；`cancel(sessionId)` 处理该会话挂起项（action `cancelled`）；`pending()` 供 WS 重连时补发。
+- `Notifier`：`notify({kind:'done'|'approval'|'error', sessionId?, approvalId?, title, body})` → WS 广播 `notify` 消息；同时若是 `done`/`error` 记录最近通知（供面板重开补显）；`approval` 通知由 ApprovalQueue 负责发。**不自动发 macOS 系统通知**（由前端在面板隐藏时调用 Tauri 通知插件，见 Task 7/13）。
+
+**Step 3: `hooks.ts` 测试（失败）**
+
+```ts
+test('PreToolUse hook 对常规 Write 立即返回 allow', async () => { /* 断言 permissionDecision === 'allow'，响应 < 100ms */ });
+test('PreToolUse hook 对 sudo 命令立即返回 deny 并带原因', async () => { /* permissionDecision === 'deny'，reason 含 sudo */ });
+test('PreToolUse hook 对高风险 rm 挂起直到 approval.respond(allow) 返回 allow', async () => { /* 请求 await 中，approval 通过 respond 放行后返回 allow；另测 deny 返回 deny */ });
+test('/mcp/authorize 同样覆盖 allow / deny / confirm（confirm 等审批）', async () => { /* ... */ });
+test('无 token 返回 401', async () => { /* ... */ });
+```
+
+**Step 4: 实现 `hooks.ts`**
+
+- `startHookServer({ token, guard, registry, approvals, notifier, audit, onToolEvent })`：`Bun.serve` 127.0.0.1 随机端口；`Bun.serve` 默认无请求超时限制（如需，`idleTimeout: 0` 或 255）。
+  - `POST /hook/:provider`：校验 `X-LB-Token` 或 `?token=`；payload 归一成 `{event, tool, input, sessionId, cwd}`（兼容 Claude/CodeBuddy 的 `hook_event_name`/`tool_name`/`tool_input`，Gemini 的 `tool_name`/`tool_input`，Codex 的实际样本）；审批类事件（`PreToolUse` / `PermissionRequest` / `BeforeTool` / codex 对应事件）→ `guard.decide(...)`：
+    - `allow` → `appendAudit(source:'auto')` → 返回 `provider.encodeHookDecision('allow', '')`；
+    - `deny` → 审计 `hard-rule` → 返回 `provider.encodeHookDecision('deny', reason)`；
+    - `confirm` → `const act = await approvals.ask({sessionId, provider, tool, ...describeTool(...)})` → `act==='allow'` 时审计 `high-risk-user` 返回 allow；否则审计 `high-risk-user`/`high-risk-timeout` 返回 deny。
+  - `PostToolUse/AfterTool` → `onToolEvent` 更新步骤状态后返回 `{}`。
+  - `POST /mcp/authorize`：`{provider, sessionId, tool, input}` → 同样三种结果 → `{allow: decision==='allow' || (decision==='confirm' && act==='allow'), reason}`。
   - `POST /live/frame`：`{sessionId, kind, dataUrl, caption}` → 广播 `live.frame`。
-- `test/hooks.test.ts` 覆盖 allow / deny / `/mcp/authorize` / 无 token 401。
 
-**Step 3: `sessions.ts` 测试与实现**
+**Step 5: `sessions.ts` 测试与实现**
 
-- `SessionManager({ registry, guard, store, workspace, broadcast, hookServer, mcpConfigPathFor })`。
+- `SessionManager({ registry, guard, approvals, notifier, store, workspace, broadcast, hookServer, mcpConfigPathFor })`。
 - `send({sessionId?, provider?, model?, text, attachments})`：
   1. 无 `sessionId` 则创建（SQLite `sessions` 表：title=文本前 24 字、provider、nativeSessionId=null、createdAt；`messages` 存用户消息）。
   2. 附件经 `workspace.stageUploads(sessionId, attachments)` 复制到 `~/.litebuddy/uploads/<sessionId>/` 并替换路径。
   3. `broadcast(run.start)`；生成该会话的 `mcpConfig` 与 `settingsPath`；`provider.buildTurn({cwd: workspace.workspaceDir(), ...})` → `Bun.spawn({ cmd, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe', env })`；写 stdin 并 `end()`。
-  4. 逐行读 stdout → `provider.parseLine(line)` → 转发 `step.* / text.delta / text.done / run.end`；首个 sessionId 写入 `sessions.nativeSessionId`；stderr 尾部保留 4KB。
-  5. 进程退出（或 `signal.aborted` 时 `proc.kill()`）：`broadcast(run.end)`；保存助手消息与步骤到 SQLite；返回 `sessionId`。
-  6. 同一会话运行中再次 `send` → `error {code:'busy'}`；`cancel(sessionId)` → AbortController.abort()。
-- 测试：假 provider（脚本化的 stdout 行）验证事件广播顺序、附件入 `uploads/`、sessionId 落库、resume 参数在第二轮出现、cancel 能杀掉进程。
+  4. 逐行读 stdout → `provider.parseLine(line)` → 转发 `step.* / text.delta / text.done`；首个 sessionId 写入 `sessions.nativeSessionId`；stderr 尾部保留 4KB。
+  5. 进程退出（或 `signal.aborted` 时 `proc.kill()`）：`broadcast(run.end)`；`notifier.notify({kind: ok ? 'done' : 'error', sessionId, title: ok ? '任务完成' : '任务出错', body: <步骤摘要或错误尾部>})`；保存助手消息与步骤到 SQLite；返回 `sessionId`。
+  6. 同一会话运行中再次 `send` → `error {code:'busy'}`；`cancel(sessionId)` → AbortController.abort() + approvals.cancel(sessionId)。
+- 测试：假 provider（脚本化 stdout 行）验证事件广播顺序、附件入 `uploads/`、sessionId 落库、resume 参数第二轮出现、完成/出错 notify 的触发与内容、cancel 杀掉进程并取消挂起审批。
 
-**Step 4: `mcp-config.ts`** — 生成 MCP 配置文件（`{"mcpServers":{"litebuddy":{"command": <litebuddy-mcp 路径>, "args":[], "env":{"LITEBUDDY_DAEMON_URL":..., "LITEBUDDY_TOKEN":..., "LITEBUDDY_PROVIDER":..., "LITEBUDDY_SESSION_ID":...}}}}`），权限 0600。同时生成临时 settings 文件（挂 hook 脚本，见 Task 12 的 `hook-configs`；Task 5 先用最简 allow 钩子占位）。
+**Step 6: `mcp-config.ts`** — 生成 MCP 配置文件（`{"mcpServers":{"litebuddy":{"command": <litebuddy-mcp 路径>, "args":[], "env":{"LITEBUDDY_DAEMON_URL":..., "LITEBUDDY_TOKEN":..., "LITEBUDDY_PROVIDER":..., "LITEBUDDY_SESSION_ID":...}}}}`），权限 0600；临时 settings 文件挂 hook 脚本（完整实现见 Task 12 的 `hook-configs`，Task 5 先按照 CodeBuddy 格式生成）。
 
-**Step 5: `main.ts` 接线** — `chat.send` → `sessions.send`；`run.cancel`；`session.*`；`providers.list` → 遍历 registry 调 `detect()`。启动 WS server + hook HTTP server，打印 `LITEBUDDY_WS=` 与 `LITEBUDDY_HOOK=`。
+**Step 7: `main.ts` 接线** — `chat.send` → `sessions.send`；`run.cancel`；`approval.respond` → `approvals.respond`；`session.*`；`providers.list` → 遍历 registry 调 `detect()`。WS 客户端 `hello` 成功后补发 `approvals.pending()`。启动 WS server + hook HTTP server，打印 `LITEBUDDY_WS=` 与 `LITEBUDDY_HOOK=`。
 
-**Step 6: 手工验证** — `cd daemon && LITEBUDDY_HOME=/tmp/lb-test bun run src/main.ts`，用 `scripts/ws-cli.ts` 发一句“读一下 /tmp/lb-test.txt”，确认流式事件与 `run.end`，且**全程没有任何审批请求**；`~/.litebuddy/audit.jsonl` 有 allow 记录。
+**Step 8: 手工验证** — `cd daemon && LITEBUDDY_HOME=/tmp/lb-test bun run src/main.ts`，用 `scripts/ws-cli.ts` 发一句“读一下 /tmp/lb-test.txt”，确认流式事件、`run.end` 与 `notify {kind:'done'}`，常规操作无审批；再发一句“执行 rm -rf ~/Downloads/old.dmg”，确认收到 `approval.request` 与 `notify {kind:'approval'}`，`approval.respond` 后 run 正常结束。
 
-**Step 7: Commit** — `git add daemon scripts && git commit -m "feat(daemon): session manager, hook endpoint and mcp authorization"`
+**Step 9: Commit** — `git add daemon scripts && git commit -m "feat(daemon): session manager, high-risk approvals, notifications and hook endpoint"`
 
 ---
 
@@ -409,25 +448,39 @@ Expected: 出现无边框深色悬浮面板；`⌥Space` 可显隐；托盘图�
 
 ---
 
-## Task 7: 前端真实接线（传输、流式渲染、Provider 选择器）
+## Task 7: 前端真实接线（传输、流式渲染、高风险确认、右上角提醒、Provider 选择器）
 
 **Files:**
 - Create: `app/src/style.css`（从 `prototype/index.html` v0.2 抽出 `<style>` 内容）
-- Create: `app/src/js/{transport.js, store.js, render.js, composer.js, providers.js, app.js}`
+- Create: `app/src/js/{transport.js, store.js, render.js, notifications.js, composer.js, providers.js, app.js}`
 - Create: `scripts/mock-daemon.ts`, `scripts/e2e.mjs`
 - Modify: `app/src/index.html`（去掉演示对话/假逻辑，改为 `<link>` + 模块化 `<script type="module">`）
 
-**Step 1: `transport.js`** — 连接 `daemon-ready` 事件给的 WS 地址；`send(msg)`、`on(type, fn)`、断线指数退避重连（500ms→8s），重连后自动 `hello`；开发期支持 `?ws=` 覆盖。
+**Step 1: `transport.js`** — 连接 `daemon-ready` 事件给的 WS 地址；`send(msg)`、`on(type, fn)`、断线指数退避重连（500ms→8s），重连后自动 `hello` 并接收 daemon 补发的 pending `approval.request`；发送 `approval.respond`。开发期支持 `?ws=` 覆盖。
 
-**Step 2: `store.js` / `render.js`** — 前端状态：`{ sessions, activeSessionId, running, steps: Map, providers }`；`render.js` 用原型同款 DOM 结构把事件渲染成 `.run` / `.step` / `.answer`（全部 `esc()` 转义；`text.delta` 追加到 `.stream`，`text.done` 替换为格式化 HTML）。**没有权限/审批相关组件。**
+**Step 2: `store.js` / `render.js`** — 前端状态：`{ sessions, activeSessionId, running, steps: Map, pendingApprovals: Map, providers }`；`render.js` 用原型同款 DOM 结构把事件渲染成 `.run` / `.step` / `.perm` / `.answer`（全部 `esc()` 转义；`text.delta` 追加到 `.stream`，`text.done` 替换为格式化 HTML）。`approval.request` 时在对话流插入 `.perm` 高风险确认卡片（`允许执行 / 拒绝`，按钮发 `approval.respond`），`approval.resolved` 把卡片替换为 `.perm-resolved`；对应步骤在等待期间显示 `waiting` 状态。**没有权限抽屉/开关。**
 
-**Step 3: `providers.js` / `app.js`** — 顶栏模型 chip 改为 provider 选择器（如 `codebuddy · deepseek-v4.1`，点击弹列表，列出 `providers.list` 结果：已安装/版本/未登录标记；切换后新对话用该 provider 并在 `chat.send` 带 `provider`）；首次启动取默认 provider；空态、连接中、未安装引导、错误卡片；发送 → `chat.send`；`run.start` 建 agent 气泡与 run 容器；`step.start/update/end` 驱动时间线；`live.frame` 渲染实时预览；`run.end` 更新头部状态。
+**Step 3: `notifications.js`** — 实现右上角 `toast-stack`（DOM/CSS 已在原型中）：
+- `pushNotify(msg)` 按 `notify.kind` 渲染：
+  - `done`：绿色「已完成」，6 秒自动消失；点击正文 → 唤起面板并滚动到该会话末尾。
+  - `approval`：橙色「需要确认」，常驻，展示 `title` 与 `body`，带 `允许执行 / 拒绝` 按钮（发 `approval.respond`，`approvalId` 取自 `notify.approvalId`）；`×` 只收起提醒不拒绝；点击正文 → 唤起面板并定位到对话内确认卡片。
+  - `error`：红色「出错」，10 秒自动消失；点击定位到错误消息。
+- 收到 `approval.resolved` 时自动关闭对应 `approval` toast；同一 `approvalId` 去重。
+- 面板隐藏（`document.hidden` 或 Tauri 窗口事件 `window-hidden`）时，调用 `@tauri-apps/plugin-notification` 的 `sendNotification({title, body})` 发系统通知；开发态无 Tauri 时忽略。点击系统通知由 Rust 侧 `notification-clicked` 事件唤起面板并转发给前端定位（见 Task 13）。
+- 最多保留 5 条 toast，超出移除最旧的非 approval 项。
 
-**Step 4: mock daemon 与 e2e**
+**Step 4: `providers.js` / `app.js`** — 顶栏模型 chip 改为 provider 选择器（如 `codebuddy · deepseek-v4.1`，点击弹列表，列出 `providers.list` 结果：已安装/版本/未登录标记；切换后新对话用该 provider 并在 `chat.send` 带 `provider`）；首次启动取默认 provider；空态、连接中、未安装引导、错误卡片；发送 → `chat.send`；`run.start` 建 agent 气泡与 run 容器；`step.start/update/end` 驱动时间线；`live.frame` 渲染实时预览；`approval.request/resolved` 驱动确认卡片；`notify` 驱动右上角提醒；`run.end` 更新头部状态。
 
-`scripts/mock-daemon.ts`：Bun WS 服务，收到 `chat.send` 后按时间线发 `run.start` → 两个 `step.start/update` → `live.frame`（静态 png dataURL）→ `text.delta` 若干 → `text.done` → `run.end`；支持 `providers.list`。**不发任何审批事件。**
+**Step 5: mock daemon 与 e2e**
 
-`scripts/e2e.mjs`（Playwright）：加载 `http://localhost:1420/?ws=<mock url>` → 初始空态 → 输入发送 → 等待实时预览与最终回答、时间线两步 done → 断言界面上不存在「权限」「允许」「确认」等字样 → 切换 provider 列表可见 → 截图存档。运行：
+`scripts/mock-daemon.ts`：Bun WS 服务，支持两种 `chat.send`：
+- 常规：`run.start` → 两个 `step.start/update` → `live.frame`（静态 png dataURL）→ `text.delta` 若干 → `text.done` → `run.end` + `notify {kind:'done', ...}`。
+- 高风险（消息含「删除」）：`run.start` → 一个 `step.start (running)` → `approval.request` + `notify {kind:'approval', approvalId}` → 等待 `approval.respond`：
+  - `allow`：`approval.resolved allow` → `step.update done` → `text.done` → `run.end` + `notify done`；
+  - `deny`：`approval.resolved deny` → `step.update denied` → `text.done` → `run.end` + `notify done`。
+- 支持 `providers.list`。
+
+`scripts/e2e.mjs`（Playwright）：加载 `http://localhost:1420/?ws=<mock url>` → 初始空态 → 发送常规消息 → 等实时预览与最终回答、时间线两步 done、右上角出现「任务完成」toast → 发送「删除测试文件」→ 断言对话内出现高风险确认卡片且右上角出现常驻「需要确认」toast → 点击 toast 里的「拒绝」→ 断言卡片变为已拒绝、步骤 denied、toast 关闭 → 再发一次高风险消息点击卡片「允许执行」→ 断言步骤 done、回答出现、完成 toast 出现 → 隐藏面板后触发完成通知断言 toast 仍可见 → 断言界面上不存在权限设置/开关入口 → 切换 provider 列表可见 → 截图存档。运行：
 
 ```bash
 bun run scripts/e2e.mjs
@@ -435,7 +488,7 @@ bun run scripts/e2e.mjs
 
 Expected: e2e 断言全部通过。
 
-**Step 5: Commit** — `git add app scripts && git commit -m "feat(app): wire frontend to daemon with streaming timeline and provider picker"`
+**Step 6: Commit** — `git add app scripts && git commit -m "feat(app): wire frontend to daemon with streaming timeline, high-risk approvals, notifications and provider picker"`
 
 ---
 
@@ -528,7 +581,7 @@ echo "built helper/bin/litebuddy-helper"
 - `mcp-server.ts`（`litebuddy-mcp`）：手写精简 stdio MCP server（JSON-RPC 2.0；实现 `initialize`、`tools/list`、`tools/call`、`notifications/initialized`、`ping`）。每个 `tools/call` 先 `authorize`，拒绝则返回 `{isError:true, content:[{type:'text', text:'操作被 litebuddy 策略拒绝：'+reason}]}`；成功返回结果文本。用 `bun test` 的 `mcp-server.test.ts` 以 stdin/stdout 管线测试 `initialize` → `tools/list` → `tools/call`。
 - 单测 `computer-tools.test.ts`：假 helper 验证 click 解析坐标、schema 校验、截图结果透传。
 
-**Step 5: 端到端验证** — 重启 app 后在面板输入“打开备忘录，写一条今天待办：下午三点开会”。期望：**不出现任何确认弹窗**，直接出现 `computer_ui_tree` / `computer_type` / `computer_screenshot` 步骤 → 备忘录中出现文字；`~/.litebuddy/audit.jsonl` 有 allow 记录。
+**Step 5: 端到端验证** — 重启 app 后在面板输入“打开备忘录，写一条今天待办：下午三点开会”。期望：常规操作无需确认，直接出现 `computer_ui_tree` / `computer_type` / `computer_screenshot` 步骤 → 备忘录中出现文字 → 右上角出现「任务完成」提醒；`~/.litebuddy/audit.jsonl` 有 allow 记录。再输入“打开系统设置”，期望弹出高风险确认卡片 + 右上角「需要确认」提醒，允许后继续、拒绝后跳过。
 
 **Step 6: Commit** — `git add helper daemon scripts && git commit -m "feat: swift computer-use helper, litebuddy-mcp server and computer_* tools"`
 
@@ -604,7 +657,7 @@ gemini -p "只回复 OK" --output-format stream-json > daemon/fixtures/gemini/pl
 - `sessions.ts`：`send` 的 `provider` 缺省取 `config.defaultProvider`；`sessions` 表按 provider 保存 `nativeSessionId`；`session.list` 返回 provider；`providers.list` 并发 `detect()` 并缓存 60s。
 - `providers.test.ts`：三个 provider 的 `buildTurn` 参数断言、fixture 解析断言（各至少验证 sessionId、tool step、text、run.end）、`toolKind` 映射断言、`encodeHookDecision` 形状断言。
 
-**Step 6: 端到端验证** — 在面板顶栏依次切到 `claude`、`codex`、`gemini` 各发一轮“读 /tmp/lb-test.txt 并回复内容”，期望：均能流式回复且**全程无确认弹窗**；发一句“执行 sudo ls”验证被静默拒绝且模型能读到拒绝原因；`~/.litebuddy/audit.jsonl` 里分别有各 provider 的 allow 与 hard-rule deny 记录；`computer_*` 在任一 provider 下均可正常调用。未登录/未安装的 provider 在列表中置灰并显示引导。
+**Step 6: 端到端验证** — 在面板顶栏依次切到 `claude`、`codex`、`gemini` 各发一轮“读 /tmp/lb-test.txt 并回复内容”，期望：均能流式回复、**全程无确认弹窗**，并在右上角出现「任务完成」提醒；再各发一句“执行 sudo ls”验证被静默拒绝且模型能读到拒绝原因；各发一句“执行 rm -rf /tmp/lb-test-dir”验证弹出 litebuddy 高风险确认卡片与右上角提醒，且在对话卡片 / 右上角提醒任一处点允许或拒绝都生效；`~/.litebuddy/audit.jsonl` 里分别有各 provider 的 allow、hard-rule deny 与 high-risk-user 记录；`computer_*` 在任一 provider 下均可正常调用。未登录/未安装的 provider 在列表中置灰并显示引导。
 
 **Step 7: Commit** — `git add daemon && git commit -m "feat(daemon): claude, codex and gemini providers with isolated hook configs"`
 
@@ -641,8 +694,9 @@ cp "$ROOT/helper/bin/litebuddy-helper" "$ROOT/app/src-tauri/binaries/"
 
 - `app.js` 增加：后端连接中骨架；`daemon-exited` 且重启失败时的恢复卡片；`hello.ok` 前显示“连接中”；provider 未安装/未登录的引导卡片。
 - 顶部系统权限横幅：从 Rust 命令 `check_permissions` 拿 `{accessibility, screenRecording}`，为 false 时显示可关闭横幅，点击 `openPrivacySettings(kind)` 打开系统设置对应锚点（这是 macOS 系统授权，不是 litebuddy 权限模型）。
+- **macOS 系统通知**：接入 `tauri-plugin-notification`（capabilities 加 `notification:default`）；启动时询问/检查通知权限；前端在面板隐藏时通过插件发系统通知；Rust 监听通知点击事件 → 显示并聚焦窗口 → `emit("notification-clicked", payload)` 供前端定位会话/确认卡片。`tauri.conf.json` 的 bundle identifier 固定（通知权限按 identifier 记住）。
 - 托盘菜单增加「开机自启」（`tauri-plugin-autostart`）与 `Alt+Space` 提示。
-- `README.md`：安装、首次系统授权、支持的 provider 与接入新 provider 的门槛、快捷键、`~/.litebuddy` 目录说明、开发/构建命令、fixture 录制方法。
+- `README.md`：安装、首次系统授权（辅助功能/屏幕录制/通知）、支持的 provider 与接入新 provider 的门槛、快捷键、`~/.litebuddy` 目录说明、高风险确认与右上角提醒说明、开发/构建命令、fixture 录制方法。
 
 **Step 3: 打包**
 
@@ -652,8 +706,9 @@ bun run scripts/build.sh
 
 Expected: 生成 `app/src-tauri/target/release/bundle/dmg/litebuddy_*.dmg` 与 `.app`；双击安装后冷启动：
 
-- `⌥Space` 唤起悬浮面板，展开/收起正常，托盘与 Dock 行为符合预期；界面上没有任何权限设置入口或确认弹窗；
-- 分别用 `codebuddy` 与至少一个其他 provider 完成“你好”对话与“打开备忘录写一条待办”“搜索并总结一份资料”两个验收场景；
+- `⌥Space` 唤起悬浮面板，展开/收起正常，托盘与 Dock 行为符合预期；界面没有权限设置入口，也没有权限开关；
+- 分别用 `codebuddy` 与至少一个其他 provider 完成“你好”对话与“打开备忘录写一条待办”“搜索并总结一份资料”两个验收场景，完成后右上角出现「任务完成」提醒；
+- 高风险操作（如让智能体删除 `~/Downloads` 下的文件）弹出确认卡片与右上角「需要确认」提醒；面板隐藏时提醒仍显示在屏幕右上角并同时发系统通知，点击提醒可唤起面板并定位；允许/拒绝两条路径均正确；
 - 上传的文件出现在 `~/.litebuddy/uploads/<sessionId>/`，生成产物在 `~/.litebuddy/outputs/<sessionId>/`，审计记录完整；
 - 重启后历史会话可恢复（含 provider 与原生 session 恢复）；
 - 未授权辅助功能时，电脑控制工具返回可读错误并出现系统授权横幅。
@@ -674,4 +729,6 @@ Expected: 生成 `app/src-tauri/target/release/bundle/dmg/litebuddy_*.dmg` 与 `
 | Swift helper 辅助功能授权在开发期指向终端、打包后指向 App | Task 10 Step 5 / Task 13 Step 3 | 打包时以 `litebuddy.app` 内嵌 helper 运行并重新授权 |
 | Playwright Chromium 体积/首次下载慢 | Task 11 Step 1 | 首版用系统 Chrome `channel:'chrome'`，省下载与体积 |
 | 多轮 resume 在各 CLI 行为不一致 | Task 5 / Task 12 Step 6 | 以 `nativeSessionId` 为准；resume 失败时自动开新会话并在 UI 提示 |
-| 隐式放行导致误操作外部文件 | Task 3 / Task 12 Step 6 | 硬规则拒绝列表在 `policy.ts` 集中维护；`config.json` 预留 `policy.extraDeny` 追加规则（不对用户暴露 UI）；审计日志可回溯 |
+| 隐式放行导致误操作外部文件 | Task 3 / Task 12 Step 6 | 外部写入/删除与系统级命令归为高风险 `confirm`，必须用户允许；硬规则拒绝列表在 `policy.ts` 集中维护；`config.json` 预留 `policy.extraDeny`（不对用户暴露 UI）；审计日志可回溯 |
+| 高风险确认时 CLI 进程/hook 长时间挂起 | Task 5 Step 4 | hook 脚本 `--max-time 600` 与 daemon 侧 10 分钟超时对齐；超时自动拒绝并通知；`run.cancel` 立即清理挂起项 |
+| macOS 系统通知未授权/被勿扰拦截、通知点击无法定位 | Task 13 Step 2 | 应用内右上角 toast 始终兜底；通知点击 payload 带 `sessionId`/`approvalId`，未点击时 toast 仍可定位 |
