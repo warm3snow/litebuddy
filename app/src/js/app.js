@@ -388,11 +388,45 @@ async function resolveWsUrl() {
   return null;
 }
 
+async function checkSystemPermissions() {
+  const tauri = window.__TAURI__;
+  if (!tauri?.core?.invoke) return;
+  try {
+    const perms = await tauri.core.invoke('check_permissions');
+    if (!perms || (perms.accessibility && perms.screenRecording)) return;
+    if ($('#sysBanner')) return;
+    const needs = [];
+    if (!perms.accessibility) needs.push({ kind: 'accessibility', label: '辅助功能' });
+    if (!perms.screenRecording) needs.push({ kind: 'screenRecording', label: '屏幕录制' });
+    const bar = document.createElement('div');
+    bar.id = 'sysBanner';
+    bar.className = 'sys-banner';
+    bar.innerHTML = `<div class="sb-text">LiteBuddy 需要 macOS 系统授权才能操作本机 App 与截屏：${needs
+      .map((n) => `<button class="sb-link" type="button" data-kind="${n.kind}">${n.label}</button>`)
+      .join(' · ')}</div><button class="sb-close" type="button" title="关闭">×</button>`;
+    const mainCol = document.querySelector('.main-col');
+    mainCol.insertBefore(bar, mainCol.firstChild);
+    bar.querySelectorAll('.sb-link').forEach((b) =>
+      b.addEventListener('click', () => {
+        try {
+          tauri.core.invoke('open_privacy_settings', { kind: b.dataset.kind });
+        } catch {
+          /* ignore */
+        }
+      })
+    );
+    bar.querySelector('.sb-close').addEventListener('click', () => bar.remove());
+  } catch {
+    /* 非 Tauri 或 helper 未构建时忽略 */
+  }
+}
+
 async function boot() {
   renderWelcome(chat);
   renderSessions();
   wireTransport();
   wireInteractions();
+  void checkSystemPermissions();
   const wsUrl = await resolveWsUrl();
   if (!wsUrl) {
     if (hintEl()) hintEl().textContent = '未连接';

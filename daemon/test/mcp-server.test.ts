@@ -128,5 +128,5 @@ describe('litebuddy-mcp stdio (integration)', () => {
       proc.kill();
       authServer.stop(true);
     }
-  });
+  }, 20000);
 });

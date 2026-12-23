@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
@@ -70,9 +71,11 @@ fn resolve_helper() -> Option<PathBuf> {
 }
 
 fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
-    let sidecar = std::env::current_exe()
+    let exe_dir = std::env::current_exe()
         .ok()
-        .and_then(|p| p.parent().map(|x| x.to_path_buf()))
+        .and_then(|p| p.parent().map(|x| x.to_path_buf()));
+    let sidecar = exe_dir
+        .as_ref()
         .map(|d| d.join("litebuddy-daemon"))
         .filter(|p| p.exists());
 
@@ -84,6 +87,18 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
         c.arg("run").arg("daemon/src/main.ts").current_dir(repo);
         c
     };
+
+    // 打包后 mcp / helper 与主程序同目录（externalBin sidecar），通过环境变量告诉 daemon
+    if let Some(dir) = exe_dir.as_ref() {
+        let mcp = dir.join("litebuddy-mcp");
+        if mcp.exists() {
+            cmd.env("LITEBUDDY_MCP_BIN", mcp);
+        }
+        let helper = dir.join("litebuddy-helper");
+        if helper.exists() {
+            cmd.env("LITEBUDDY_HELPER", helper);
+        }
+    }
 
     cmd.env("LITEBUDDY_TOKEN", token)
         .env("LITEBUDDY_PORT", "0")
@@ -177,6 +192,21 @@ fn notify_system(app: AppHandle, title: String, body: String) -> Result<(), Stri
 }
 
 #[tauri::command]
+fn open_privacy_settings(kind: String) -> Result<(), String> {
+    let anchor = match kind.as_str() {
+        "accessibility" => "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+        "screenRecording" => "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+        "notifications" => "x-apple.systempreferences:com.apple.preference.notifications",
+        _ => "x-apple.systempreferences:com.apple.preference.security",
+    };
+    Command::new("/usr/bin/open")
+        .arg(anchor)
+        .status()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 fn check_permissions() -> serde_json::Value {
     let fallback = serde_json::json!({ "accessibility": false, "screenRecording": false });
     let Some(helper) = resolve_helper() else {
@@ -201,6 +231,7 @@ fn main() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![])))
         .manage(DaemonInfo::default())
         .manage(DaemonChild::default())
         .invoke_handler(tauri::generate_handler![
@@ -208,6 +239,7 @@ fn main() {
             capture_screen,
             pick_files,
             notify_system,
+            open_privacy_settings,
             check_permissions
         ])
         .setup(|app| {
@@ -217,13 +249,30 @@ fn main() {
 
             // 托盘
             let show_i = MenuItem::with_id(app, "show", "显示 litebuddy", true, None::<&str>)?;
+            let autostart_i = MenuItem::with_id(app, "autostart", "开机自启（切换）", true, None::<&str>)?;
             let quit_i = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_i, &PredefinedMenuItem::separator(app)?, &quit_i])?;
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &show_i,
+                    &autostart_i,
+                    &PredefinedMenuItem::separator(app)?,
+                    &quit_i,
+                ],
+            )?;
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_window(app),
+                    "autostart" => {
+                        let al = app.autolaunch();
+                        if al.is_enabled().unwrap_or(false) {
+                            let _ = al.disable();
+                        } else {
+                            let _ = al.enable();
+                        }
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })

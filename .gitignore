@@ -7,3 +7,4 @@ target/
 test-results/
 playwright-report/
 helper/bin/
+app/src-tauri/binaries/
