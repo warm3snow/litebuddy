@@ -42,6 +42,7 @@ const pendingApprovalReqs = new Map();
 let pendingNavApprovalId = null;
 let stopRequested = false;
 let rewindPending = false;
+let rewindPendingText = null;
 
 function providerReady(p) {
   return Boolean(p && p.installed && p.loggedIn !== false);
@@ -319,6 +320,7 @@ function startNewChat() {
   store.state.activeSessionId = null;
   currentAgent = null;
   rewindPending = false;
+  rewindPendingText = null;
   removeInterruptedBanner();
   renderWelcome(chat);
   renderSessions();
@@ -336,6 +338,7 @@ function openSessionById(id, force = false) {
   store.state.activeSessionId = id;
   currentAgent = null;
   rewindPending = false;
+  rewindPendingText = null;
   renderSessions();
   chat.innerHTML = '<div class="sys-msg">Loading session…</div>';
   transport.send({ type: 'session.resume', id });
@@ -350,13 +353,14 @@ function stopActiveRun() {
   transport.send({ type: 'run.cancel', sessionId: activeSessionId });
 }
 
-function requestRewind(userIndex) {
+function requestRewind(userIndex, text = '') {
   if (!activeSessionId) return;
   if (store.state.running) {
     appendSystem(chat, 'Stop the running task before rewinding.', true);
     return;
   }
   rewindPending = true;
+  rewindPendingText = typeof text === 'string' ? text : '';
   transport.send({ type: 'session.rewind', sessionId: activeSessionId, beforeUserIndex: userIndex });
 }
 
@@ -384,7 +388,7 @@ function renderHistory(sessionId, messages, artifacts = []) {
   for (const m of messages) {
     if (m.role === 'user') {
       const idx = userIndex++;
-      appendUser(chat, m.content, [], { onRewind: () => requestRewind(idx) });
+      appendUser(chat, m.content, [], { onRewind: () => requestRewind(idx, m.content) });
     } else {
       const wrap = document.createElement('div');
       wrap.className = 'msg agent';
@@ -500,12 +504,14 @@ function undoLastTurn() {
     appendSystem(chat, 'Nothing to undo.');
     return;
   }
-  const count = chat.querySelectorAll('.msg.user').length;
-  if (!count) {
+  const userMsgs = chat.querySelectorAll('.msg.user');
+  if (!userMsgs.length) {
     appendSystem(chat, 'Nothing to undo.');
     return;
   }
-  requestRewind(count - 1);
+  const last = userMsgs[userMsgs.length - 1];
+  const text = last.querySelector('.bubble')?.textContent ?? '';
+  requestRewind(userMsgs.length - 1, text);
 }
 
 function commandCtx() {
@@ -541,7 +547,7 @@ function sendMessage(text, attachments) {
   if (!attachments?.length && handleSlashCommand(text)) return;
   if (chat.querySelector('.empty-state')) chat.innerHTML = '';
   const userIndex = chat.querySelectorAll('.msg.user').length;
-  appendUser(chat, text, attachments, { onRewind: () => requestRewind(userIndex) });
+  appendUser(chat, text, attachments, { onRewind: () => requestRewind(userIndex, text) });
   const provider = currentProviderId();
   const model = currentModelId(provider);
   currentAgent = createAgentMessage(chat, { model: modelLabel(provider), artifactHandlers, liveControl });
@@ -683,7 +689,10 @@ function wireTransport() {
     renderHistory(msg.sessionId, msg.messages ?? [], msg.artifacts ?? []);
     if (rewindPending) {
       rewindPending = false;
+      const restored = rewindPendingText;
+      rewindPendingText = null;
       appendSystem(chat, 'Session rewound. Messages from that point on were removed.');
+      if (restored) composer.setInput(restored);
     }
   });
 
@@ -775,7 +784,10 @@ function wireTransport() {
       store.state.running = false;
       composer.setBusy(false);
     }
-    if (msg.code === 'rewind_failed' || msg.code === 'rewind_busy' || msg.code === 'session_not_found') rewindPending = false;
+    if (msg.code === 'rewind_failed' || msg.code === 'rewind_busy' || msg.code === 'session_not_found') {
+      rewindPending = false;
+      rewindPendingText = null;
+    }
   });
   transport.on('run.end', (msg) => {
     currentAgent?.finish({ ok: msg.ok, durationMs: msg.durationMs, error: msg.error, steps: msg.steps });
