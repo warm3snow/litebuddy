@@ -8,6 +8,7 @@ import { textToHtml } from '../html';
 import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
 import { BASE_SYSTEM_PROMPT } from '../system-prompt';
 import type { AgentEvent, ProviderDetect, StepCode } from '../protocol';
+import { parseStreamEvent } from './stream';
 import type { AgentProvider, TurnContext } from './types';
 
 const SYSTEM_PROMPT = BASE_SYSTEM_PROMPT;
@@ -52,7 +53,7 @@ class CodeBuddyProvider implements AgentProvider {
   readonly displayName = 'CodeBuddy';
   readonly capabilities = {
     streaming: true,
-    partialMessages: false,
+    partialMessages: true,
     images: false,
     resume: true,
     subagents: true,
@@ -105,6 +106,7 @@ class CodeBuddyProvider implements AgentProvider {
       '--input-format',
       'stream-json',
       '--verbose',
+      '--include-partial-messages',
       '--permission-mode',
       'default',
     ];
@@ -136,6 +138,9 @@ class CodeBuddyProvider implements AgentProvider {
       return [];
     }
     const type = msg.type;
+    if (type === 'stream_event') {
+      return parseStreamEvent(msg);
+    }
     if (type === 'system') {
       if (msg.subtype === 'init' && typeof msg.session_id === 'string') {
         return [{ type: 'session.init', sessionId: msg.session_id }];

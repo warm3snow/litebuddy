@@ -1,3 +1,5 @@
+import { mdToHtml } from './markdown.js';
+
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -12,6 +14,86 @@ export function nowHM() {
 export function fmtDur(ms) {
   if (!Number.isFinite(ms) || ms < 0) return '0s';
   return ms < 60000 ? (ms / 1000).toFixed(1) + 's' : Math.floor(ms / 60000) + 'm ' + Math.round((ms % 60000) / 1000) + 's';
+}
+
+const STEP_VERBS = { running: 'Executing', done: 'Executed', waiting: 'Waiting', denied: 'Denied', error: 'Failed' };
+const STEP_GLYPHS = { done: '✓', denied: '✕', error: '✕', waiting: '…' };
+
+function fmtStepDur(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  if (ms < 1000) return Math.max(1, Math.round(ms)) + 'ms';
+  return (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + 's';
+}
+
+function durLabel(ms) {
+  const s = fmtStepDur(ms);
+  return s ? `· ${s}` : '';
+}
+
+function stepNode(step) {
+  const thinking = step.kind === 'thinking';
+  const status = step.status || 'done';
+  const n = document.createElement('div');
+  n.className = `step${thinking ? ' thinking' : ''} ${status}`;
+  if (!thinking && step.id) n.dataset.id = step.id;
+  n.innerHTML = `
+    <span class="step-ico">${esc(thinking ? 'think' : step.code || 'think')}</span>
+    <div class="step-body">
+      <div class="step-line">
+        <span class="step-verb">${esc(thinking ? (status === 'running' ? 'Thinking' : 'Thought') : STEP_VERBS[status] || 'Executing')}</span>
+        <span class="step-dur">${esc(durLabel(step.durationMs))}</span>
+        <span class="step-title">${esc(step.title ?? '')}</span>
+        <span class="step-meta">${esc(step.meta ?? '')}</span>
+      </div>
+      <pre class="step-detail">${esc(thinking ? step.text ?? '' : step.detail ?? '')}</pre>
+    </div>
+    <span class="step-state">${esc(STEP_GLYPHS[status] ?? '')}</span>`;
+  n.addEventListener('click', () => n.classList.toggle('open'));
+  return n;
+}
+
+function wireRunToggle(run, head, onToggle) {
+  head.setAttribute('role', 'button');
+  head.tabIndex = 0;
+  const toggle = () => {
+    run.classList.toggle('open');
+    onToggle?.(run.classList.contains('open'));
+  };
+  head.addEventListener('click', toggle);
+  head.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle();
+    }
+  });
+}
+
+function runHeadHtml(ok, statusText, model) {
+  return `<span class="run-caret" aria-hidden="true">▸</span>
+    <span class="run-ico">${ok ? '<span class="run-ok">✓</span>' : '<span class="run-ok" style="color:var(--danger)">✕</span>'}</span>
+    <span class="run-status">${esc(statusText)}</span>
+    ${model !== undefined ? `<span class="run-model">${esc(model)}</span>` : ''}`;
+}
+
+export function createTraceBlock(trace) {
+  const steps = Array.isArray(trace?.steps)
+    ? trace.steps.filter((s) => s && (s.kind === 'thinking' || s.kind === 'tool'))
+    : [];
+  if (!steps.length) return null;
+  const toolCount = steps.filter((s) => s.kind !== 'thinking').length;
+  const ok = trace.ok !== false;
+  const run = document.createElement('div');
+  run.className = 'run done';
+  const head = document.createElement('div');
+  head.className = 'run-head';
+  head.title = 'Expand / collapse process';
+  head.innerHTML = runHeadHtml(ok, `${ok ? 'Done' : 'Failed'} · ${toolCount || steps.length} steps · ${fmtDur(trace.durationMs ?? 0)}`);
+  const box = document.createElement('div');
+  box.className = 'steps';
+  for (const s of steps) box.append(stepNode({ ...s, status: s.status || 'done' }));
+  wireRunToggle(run, head);
+  run.append(head, box);
+  return run;
 }
 
 export function scrollBottom(chat, smooth = true) {
@@ -59,7 +141,12 @@ export function renderWelcome(chat) {
         <svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
       </div>
       <h3>What can I help with?</h3>
-      <p>Drop files or screenshots here, or just tell me what to do. For example: "Open Notes and create a todo for today".</p>
+      <p>Drop files or screenshots here, or just tell me what to do.</p>
+      <div class="starter-row">
+        <button class="starter" type="button" data-prompt="Open Notes and create today's todo list">Open Notes, add today's todos</button>
+        <button class="starter" type="button" data-prompt="Take a screenshot and summarize what's on screen">Summarize my screen</button>
+        <button class="starter" type="button" data-prompt="Find PDFs in Downloads and organize them into a folder">Organize PDFs in Downloads</button>
+      </div>
     </div>`;
 }
 
@@ -74,8 +161,9 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {} } =
         <span class="agent-time">${nowHM()}</span>
         <span class="agent-badge" style="display:none">Done</span>
       </div>
-      <div class="run">
-        <div class="run-head">
+      <div class="run open">
+        <div class="run-head" role="button" tabindex="0" title="Expand / collapse process">
+          <span class="run-caret" aria-hidden="true">▸</span>
           <span class="run-ico"><span class="spinner"></span></span>
           <span class="run-status">Running · working</span>
           <span class="run-model">${esc(model)}</span>
@@ -89,6 +177,8 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {} } =
   chat.append(root);
 
   const stepsBox = root.querySelector('.steps');
+  const runEl = root.querySelector('.run');
+  const runHead = root.querySelector('.run-head');
   const approvalSlot = root.querySelector('.approval-slot');
   const answerSlot = root.querySelector('.answer-slot');
   const artifactsSlot = root.querySelector('.artifacts-slot');
@@ -97,10 +187,59 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {} } =
   const badge = root.querySelector('.agent-badge');
   const runModel = root.querySelector('.run-model');
   const stepEls = new Map();
+  const stepStart = new Map();
   let answerEl = null;
   let streamEl = null;
+  let streamRaw = '';
+  let streamTimer = null;
   let stepCount = 0;
   let lastHtml = '';
+  let thinkingEl = null;
+  let thinkingBuf = '';
+  let thinkingStart = 0;
+  let userToggledRun = false;
+  wireRunToggle(runEl, runHead, () => {
+    userToggledRun = true;
+  });
+
+  function endThinking() {
+    if (!thinkingEl) return;
+    const el = thinkingEl;
+    thinkingEl = null;
+    el.classList.remove('running');
+    el.classList.add('done');
+    const verb = el.querySelector('.step-verb');
+    if (verb) verb.textContent = 'Thought';
+    const st = el.querySelector('.step-state');
+    if (st) st.textContent = '✓';
+    const detail = el.querySelector('.step-detail');
+    if (detail) detail.textContent = thinkingBuf;
+    const dur = el.querySelector('.step-dur');
+    if (dur && thinkingStart) dur.textContent = durLabel(Date.now() - thinkingStart);
+    thinkingStart = 0;
+  }
+
+  function startThinking() {
+    endThinking();
+    thinkingBuf = '';
+    thinkingStart = Date.now();
+    const n = stepNode({ kind: 'thinking', status: 'running', text: '' });
+    stepsBox.append(n);
+    thinkingEl = n;
+  }
+
+  function pushThinking(text) {
+    if (!thinkingEl) startThinking();
+    thinkingBuf += text;
+    const detail = thinkingEl?.querySelector('.step-detail');
+    if (detail) detail.textContent = thinkingBuf;
+  }
+
+  function renderStream() {
+    streamTimer = null;
+    if (!streamEl) return;
+    streamEl.innerHTML = mdToHtml(streamRaw);
+  }
 
   function ensureAnswer() {
     if (!answerEl) {
@@ -124,47 +263,61 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {} } =
     },
     startStep(ev) {
       stepCount++;
-      const n = document.createElement('div');
-      n.className = 'step running';
-      n.dataset.id = ev.id;
-      n.innerHTML = `
-        <span class="step-ico">${esc(ev.code)}</span>
-        <div class="step-body">
-          <div class="step-title">${esc(ev.title)}</div>
-          <div class="step-meta">${esc(ev.meta ?? '')}</div>
-          <pre class="step-detail">${esc(ev.detail ?? '')}</pre>
-        </div>
-        <span class="step-state"></span>`;
-      n.addEventListener('click', () => n.classList.toggle('open'));
+      endThinking();
+      const n = stepNode({ kind: 'tool', ...ev, status: 'running' });
       stepsBox.append(n);
       stepEls.set(ev.id, n);
+      stepStart.set(ev.id, Date.now());
     },
     updateStep(ev) {
       const n = stepEls.get(ev.id);
       if (!n) return;
       n.classList.remove('running', 'waiting', 'done', 'denied', 'error');
       const status = ev.status || 'running';
-      n.classList.add(status === 'done' ? 'done' : status === 'error' ? 'error' : status);
+      n.classList.add(status);
       if (ev.meta) {
         const meta = n.querySelector('.step-meta');
         if (meta) meta.textContent = ev.meta;
       }
+      const verb = n.querySelector('.step-verb');
+      if (verb) verb.textContent = STEP_VERBS[status] || 'Executing';
       const st = n.querySelector('.step-state');
-      if (st) st.textContent = status === 'done' ? '✓' : status === 'denied' || status === 'error' ? '✕' : status === 'waiting' ? '…' : '';
+      if (st) st.textContent = STEP_GLYPHS[status] ?? '';
+      const dur = n.querySelector('.step-dur');
+      if (dur && !dur.textContent && status !== 'running' && status !== 'waiting') {
+        const started = stepStart.get(ev.id);
+        if (started) dur.textContent = durLabel(Date.now() - started);
+      }
     },
+    startThinking,
+    appendThinking(text) {
+      pushThinking(text ?? '');
+    },
+    endThinking,
     appendText(text) {
+      endThinking();
       const a = ensureAnswer();
       if (!streamEl) {
-        a.innerHTML = '<p class="stream"></p>';
+        a.innerHTML = '<div class="stream"></div>';
         streamEl = a.querySelector('.stream');
+        streamRaw = '';
       }
-      streamEl.textContent += text;
+      streamRaw += text;
+      if (!streamTimer) {
+        streamTimer = setTimeout(renderStream, 40);
+      }
     },
     setHtml(html) {
+      endThinking();
+      if (streamTimer) {
+        clearTimeout(streamTimer);
+        streamTimer = null;
+      }
+      streamEl = null;
+      streamRaw = '';
       lastHtml = html || '';
       const a = ensureAnswer();
       a.innerHTML = lastHtml;
-      streamEl = null;
     },
     addApprovalCard(card) {
       approvalSlot.append(card);
@@ -196,12 +349,22 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {} } =
       scrollBottom(chat);
     },
     finish({ ok, durationMs, error, steps }) {
+      endThinking();
+      if (streamTimer) {
+        clearTimeout(streamTimer);
+        streamTimer = null;
+      }
+      if (streamEl) {
+        renderStream();
+        streamEl = null;
+      }
       runIco.innerHTML = ok
         ? '<span class="run-ok">✓</span>'
         : '<span class="run-ok" style="color:var(--danger)">✕</span>';
       runStatus.textContent = ok
         ? `Done · ${steps ?? stepCount} steps · ${fmtDur(durationMs)}`
         : `Failed · ${error || 'Run failed'}`;
+      if (!userToggledRun) runEl.classList.remove('open');
       if (ok) badge.style.display = '';
     },
   };

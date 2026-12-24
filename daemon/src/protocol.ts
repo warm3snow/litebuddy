@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 
 export type ProviderId = string;
 export type StepCode = 'think' | 'fs' | 'web' | 'cpu' | 'brw' | 'shot' | 'sh';
@@ -28,6 +28,24 @@ export interface DreamSummary {
 }
 
 export type ArtifactKind = 'image' | 'pdf' | 'doc' | 'sheet' | 'slide' | 'code' | 'archive' | 'audio' | 'video' | 'other';
+
+export interface TraceStep {
+  kind: 'thinking' | 'tool';
+  id?: string;
+  code?: StepCode;
+  title?: string;
+  meta?: string;
+  detail?: string;
+  text?: string;
+  status?: StepStatus;
+  durationMs?: number;
+}
+
+export interface RunTrace {
+  durationMs: number;
+  ok?: boolean;
+  steps: TraceStep[];
+}
 
 export interface Artifact {
   path: string;
@@ -98,6 +116,9 @@ export type AgentEvent =
   | { type: 'session.init'; sessionId: string }
   | { type: 'step.start'; id: string; code: StepCode; title: string; meta: string; detail?: string }
   | { type: 'step.update'; id: string; status: StepStatus; meta?: string }
+  | { type: 'thinking.start' }
+  | { type: 'thinking.delta'; text: string }
+  | { type: 'thinking.end' }
   | { type: 'text.delta'; text: string }
   | { type: 'text.done'; html: string }
   | { type: 'run.end'; ok: boolean; error?: string };
@@ -180,6 +201,9 @@ export type ServerMsg =
   | { type: 'step.start'; id: string; code: StepCode; title: string; meta: string; detail?: string }
   | { type: 'step.update'; id: string; status: StepStatus; meta?: string }
   | { type: 'step.end'; id: string; status: StepStatus; meta?: string }
+  | { type: 'thinking.start' }
+  | { type: 'thinking.delta'; text: string }
+  | { type: 'thinking.end' }
   | { type: 'text.delta'; text: string }
   | { type: 'text.done'; html: string }
   | { type: 'approval.request'; id: string; sessionId: string; provider: ProviderId; kind?: 'risk' | 'memory'; tool: string; title: string; target: string; detail?: string; createdAt: number }
@@ -188,7 +212,7 @@ export type ServerMsg =
   | { type: 'live.frame'; kind: 'browser' | 'screen'; dataUrl: string; caption: string }
   | { type: 'providers.state'; providers: ProviderDetect[] }
   | { type: 'sessions.state'; sessions: SessionSummary[] }
-  | { type: 'session.messages'; sessionId: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number }>; artifacts?: Artifact[] }
+  | { type: 'session.messages'; sessionId: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }>; artifacts?: Artifact[] }
   | { type: 'artifacts'; sessionId: string; items: Artifact[] }
   | { type: 'memory.state'; soul: string; entries: MemoryEntry[]; lastDream?: DreamSummary | null; pendingDecisions?: number }
   | { type: 'config.state'; config: Config };

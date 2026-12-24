@@ -8,6 +8,7 @@ import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
 import type { AgentEvent, ProviderDetect, StepCode } from '../protocol';
 import type { AgentProvider, TurnContext } from './types';
 import { codebuddyProvider, CODEBUDDY_SYSTEM_PROMPT } from './codebuddy';
+import { parseStreamEvent } from './stream';
 
 function codeForKind(kind: ToolKind, tool: string): StepCode {
   switch (kind) {
@@ -96,11 +97,7 @@ class ClaudeProvider implements AgentProvider {
 
     // Incremental events (--include-partial-messages)
     if (msg.type === 'stream_event') {
-      const ev = msg.event as { type?: string; delta?: { type?: string; text?: string } } | undefined;
-      if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && typeof ev.delta.text === 'string') {
-        return [{ type: 'text.delta', text: ev.delta.text }];
-      }
-      return [];
+      return parseStreamEvent(msg);
     }
 
     // Tool steps: keep id -> code so results map back consistently

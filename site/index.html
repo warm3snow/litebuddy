@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>litebuddy — your desktop super-agent, one hotkey away</title>
-<meta name="description" content="litebuddy is a lightweight menu-bar super-agent for macOS. Summon it anywhere to drive your apps, browser, and files with the agent CLI you already use. MIT licensed.">
+<title>litebuddy — lightweight, local desktop super-agent, one hotkey away</title>
+<meta name="description" content="litebuddy is a lightweight, no-sign-up desktop super-agent for macOS, Linux and Windows. Purely local, MIT licensed, drives your apps, browser and files with the agent CLI you already use.">
 <link rel="icon" type="image/png" href="./favicon.png">
-<meta property="og:title" content="litebuddy — your desktop super-agent, one hotkey away">
-<meta property="og:description" content="A lightweight menu-bar super-agent for macOS. Chat, screenshots, drag-and-drop, computer use, browser use, long-term memory.">
+<meta property="og:title" content="litebuddy — lightweight, local desktop super-agent, one hotkey away">
+<meta property="og:description" content="No account, no cloud VM, no subscription. A menu-bar floating panel that drives your apps, browser and files with your own agent CLI. MIT licensed.">
 <meta property="og:type" content="website">
+<meta property="og:image" content="https://warm3snow.github.io/litebuddy/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -30,6 +31,9 @@
     <a href="#shortcuts">Shortcuts</a>
   </nav>
   <div class="nav-actions">
+    <a class="gh-link" href="https://x.com/warm2snow" target="_blank" rel="noopener" title="Follow on X" aria-label="Follow on X">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+    </a>
     <a class="gh-link" href="https://github.com/warm3snow/litebuddy" target="_blank" rel="noopener">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
       GitHub
@@ -46,23 +50,24 @@
     <div class="hero-grid">
       <div class="hero-copy">
         <div class="pill">
-          <span class="live-dot"></span> macOS · v0.1.0 · MIT License
+          <span class="live-dot"></span> v0.1.1 · No sign-up · Purely local · MIT
         </div>
         <h1>Your desktop<br>super-agent,<br><span class="accent">one hotkey away.</span></h1>
         <p class="lede">
-          litebuddy lives in your menu bar. Press <kbd>⌥⇧Space</kbd> and ask it to do things —
-          read and write files, screenshots, drag-and-drop documents, click through native apps,
-          drive a browser. It runs on the agent CLI you already signed in to.
+          litebuddy lives in your menu bar. No account, no cloud VM, no subscription — just a small local
+          panel that reads and writes files, captures screenshots, clicks through native apps, and drives a
+          browser. Press <kbd>⌥⇧Space</kbd> and let it run on the agent CLI you already signed in to.
         </p>
         <div class="hero-cta">
-          <a class="btn btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy_0.1.0_x64.dmg">
+          <a class="btn btn-primary" href="#download">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg>
-            Download for macOS
+            Download litebuddy
           </a>
           <a class="btn btn-ghost" href="https://github.com/warm3snow/litebuddy" target="_blank" rel="noopener">
             View on GitHub
           </a>
         </div>
+        <div class="hero-platforms">macOS (arm64 / x64) · Linux (x64) · Windows (x64)</div>
         <div class="providers">
           <span class="providers-label">Works with your existing CLI login</span>
           <div class="provider-list">
@@ -90,7 +95,7 @@
               <svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
             </span>
             <span class="panel-brand">LiteBuddy</span>
-            <span class="panel-ver">v0.1</span>
+            <span class="panel-ver">v0.1.1</span>
             <span class="panel-spacer"></span>
             <span class="chip"><span class="live-dot"></span> codebuddy</span>
             <span class="top-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0-1 5.8V15a4 4 0 0 0 5 3.9V21h2v-2.1A4 4 0 0 0 19 15v-1.2A3 3 0 0 0 18 8V7a4 4 0 0 0-4-4z"/></svg></span>
@@ -165,10 +170,10 @@
   <!-- Feature strip -->
   <section class="feature-strip">
     <div class="strip-item"><strong>⌥⇧Space</strong><span>summon anywhere</span></div>
-    <div class="strip-item"><strong>Computer use</strong><span>native apps, AX tree, input</span></div>
+    <div class="strip-item"><strong>No sign-up</strong><span>no account, no credits</span></div>
+    <div class="strip-item"><strong>Purely local</strong><span>all state in ~/.litebuddy</span></div>
+    <div class="strip-item"><strong>Computer use</strong><span>macOS apps, AX tree, input</span></div>
     <div class="strip-item"><strong>Browser use</strong><span>built-in Playwright</span></div>
-    <div class="strip-item"><strong>Long-term memory</strong><span>nightly Dream at 03:00</span></div>
-    <div class="strip-item"><strong>No permission UI</strong><span>implicit policy + confirm card</span></div>
     <div class="strip-item"><strong>MIT</strong><span>open source, fork it</span></div>
   </section>
 
@@ -176,8 +181,8 @@
   <section id="features" class="section">
     <div class="section-head">
       <div class="eyebrow">What it does</div>
-      <h2>Everything a terminal tab can't.</h2>
-      <p>litebuddy is not another coding workspace. It is the small assistant that sits beside whatever you're doing — and reaches into it.</p>
+      <h2>Small enough to live in your menu bar.<br>Capable enough to run your desktop.</h2>
+      <p>litebuddy is not another coding workspace or cloud control plane. It is a quiet, local assistant that sits beside whatever you're doing — and reaches into it.</p>
     </div>
 
     <div class="cards">
@@ -185,32 +190,16 @@
         <div class="card-ico">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M8 9l3 3-3 3M13 15h3"/></svg>
         </div>
-        <h3>Summon anywhere</h3>
-        <p>A menu-bar-resident floating panel with a compact Spotlight-style launcher. Enter expands to the full chat and session sidebar. Esc hides it.</p>
+        <h3>Summon anywhere, instantly</h3>
+        <p>A tiny Tauri 2 + Rust shell with a compact Spotlight-style launcher. Enter expands to the full chat and session sidebar, Esc hides it. No IDE to boot, no cloud VM to wait for.</p>
       </article>
 
       <article class="card">
         <div class="card-ico">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2M9 9h6v6H9z"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
         </div>
-        <h3>Screenshots &amp; drag-and-drop</h3>
-        <p>Global hotkeys capture a region or pick files from anywhere. Drop images, PDFs, or any file into the composer — copies live in <code>~/.litebuddy</code>, originals stay untouched.</p>
-      </article>
-
-      <article class="card">
-        <div class="card-ico">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg>
-        </div>
-        <h3>Native app control</h3>
-        <p>Reads the macOS accessibility tree, clicks, types, scrolls, and screenshots through a Swift helper with its own MCP server — so the agent can actually use your desktop.</p>
-      </article>
-
-      <article class="card">
-        <div class="card-ico">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
-        </div>
-        <h3>Browser use &amp; research</h3>
-        <p>A real Playwright browser with a persistent profile: open pages, click, extract, fill forms. Payment, delete, and publish actions pause for your confirmation.</p>
+        <h3>No sign-up. Purely local.</h3>
+        <p>No account to create, no subscription, no credits, no remote computer owned by a vendor. All state, attachments, outputs, memory, and audit logs stay in <code>~/.litebuddy</code>. MIT open source.</p>
       </article>
 
       <article class="card">
@@ -218,15 +207,31 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0-1 5.8V15a4 4 0 0 0 5 3.9V21h2v-2.1A4 4 0 0 0 19 15v-1.2A3 3 0 0 0 18 8V7a4 4 0 0 0-4-4z"/><path d="M12 7v10"/></svg>
         </div>
         <h3>Bring your own agent CLI</h3>
-        <p>Detects logged-in CodeBuddy, Claude Code, Codex, and Gemini CLIs, auto-picks the first ready one, and switches agent or model from the top bar. No vendor SDKs, no extra keys.</p>
+        <p>Detects logged-in CodeBuddy, Claude Code, Codex, and Gemini CLIs, auto-picks the first ready one, and switches agent or model from the top bar. No vendor SDKs, no extra API keys.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2M9 9h6v6H9z"/></svg>
+        </div>
+        <h3>Screenshots, files &amp; native apps</h3>
+        <p>Capture a region or drop images, PDFs, and any file into the composer — copies live in <code>~/.litebuddy</code>, originals stay untouched. On macOS, a Swift helper reads the accessibility tree and clicks, types, and scrolls in native apps.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
+        </div>
+        <h3>Browser use &amp; research</h3>
+        <p>A real Playwright browser with a local persistent profile: open pages, click, extract, fill forms. Payment, delete, and publish actions pause for your confirmation.</p>
       </article>
 
       <article class="card">
         <div class="card-ico">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.4-3 7.9-7 9-4-1.1-7-4.6-7-9V7l7-4z"/><path d="M9 12l2 2 4-4"/></svg>
         </div>
-        <h3>Quiet safety, explicit consent</h3>
-        <p>No permission sidebar or switches. Routine actions just run, hard rules deny silently, and anything risky shows an in-chat confirm card plus a top-right toast. Everything is audited.</p>
+        <h3>Quiet safety &amp; memory</h3>
+        <p>No permission sidebar or switches. Routine actions just run, hard rules deny silently, and risky ones show an in-chat confirm card. Decisions are distilled nightly into local <code>MEMORY.md</code> so you stop repeating yourself.</p>
       </article>
     </div>
   </section>
@@ -261,8 +266,8 @@
   <section id="compare" class="section">
     <div class="section-head">
       <div class="eyebrow">How it compares</div>
-      <h2>Orca and T3 Code for code.<br>litebuddy for everything else.</h2>
-      <p>Orca and T3 Code are excellent agent workspaces for shipping software with many coding agents. litebuddy deliberately goes the other way: lighter, smaller, and aimed at your whole desktop — with code as just one of the things it can do.</p>
+      <h2>Your machine, your login,<br>your rules.</h2>
+      <p>WorkBuddy and Muse bring powerful cloud-backed agent platforms. litebuddy takes the opposite path: a small, local, no-account assistant that stays on your computer and plugs into the agent CLI you already use.</p>
     </div>
 
     <div class="table-wrap">
@@ -271,54 +276,70 @@
           <tr>
             <th></th>
             <th class="hl"><span class="th-brand"><span class="logo-mark xs"><svg width="10" height="10" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg></span> litebuddy</span></th>
-            <th>Orca</th>
-            <th>T3 Code</th>
+            <th><a class="th-link" href="https://www.workbuddy.cn/" target="_blank" rel="noopener">WorkBuddy</a> <span class="th-by">Tencent</span></th>
+            <th><a class="th-link" href="https://muse.ai/" target="_blank" rel="noopener">Muse</a> <span class="th-by">Meta</span></th>
           </tr>
         </thead>
         <tbody>
-          <tr><td>Primary focus</td><td class="hl">Everyday desktop tasks + personal assistant</td><td>Coding agents in parallel worktrees (ADE)</td><td>Control plane for coding agents</td></tr>
-          <tr><td>Interface</td><td class="hl">Menu-bar floating panel + compact launcher</td><td>Full IDE: worktrees, terminal, editor, diff</td><td>Desktop / web / phone cockpit</td></tr>
-          <tr><td>Parallel agents &amp; git worktrees</td><td class="hl">—</td><td>✓</td><td>✓</td></tr>
-          <tr><td>Terminal, diff review, commit &amp; PR</td><td class="hl">—</td><td>✓</td><td>✓</td></tr>
-          <tr><td>Native app control (computer use)</td><td class="hl">✓ Accessibility tree + input + screenshots</td><td>Partial</td><td>—</td></tr>
-          <tr><td>Built-in browser use</td><td class="hl">✓ Playwright with persistent profile</td><td>✓ Chromium per worktree</td><td>—</td></tr>
-          <tr><td>Screenshots &amp; drag-and-drop files</td><td class="hl">✓ Global hotkeys, copies into ~/.litebuddy</td><td>Partial</td><td>Partial</td></tr>
-          <tr><td>Long-term memory</td><td class="hl">✓ Decision log + nightly Dream distillation</td><td>—</td><td>—</td></tr>
-          <tr><td>Permission model</td><td class="hl">Implicit policy + high-risk confirm card</td><td>Per-agent / worktree controls</td><td>Per-thread permission modes</td></tr>
-          <tr><td>Agent integration</td><td class="hl">Local CLIs + native hooks + MCP, no vendor SDK</td><td>27+ CLI agents</td><td>Official SDK / ACP harnesses</td></tr>
-          <tr><td>Platforms</td><td class="hl">macOS</td><td>macOS, Windows, Linux</td><td>macOS, Windows, Linux, iOS, Android</td></tr>
-          <tr><td>Remote / mobile</td><td class="hl">—</td><td>SSH, remote, iOS / Android</td><td>Web, LAN, Tailscale, iOS / Android</td></tr>
-          <tr><td>License</td><td class="hl">MIT</td><td>MIT</td><td>MIT</td></tr>
-          <tr><td>Best for</td><td class="hl">Personal daily OS automation</td><td>Shipping code with many agents</td><td>Remote coding-agent workflows</td></tr>
+          <tr><td>Sign-up</td><td class="hl">None — download and go</td><td>Tencent account required</td><td>Meta account required</td></tr>
+          <tr><td>Where it runs</td><td class="hl">On your machine (<code>~/.litebuddy</code>)</td><td>Desktop app + Tencent cloud services</td><td>Dedicated cloud Linux VM per user</td></tr>
+          <tr><td>Cost</td><td class="hl">Free, MIT open source</td><td>Free tier + subscription / credits</td><td>Free tier + paid subscription</td></tr>
+          <tr><td>Interface</td><td class="hl">Menu-bar floating panel + compact launcher</td><td>Full office workbench (experts, skills, app store)</td><td>Chat companion with feeds &amp; goals</td></tr>
+          <tr><td>Agent engine</td><td class="hl">Your local CLI logins: CodeBuddy, Claude Code, Codex, Gemini</td><td>Tencent-hosted models + ecosystem agents</td><td>Meta's proprietary Muse Spark</td></tr>
+          <tr><td>Data &amp; privacy</td><td class="hl">Stays local, no cloud VM or vendor account; auditable MIT source</td><td>Cloud services + Tencent ecosystem integrations</td><td>Cloud VM + Meta account &amp; connectors</td></tr>
+          <tr><td>Native desktop control</td><td class="hl">✓ macOS accessibility tree, input, screenshots</td><td>✓ Computer use on Windows / macOS</td><td>Cloud VM browser only</td></tr>
+          <tr><td>Browser use</td><td class="hl">✓ Built-in Playwright, local persistent profile</td><td>✓ Cloud / browser tools</td><td>✓ Cloud VM browser</td></tr>
+          <tr><td>Long-term memory</td><td class="hl">✓ Local decision log + nightly Dream into <code>MEMORY.md</code></td><td>Cloud-side workspace &amp; profile memory</td><td>Cloud-side profile files</td></tr>
+          <tr><td>Permission model</td><td class="hl">Implicit policy + in-chat confirm card, no settings maze</td><td>Sandbox, authorization &amp; high-risk interception</td><td>Isolated VM, wallet &amp; approval gates</td></tr>
+          <tr><td>Platforms</td><td class="hl">macOS, Linux, Windows</td><td>Windows, macOS, Android, HarmonyOS</td><td>iOS, Android, Web, WhatsApp</td></tr>
+          <tr><td>Best for</td><td class="hl">A quiet, private, zero-friction personal assistant</td><td>Office workflows inside Tencent's ecosystem</td><td>Cloud-managed personal errands &amp; shopping</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="table-note">All three are open source and reuse the agent subscriptions you already pay for. Pick the shape that matches your day; they can coexist.</p>
+    <p class="table-note">Looking for parallel coding agents, git worktrees, and PR review? <a href="https://www.onorca.dev" target="_blank" rel="noopener">Orca</a> and <a href="https://t3code.org" target="_blank" rel="noopener">T3 Code</a> are excellent coding workspaces — litebuddy complementarily handles everything around the codebase, from a popup that never takes over your screen.</p>
   </section>
 
   <!-- Download -->
   <section id="download" class="section download">
     <div class="download-card">
       <div class="download-about">
-        <div class="pill"><span class="live-dot"></span> v0.1.0 · macOS (Intel) · MIT</div>
+        <div class="pill"><span class="live-dot"></span> v0.1.1 · Free &amp; MIT · No sign-up</div>
         <h2>Try litebuddy in two minutes.</h2>
-        <p>Download the DMG, drag it to Applications, grant three system permissions, and press <kbd>⌥⇧Space</kbd>.</p>
+        <p>Pick your platform, install, and press <kbd>⌥⇧Space</kbd>. No account to create, no credits to top up, nothing to configure in the cloud.</p>
+        <div class="dl-grid">
+          <div class="dl-row">
+            <div class="dl-info"><strong>macOS · Apple Silicon</strong><span>arm64 · .dmg</span></div>
+            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.1-macos-arm64.dmg">Download</a>
+          </div>
+          <div class="dl-row">
+            <div class="dl-info"><strong>macOS · Intel</strong><span>x86_64 · .dmg</span></div>
+            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.1-macos-x64.dmg">Download</a>
+          </div>
+          <div class="dl-row">
+            <div class="dl-info"><strong>Windows · x64</strong><span>x86_64 · .exe installer</span></div>
+            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.1-windows-x64-setup.exe">Download</a>
+          </div>
+          <div class="dl-row">
+            <div class="dl-info"><strong>Linux · x64 (DEB)</strong><span>x86_64 · .deb</span></div>
+            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.1-linux-x64.deb">Download</a>
+          </div>
+          <div class="dl-row">
+            <div class="dl-info"><strong>Linux · x64 (AppImage)</strong><span>x86_64 · portable .AppImage</span></div>
+            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.1-linux-x64.AppImage">Download</a>
+          </div>
+        </div>
         <div class="download-actions">
-          <a class="btn btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy_0.1.0_x64.dmg">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg>
-            Download .dmg
-          </a>
           <a class="btn btn-ghost" href="https://github.com/warm3snow/litebuddy/releases" target="_blank" rel="noopener">All releases</a>
           <a class="btn btn-ghost" href="https://github.com/warm3snow/litebuddy" target="_blank" rel="noopener">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
             Source on GitHub
           </a>
         </div>
-        <p class="download-fine">Ad-hoc signed: on first launch, right-click → Open if Gatekeeper asks. Requires macOS, Bun only for building from source, and at least one logged-in agent CLI.</p>
+        <p class="download-fine">macOS builds are ad-hoc signed (right-click → Open if Gatekeeper asks). Native app control (Accessibility tree) and screen capture are macOS-only; the floating panel, file tools, browser use, and agent CLI integration work on Linux and Windows too.</p>
       </div>
       <ol class="steps-list">
-        <li><span class="step-num">1</span><div><strong>Install the app</strong><span>Open the DMG and drag litebuddy into Applications.</span></div></li>
-        <li><span class="step-num">2</span><div><strong>Grant permissions</strong><span>Accessibility, Screen Recording, and Notifications — only macOS system prompts, no settings page inside the app.</span></div></li>
+        <li><span class="step-num">1</span><div><strong>Install your package</strong><span>On macOS, open the DMG and drag litebuddy into Applications; on Linux or Windows, run the installer or AppImage.</span></div></li>
+        <li><span class="step-num">2</span><div><strong>Grant macOS permissions</strong><span>Accessibility, Screen Recording, and Notifications — only system prompts, no settings page inside the app.</span></div></li>
         <li><span class="step-num">3</span><div><strong>Use your agent login</strong><span>Have CodeBuddy, Claude Code, Codex, or Gemini CLI installed and signed in. litebuddy auto-detects it.</span></div></li>
         <li><span class="step-num">4</span><div><strong>Summon it</strong><span>Press ⌥⇧Space anywhere and type what you want done.</span></div></li>
       </ol>
@@ -351,10 +372,11 @@
       </span>
       <div>
         <strong>litebuddy</strong>
-        <span>A lightweight personal desktop super-agent for macOS.</span>
+        <span>A lightweight, local desktop super-agent for macOS, Linux and Windows.</span>
       </div>
     </div>
     <div class="footer-links">
+      <a href="https://x.com/warm2snow" target="_blank" rel="noopener">X</a>
       <a href="https://github.com/warm3snow/litebuddy" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/warm3snow/litebuddy/releases" target="_blank" rel="noopener">Releases</a>
       <a href="https://github.com/warm3snow/litebuddy/issues" target="_blank" rel="noopener">Issues</a>

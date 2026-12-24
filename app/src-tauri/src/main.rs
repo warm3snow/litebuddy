@@ -1,27 +1,34 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::HashMap;
+#[cfg(target_os = "macos")]
 use std::ffi::{c_void, CString};
 use std::io::{BufRead, BufReader, Read};
+#[cfg(target_os = "macos")]
 use std::os::raw::c_char;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::str::FromStr;
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+#[cfg(target_os = "macos")]
+use std::time::Duration;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(target_os = "macos")]
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
     fn AXIsProcessTrusted() -> u8;
     fn AXIsProcessTrustedWithOptions(options: *const c_void) -> u8;
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
     fn CGPreflightScreenCaptureAccess() -> bool;
     fn CGRequestScreenCaptureAccess() -> bool;
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
     fn CFStringCreateWithCString(alloc: *const c_void, c_str: *const c_char, encoding: u32) -> *const c_void;
@@ -35,18 +42,29 @@ extern "C" {
     ) -> *const c_void;
     fn CFRelease(cf: *const c_void);
     static kCFBooleanTrue: *const c_void;
+    // Real callback structs live in CoreFoundation; only their addresses are needed.
+    static kCFTypeDictionaryKeyCallBacks: u8;
+    static kCFTypeDictionaryValueCallBacks: u8;
 }
 
+#[cfg(target_os = "macos")]
 const CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 
 /// Check TCC permissions directly in the main app process (matches the authorized LiteBuddy.app, not a sidecar helper)
+#[cfg(target_os = "macos")]
 fn check_system_permissions_json() -> serde_json::Value {
     let accessibility = unsafe { AXIsProcessTrusted() != 0 };
     let screen_recording = unsafe { CGPreflightScreenCaptureAccess() };
     serde_json::json!({ "accessibility": accessibility, "screenRecording": screen_recording })
 }
 
+#[cfg(not(target_os = "macos"))]
+fn check_system_permissions_json() -> serde_json::Value {
+    serde_json::json!({ "accessibility": true, "screenRecording": true })
+}
+
 /// Trigger the Accessibility permission prompt so LiteBuddy appears in System Settings
+#[cfg(target_os = "macos")]
 fn prompt_accessibility() -> bool {
     unsafe {
         let key_str = match CString::new("AXTrustedCheckOptionPrompt") {
@@ -59,14 +77,14 @@ fn prompt_accessibility() -> bool {
         }
         let keys = [key];
         let values = [kCFBooleanTrue];
-        // NULL callbacks: dictionary does not retain key/value; both stay alive during the call, so no release callbacks needed
+        // CoreFoundation's AX API crashes if the dictionary has NULL key/value callbacks
         let dict = CFDictionaryCreate(
             std::ptr::null(),
             keys.as_ptr(),
             values.as_ptr(),
             1,
-            std::ptr::null(),
-            std::ptr::null(),
+            std::ptr::addr_of!(kCFTypeDictionaryKeyCallBacks) as *const c_void,
+            std::ptr::addr_of!(kCFTypeDictionaryValueCallBacks) as *const c_void,
         );
         let trusted = if dict.is_null() {
             AXIsProcessTrusted() != 0
@@ -381,11 +399,13 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
         .ok()
         .and_then(|p| p.parent().map(|x| x.to_path_buf()));
     let resource_dir = app.path().resource_dir().ok();
+    let daemon_name = if cfg!(windows) { "litebuddy-daemon.exe" } else { "litebuddy-daemon" };
+    let mcp_name = if cfg!(windows) { "litebuddy-mcp.exe" } else { "litebuddy-mcp" };
     let daemon_bin = resource_dir
         .as_ref()
-        .map(|d| d.join("bin").join("litebuddy-daemon"))
+        .map(|d| d.join("bin").join(daemon_name))
         .filter(|p| p.exists())
-        .or_else(|| exe_dir.as_ref().map(|d| d.join("litebuddy-daemon")).filter(|p| p.exists()));
+        .or_else(|| exe_dir.as_ref().map(|d| d.join(daemon_name)).filter(|p| p.exists()));
 
     let mut cmd = if let Some(bin) = daemon_bin {
         Command::new(bin)
@@ -399,13 +419,13 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
     // In packaged builds, daemon / mcp live in Contents/Resources/bin (so stale Bun signatures
     // do not break app signing), and helper is an externalBin in Contents/MacOS; pass paths via env
     if let Some(dir) = resource_dir.as_ref() {
-        let mcp = dir.join("bin").join("litebuddy-mcp");
+        let mcp = dir.join("bin").join(mcp_name);
         if mcp.exists() {
             cmd.env("LITEBUDDY_MCP_BIN", mcp);
         }
     }
     if let Some(dir) = exe_dir.as_ref() {
-        let mcp = dir.join("litebuddy-mcp");
+        let mcp = dir.join(mcp_name);
         if mcp.exists() && std::env::var_os("LITEBUDDY_MCP_BIN").is_none() {
             cmd.env("LITEBUDDY_MCP_BIN", mcp);
         }
@@ -501,7 +521,15 @@ fn hide_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn capture_screen(app: AppHandle, mode: String) -> Result<String, String> {    if let Some(win) = app.get_webview_window("main") {
+fn capture_screen(app: AppHandle, mode: String) -> Result<String, String> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, mode);
+        return Err("Screen capture is currently available on macOS only".to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+    if let Some(win) = app.get_webview_window("main") {
         let _ = win.hide();
     }
     std::thread::sleep(Duration::from_millis(220));
@@ -530,6 +558,7 @@ fn capture_screen(app: AppHandle, mode: String) -> Result<String, String> {    i
         return Err("Screenshot cancelled".to_string());
     }
     Ok(path.to_string_lossy().to_string())
+    }
 }
 
 #[tauri::command]
@@ -548,7 +577,10 @@ async fn pick_files(app: AppHandle) -> Result<Vec<String>, String> {
 }
 
 fn resolve_artifact_path(path: &str) -> Result<PathBuf, String> {
-    let home = std::env::var("HOME").map_err(|_| "Unable to determine home directory".to_string())?;
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .ok_or_else(|| "Unable to determine home directory".to_string())?;
     let data = PathBuf::from(&home).join(".litebuddy");
     let data_real = std::fs::canonicalize(&data).map_err(|e| format!("Data directory unavailable: {e}"))?;
     let raw = PathBuf::from(path);
@@ -563,17 +595,44 @@ fn resolve_artifact_path(path: &str) -> Result<PathBuf, String> {
     Ok(real)
 }
 
-#[tauri::command]
-fn open_artifact(path: String) -> Result<(), String> {
-    let file = resolve_artifact_path(&path)?;
+const GITHUB_URL: &str = "https://github.com/warm3snow/litebuddy";
+const X_URL: &str = "https://x.com/warm2snow";
+
+fn open_in_shell(target: &std::ffi::OsStr) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
     let status = Command::new("/usr/bin/open")
-        .arg(&file)
+        .arg(target)
+        .status()
+        .map_err(|e| format!("Failed to open: {e}"))?;
+    #[cfg(target_os = "windows")]
+    let status = Command::new("cmd")
+        .args(["/C", "start", ""])
+        .arg(target)
+        .status()
+        .map_err(|e| format!("Failed to open: {e}"))?;
+    #[cfg(target_os = "linux")]
+    let status = Command::new("xdg-open")
+        .arg(target)
         .status()
         .map_err(|e| format!("Failed to open: {e}"))?;
     if !status.success() {
-        return Err("The system could not open this file".to_string());
+        return Err("The system could not open it".to_string());
     }
     Ok(())
+}
+
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    if url != GITHUB_URL && url != X_URL {
+        return Err("Unsupported external URL".to_string());
+    }
+    open_in_shell(std::ffi::OsStr::new(&url))
+}
+
+#[tauri::command]
+fn open_artifact(path: String) -> Result<(), String> {
+    let file = resolve_artifact_path(&path)?;
+    open_in_shell(file.as_os_str())
 }
 
 #[tauri::command]
@@ -660,6 +719,13 @@ fn focus_main_window(app: &AppHandle) {
 
 #[tauri::command]
 fn open_privacy_settings(kind: String) -> Result<(), String> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = kind;
+        return Err("System privacy settings are macOS-specific".to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
     let anchor = match kind.as_str() {
         "accessibility" => {
             let _ = prompt_accessibility();
@@ -674,11 +740,8 @@ fn open_privacy_settings(kind: String) -> Result<(), String> {
         "notifications" => "x-apple.systempreferences:com.apple.preference.notifications",
         _ => "x-apple.systempreferences:com.apple.preference.security",
     };
-    Command::new("/usr/bin/open")
-        .arg(anchor)
-        .status()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    open_in_shell(std::ffi::OsStr::new(anchor))
+    }
 }
 
 #[tauri::command]
@@ -730,6 +793,7 @@ fn main() {
             capture_screen,
             pick_files,
             open_artifact,
+            open_external,
             download_artifact,
             notify_system,
             open_privacy_settings,

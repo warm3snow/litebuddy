@@ -60,6 +60,15 @@ const url = `http://127.0.0.1:1420/?ws=${encodeURIComponent(mockWs)}`;
 await page.goto(url);
 await page.waitForSelector('.empty-state');
 assert((await page.getAttribute('html', 'data-theme')) === 'light', 'default system theme resolves to light');
+assert((await page.getAttribute('#starLink', 'href')) === 'https://github.com/warm3snow/litebuddy', 'GitHub star link points to repo');
+assert(await page.locator('#starLink').isVisible(), 'GitHub star hint visible in composer');
+assert((await page.getAttribute('#xLink', 'href')) === 'https://x.com/warm2snow', 'X link points to profile');
+assert(await page.locator('#xLink').isVisible(), 'X hint visible in composer');
+await page.screenshot({ path: '/tmp/lb-e2e-welcome.png' });
+await page.click('.starter');
+assert((await page.inputValue('#input')).includes('Open Notes'), 'starter prompt fills input without sending');
+assert((await page.locator('.msg.user').count()) === 0, 'starter prompt does not send automatically');
+await page.fill('#input', '');
 
 // Normal task: completion toast + live preview + steps
 await page.fill('#input', 'Open Notes and create a todo');
@@ -70,7 +79,20 @@ assert(await page.locator('.toast.done').first().isVisible(), 'done toast visibl
 await page.evaluate(() => document.getElementById('stage').classList.remove('hidden'));
 await page.waitForFunction(() => document.querySelector('.answer')?.textContent?.includes('Done as requested'));
 await page.waitForSelector('.live img');
+await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.startsWith('Done'));
+assert(await page.locator('.run .steps').first().isHidden(), 'trace collapses automatically after completion');
 assert((await page.locator('.step.done').count()) >= 2, 'two steps done');
+await page.waitForFunction(() =>
+  Array.from(document.querySelectorAll('.step.done .step-dur')).every((el) => /·\s*\d/.test(el.textContent || ''))
+);
+await page.locator('.run-head').first().click();
+assert(await page.locator('.run .steps').first().isVisible(), 'trace expands on header click');
+const liveDur = await page.locator('.step.done .step-dur').first().innerText();
+assert(/·\s*\d/.test(liveDur), 'step shows elapsed time');
+await page.locator('.step.done').first().click();
+assert(await page.locator('.step.done.open .step-detail').first().isVisible(), 'process expands to details');
+await page.locator('.run-head').first().click();
+assert(await page.locator('.run .steps').first().isHidden(), 'trace collapses on header click');
 
 // High-risk task: deny (via top-right toast)
 await page.fill('#input', 'Delete the old installer in Downloads');
@@ -79,7 +101,7 @@ await page.waitForSelector('.perm');
 await page.waitForSelector('.toast.approve');
 await page.click('.toast.approve [data-a="1"]');
 await page.waitForSelector('.perm-resolved.deny');
-await page.waitForSelector('.step.denied');
+await page.waitForSelector('.step.denied', { state: 'attached' });
 await page.waitForSelector('.toast.approve', { state: 'detached' });
 
 // High-risk task: allow (via chat card)
@@ -116,9 +138,14 @@ await page.click('#appearanceBtn');
 await page.click('.ap-item[data-mode="system"]');
 assert((await page.getAttribute('html', 'data-theme')) === 'light', 'system mode follows light OS');
 
-// Shortcuts: defaults panel ⌥⇧Space / screenshot ⌥⇧S / file ⌥⇧F; record Shift+L shows risk hint; record screenshot; restore defaults; Esc closes
+// Topbar popovers are mutually exclusive
+await page.click('#appearanceBtn');
+await page.waitForSelector('#appearancePop.open');
 await page.click('#hotkeyBtn');
+assert((await page.locator('#appearancePop.open').count()) === 0, 'opening shortcuts closes appearance popover');
 await page.waitForSelector('#hotkeyPop.open');
+
+// Shortcuts: defaults panel ⌥⇧Space / screenshot ⌥⇧S / file ⌥⇧F; record Shift+L shows risk hint; record screenshot; restore defaults; Esc closes
 assert((await page.locator('#hotkeyLabel').innerText()) === '⌥⇧Space', 'default hotkey shown');
 assert((await page.locator('#hotkeyScreenshotLabel').innerText()) === '⌥⇧S', 'default screenshot hotkey shown');
 assert((await page.locator('#hotkeyFileLabel').innerText()) === '⌥⇧F', 'default file hotkey shown');
@@ -175,6 +202,32 @@ await page.click('#providerPop .pv-item[data-id="claude"]');
 await page.waitForSelector('#providerPop.open .pv-model');
 await page.click('#providerPop .pv-model[data-model=""]');
 await page.waitForFunction(() => document.getElementById('providerChipLabel')?.textContent === 'claude · default');
+
+// Slash commands: /help, /model, /clear
+await page.fill('#input', '/help');
+await page.click('#sendBtn');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.sys-msg')).some((el) => el.textContent?.includes('/model')));
+assert((await page.locator('.msg.user').count()) === 0, 'slash command is not sent as a user message');
+await page.fill('#input', '/model');
+await page.click('#sendBtn');
+await page.waitForFunction(() =>
+  Array.from(document.querySelectorAll('.sys-msg')).some((el) => el.textContent?.includes('claude · default') && el.textContent?.includes('sonnet'))
+);
+await page.fill('#input', '/model sonnet');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.getElementById('providerChipLabel')?.textContent === 'claude · sonnet');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.sys-msg')).some((el) => el.textContent?.includes('Model set: claude · sonnet')));
+await page.fill('#input', '/model nope');
+await page.click('#sendBtn');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.sys-msg.error')).some((el) => el.textContent?.includes('Unknown model')));
+await page.fill('#input', '/model default');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.getElementById('providerChipLabel')?.textContent === 'claude · default');
+await page.fill('#input', '/clear');
+await page.click('#sendBtn');
+await page.waitForSelector('.empty-state');
+await page.waitForFunction(() => document.querySelector('.sys-msg')?.textContent?.includes('Chat cleared'));
+assert((await page.locator('.msg.user').count()) === 0, 'clear resets conversation');
 
 // Long-term memory: no manual add in panel; chat decision -> 03:00 Dream distillation -> view/delete in panel
 await page.click('#memoryBtn');
@@ -328,6 +381,15 @@ const notifyPage = await notifyCtx.newPage();
 notifyPage.on('pageerror', (e) => pageErrors.push(e.message));
 await notifyPage.goto(url);
 await notifyPage.waitForSelector('.empty-state');
+await notifyPage.click('#starLink');
+await notifyPage.click('#xLink');
+assert(
+  await notifyPage.evaluate(() =>
+    window.__tauriCalls.some((c) => c.cmd === 'open_external' && c.args?.url === 'https://github.com/warm3snow/litebuddy') &&
+    window.__tauriCalls.some((c) => c.cmd === 'open_external' && c.args?.url === 'https://x.com/warm2snow')
+  ),
+  'social links open GitHub and X via Tauri'
+);
 
 // Completion notification: status + task title, <=20 chars
 await notifyPage.fill('#input', 'Notify test');
@@ -346,6 +408,14 @@ await notifyPage.waitForSelector('.empty-state');
 await notifyPage.evaluate((sid) => window.__fireEvent('notification-clicked', { kind: 'done', sessionId: sid }), firstSid);
 await notifyPage.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('Notify test'));
 await notifyPage.waitForFunction((sid) => document.querySelector('#sessionList .session.active')?.dataset.id === sid, firstSid);
+await notifyPage.waitForSelector('.run.done .step.done', { state: 'attached' });
+assert(await notifyPage.locator('.run.done .steps').first().isHidden(), 'history trace starts collapsed');
+await notifyPage.locator('.run.done .run-head').first().click();
+assert(await notifyPage.locator('.run.done .steps').first().isVisible(), 'history trace expands on header click');
+const histDur = await notifyPage.locator('.run.done .step.done .step-dur').first().innerText();
+assert(/·\s*\d/.test(histDur), 'history trace shows duration');
+await notifyPage.locator('.run.done .step').first().click();
+assert(await notifyPage.locator('.run.done .step.open .step-detail').first().isVisible(), 'history trace expands');
 
 // Approval notification: send system notification; switch away then click to return and restore approval card
 await notifyPage.keyboard.press('Meta+n');

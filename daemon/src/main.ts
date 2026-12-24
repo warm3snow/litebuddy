@@ -171,7 +171,7 @@ server = startServer({
           server?.send(ws, { type: 'error', code: 'session_not_found', message: 'Session not found' });
         } else {
           server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id) });
-          const msgs = store.messages(s.id).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt }));
+          const msgs = store.messages(s.id).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt, ...(m.trace ? { trace: m.trace } : {}) }));
           let artifacts: Artifact[] = [];
           try {
             artifacts = collectArtifacts({ sessionId: s.id, texts: msgs.map((m) => m.content) });

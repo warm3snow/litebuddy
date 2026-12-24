@@ -48,6 +48,20 @@ describe('codebuddy provider', () => {
     expect(ev.at(-1)).toEqual({ type: 'run.end', ok: true, error: undefined });
   });
 
+  test('streams thinking and text deltas from SSE partial events', () => {
+    const ev = (event: Record<string, unknown>) => codebuddyProvider.parseLine(JSON.stringify({ type: 'stream_event', event }));
+    expect(ev({ type: 'content_block_start', index: 0, content_block: { type: 'thinking' } })).toEqual([{ type: 'thinking.start' }]);
+    expect(ev({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Let me ' } })).toEqual([
+      { type: 'thinking.delta', text: 'Let me ' },
+    ]);
+    expect(ev({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: '' } })).toEqual([]);
+    expect(ev({ type: 'content_block_start', index: 1, content_block: { type: 'text' } })).toEqual([{ type: 'thinking.end' }]);
+    expect(ev({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Hi' } })).toEqual([{ type: 'text.delta', text: 'Hi' }]);
+    expect(ev({ type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"a":1}' } })).toEqual([]);
+    expect(ev({ type: 'message_stop' })).toEqual([{ type: 'thinking.end' }]);
+    expect(codebuddyProvider.capabilities.partialMessages).toBe(true);
+  });
+
   test('unknown/malformed lines are safely ignored', () => {
     expect(codebuddyProvider.parseLine('{"type":"weird.future"}')).toEqual([]);
     expect(codebuddyProvider.parseLine('not json')).toEqual([]);
@@ -56,7 +70,7 @@ describe('codebuddy provider', () => {
 
   test('buildTurn has full flags: first round uses --session-id, later rounds --resume', () => {
     const first = codebuddyProvider.buildTurn(ctx('hello'));
-    expect(first.cmd).toEqual(expect.arrayContaining(['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--permission-mode', 'default']));
+    expect(first.cmd).toEqual(expect.arrayContaining(['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'default']));
     expect(first.cmd).toEqual(expect.arrayContaining(['--session-id', ctx('x').sessionId]));
     expect(first.cmd).toEqual(expect.arrayContaining(['--mcp-config', '/tmp/mcp.json', '--settings', '/tmp/settings.json']));
     expect(first.cmd).toContain('--append-system-prompt');

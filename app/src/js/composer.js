@@ -73,6 +73,12 @@ export function initComposer({ onSend, onShot, onPick }) {
       for (const a of list ?? []) attachments.push(a);
       renderQueue();
     },
+    setInput(text) {
+      input.value = String(text ?? '');
+      autoGrow();
+      updateSend();
+      input.focus();
+    },
     focus() {
       input.focus();
     },

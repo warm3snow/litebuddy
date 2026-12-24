@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": {
+      "resources/bin/litebuddy-daemon.exe": "bin/litebuddy-daemon.exe",
+      "resources/bin/litebuddy-mcp.exe": "bin/litebuddy-mcp.exe"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { dirname } from 'node:path';
 import { ensureDir, paths } from './paths';
+import type { RunTrace } from './protocol';
 
 export interface SessionRow {
   id: string;
@@ -16,6 +17,7 @@ export interface MessageRow {
   role: 'user' | 'assistant';
   content: string;
   createdAt: number;
+  trace?: RunTrace;
 }
 
 export class SessionStore {
@@ -37,9 +39,15 @@ export class SessionStore {
         session_id TEXT NOT NULL,
         role TEXT NOT NULL,
         content TEXT NOT NULL,
+        trace TEXT,
         created_at INTEGER NOT NULL
       );
     `);
+    try {
+      this.db.exec('ALTER TABLE messages ADD COLUMN trace TEXT');
+    } catch {
+      /* column already exists on new databases */
+    }
   }
 
   create(provider: string, title: string): SessionRow {
@@ -67,15 +75,25 @@ export class SessionStore {
     this.db.query('UPDATE sessions SET native_session_id = ? WHERE id = ?').run(nativeId, id);
   }
 
-  addMessage(sessionId: string, role: 'user' | 'assistant', content: string): void {
+  addMessage(sessionId: string, role: 'user' | 'assistant', content: string, trace?: RunTrace): void {
     if (!this.get(sessionId)) return;
-    this.db.query('INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)').run(sessionId, role, content, Date.now());
+    this.db
+      .query('INSERT INTO messages (session_id, role, content, trace, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(sessionId, role, content, trace ? JSON.stringify(trace) : null, Date.now());
   }
 
   messages(sessionId: string): MessageRow[] {
-    return this.db
-      .query('SELECT id, session_id AS sessionId, role, content, created_at AS createdAt FROM messages WHERE session_id = ? ORDER BY id ASC')
-      .all(sessionId) as MessageRow[];
+    const rows = this.db
+      .query('SELECT id, session_id AS sessionId, role, content, trace, created_at AS createdAt FROM messages WHERE session_id = ? ORDER BY id ASC')
+      .all(sessionId) as Array<Omit<MessageRow, 'trace'> & { trace: string | null }>;
+    return rows.map(({ trace, ...row }) => {
+      if (!trace) return row;
+      try {
+        return { ...row, trace: JSON.parse(trace) as RunTrace };
+      } catch {
+        return row;
+      }
+    });
   }
 
   delete(id: string): void {

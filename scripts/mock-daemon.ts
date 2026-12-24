@@ -1,5 +1,5 @@
 import { startServer, type ClientSocket } from '../daemon/src/server';
-import type { Artifact, ClientMsg, Config, DreamSummary, MemoryCategory, MemoryEntry, ProviderDetect, SessionSummary } from '../daemon/src/protocol';
+import type { Artifact, ClientMsg, Config, DreamSummary, MemoryCategory, MemoryEntry, ProviderDetect, RunTrace, SessionSummary } from '../daemon/src/protocol';
 
 const token = 'mocktoken';
 const providers: ProviderDetect[] = [
@@ -17,7 +17,7 @@ let config: Config = {
   sessionsHotkey: 'Alt+Shift+L',
 };
 const sessions: SessionSummary[] = [];
-const sessionMessages = new Map<string, Array<{ role: 'user' | 'assistant'; content: string; createdAt: number }>>();
+const sessionMessages = new Map<string, Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }>>();
 const sessionArtifacts = new Map<string, Artifact[]>();
 function messagesFor(sid: string) {
   let list = sessionMessages.get(sid);
@@ -141,11 +141,11 @@ const srv = startServer({
   },
 });
 
-function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assistantContent = '') {
+function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assistantContent = '', trace?: RunTrace) {
   const artifacts = sessionArtifacts.get(sid) || [];
   if (artifacts.length) srv.broadcast({ type: 'artifacts', sessionId: sid, items: artifacts });
-  srv.broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: 1200, steps });
-  if (assistantContent) messagesFor(sid).push({ role: 'assistant', content: assistantContent, createdAt: Date.now() });
+  srv.broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: trace?.durationMs ?? 1200, steps });
+  if (assistantContent) messagesFor(sid).push({ role: 'assistant', content: assistantContent, createdAt: Date.now(), ...(trace ? { trace } : {}) });
   const s = sessions.find((x) => x.id === sid);
   srv.broadcast({ type: 'notify', kind: 'done', sessionId: sid, taskTitle: s?.title || '', title: 'Task complete', body: `Completed ${steps} steps` });
   if (s) s.running = false;
@@ -251,6 +251,10 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     return;
   }
 
+  srv.broadcast({ type: 'thinking.start' });
+  srv.broadcast({ type: 'thinking.delta', text: 'Open Notes, then create a todo for today.' });
+  await sleep(80);
+  srv.broadcast({ type: 'thinking.end' });
   srv.broadcast({ type: 'step.start', id: `s1-${sid}`, code: 'fs', title: 'Read file', meta: 'Read', detail: '/tmp/x' });
   await sleep(120);
   srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'done', meta: 'ok' });
@@ -265,7 +269,16 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
   srv.broadcast({ type: 'step.update', id: `s2-${sid}`, status: 'done', meta: 'Done' });
   await sleep(100);
   srv.broadcast({ type: 'text.done', html: '<p>Done as requested.</p><ul><li>1 todo added to Notes</li></ul>' });
-  finish(ws, sid, 2, true, '<p>Done as requested.</p><ul><li>1 todo added to Notes</li></ul>');
+  const trace: RunTrace = {
+    durationMs: 1200,
+    ok: true,
+    steps: [
+      { kind: 'thinking', text: 'Open Notes, then create a todo for today.', status: 'done', durationMs: 80 },
+      { kind: 'tool', id: `s1-${sid}`, code: 'fs', title: 'Read file', meta: 'ok', detail: '/tmp/x', status: 'done', durationMs: 120 },
+      { kind: 'tool', id: `s2-${sid}`, code: 'cpu', title: 'Open Notes and create a todo', meta: 'Done', detail: '', status: 'done', durationMs: 120 },
+    ],
+  };
+  finish(ws, sid, 2, true, '<p>Done as requested.</p><ul><li>1 todo added to Notes</li></ul>', trace);
 }
 
 process.stdout.write(`MOCK_WS=${srv.url}?token=${token}\n`);

@@ -34,7 +34,7 @@ export function createMcpServer(opts: McpServerOptions) {
         result: {
           protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2024-11-05',
           capabilities: { tools: {} },
-          serverInfo: { name: 'litebuddy', version: '0.1.0' },
+          serverInfo: { name: 'litebuddy', version: '0.1.1' },
         },
       };
     }

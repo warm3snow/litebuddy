@@ -90,8 +90,37 @@ describe('SessionManager', () => {
     expect(end).toMatchObject({ ok: true, steps: 1 });
     expect(store.get(sid)?.nativeSessionId).toBe('native-1');
     expect(store.messages(sid).map((m) => m.role)).toEqual(['user', 'assistant']);
+    const assistant = store.messages(sid).find((m) => m.role === 'assistant');
+    expect(assistant?.trace?.ok).toBe(true);
+    expect(assistant?.trace?.durationMs).toBeGreaterThanOrEqual(0);
+    expect(assistant?.trace?.steps).toHaveLength(1);
+    expect(assistant?.trace?.steps[0]).toMatchObject({ kind: 'tool', id: 'tu1', status: 'done', code: 'fs' });
     expect(msgs.some((m) => m.type === 'notify' && m.kind === 'done' && m.title === 'Task complete')).toBe(true);
     expect(manager.isRunning(sid)).toBe(false);
+  });
+
+  test('persists thinking trace with duration alongside tool steps', async () => {
+    const script = `
+const out = (o) => console.log(JSON.stringify(o));
+out({ type: 'system', subtype: 'init', session_id: 'native-think' });
+out({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking' } } });
+out({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Let me check Notes first.' } } });
+out({ type: 'stream_event', event: { type: 'content_block_start', index: 1, content_block: { type: 'text' } } });
+out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu-note', name: 'Read', input: { file_path: '/tmp/notes' } }] } });
+out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-note', content: 'ok', is_error: false }] } });
+out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'ALL DONE' }] } });
+out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' });
+`;
+    const { manager, store } = setup(script);
+    const sid = await manager.send({ text: 'think and read', provider: 'fake' });
+    const assistant = store.messages(sid).find((m) => m.role === 'assistant');
+    const steps = assistant?.trace?.steps ?? [];
+    expect(steps.map((s) => s.kind)).toEqual(['thinking', 'tool']);
+    expect(steps[0]).toMatchObject({ kind: 'thinking', text: 'Let me check Notes first.', status: 'done' });
+    expect(steps[0].durationMs).toBeGreaterThanOrEqual(0);
+    expect(steps[1]).toMatchObject({ kind: 'tool', id: 'tu-note', status: 'done' });
+    expect(steps[1].durationMs).toBeGreaterThanOrEqual(0);
+    expect(assistant?.trace?.ok).toBe(true);
   });
 
   test('second round uses nativeSessionId as resume session id', async () => {

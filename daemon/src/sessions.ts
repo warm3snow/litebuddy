@@ -2,7 +2,7 @@ import type { AgentProvider } from './providers/types';
 import { augmentedEnv } from './bin-path';
 import { buildSystemPrompt } from './system-prompt';
 import { collectArtifacts } from './artifacts';
-import type { Attachment, AuditEntry, ServerMsg } from './protocol';
+import type { Attachment, AuditEntry, RunTrace, ServerMsg, TraceStep } from './protocol';
 import type { ApprovalQueue } from './approvals';
 import type { Notifier } from './notify';
 import type { SessionRow, SessionStore } from './session-store';
@@ -152,6 +152,23 @@ export class SessionManager {
     let resultOk: boolean | null = null;
     let resultError: string | undefined;
     let aborted = false;
+    const traceSteps: TraceStep[] = [];
+    const toolTrace = new Map<string, TraceStep>();
+    const toolStarted = new Map<string, number>();
+    let thinkingStep: TraceStep | null = null;
+    let thinkingStart = 0;
+    const finishThinking = (now = Date.now()) => {
+      if (!thinkingStep) return;
+      thinkingStep.status = 'done';
+      thinkingStep.durationMs = Math.max(0, now - thinkingStart);
+      thinkingStep = null;
+      thinkingStart = 0;
+    };
+    const collectTrace = (durationMs: number, ok: boolean): RunTrace => {
+      finishThinking();
+      const steps = traceSteps.filter((s) => s.kind !== 'thinking' || (s.text ?? '').trim());
+      return { durationMs, ok, steps };
+    };
 
     try {
       const outputsDir = this.opts.workspace.outputsDir(sid);
@@ -215,9 +232,43 @@ export class SessionManager {
             }
           } else if (ev.type === 'step.start') {
             stepCount++;
+            const step: TraceStep = {
+              kind: 'tool',
+              id: ev.id,
+              code: ev.code,
+              title: ev.title,
+              meta: ev.meta,
+              detail: ev.detail,
+              status: 'running',
+            };
+            traceSteps.push(step);
+            toolTrace.set(ev.id, step);
+            toolStarted.set(ev.id, Date.now());
             broadcast({ type: 'step.start', id: ev.id, code: ev.code, title: ev.title, meta: ev.meta, detail: ev.detail });
           } else if (ev.type === 'step.update') {
+            const step = toolTrace.get(ev.id);
+            if (step) {
+              step.status = ev.status;
+              if (ev.meta !== undefined) step.meta = ev.meta;
+              if (ev.status !== 'running' && ev.status !== 'waiting' && step.durationMs === undefined) {
+                step.durationMs = Math.max(0, Date.now() - (toolStarted.get(ev.id) ?? Date.now()));
+              }
+            }
             broadcast({ type: 'step.update', id: ev.id, status: ev.status, meta: ev.meta });
+          } else if (ev.type === 'thinking.start') {
+            finishThinking();
+            thinkingStep = { kind: 'thinking', id: `think-${traceSteps.length + 1}`, text: '', status: 'running' };
+            thinkingStart = Date.now();
+            traceSteps.push(thinkingStep);
+            broadcast({ type: 'thinking.start' });
+          } else if (ev.type === 'thinking.delta') {
+            if (thinkingStep) {
+              thinkingStep.text = ((thinkingStep.text ?? '') + ev.text).slice(0, 16000);
+            }
+            broadcast({ type: 'thinking.delta', text: ev.text });
+          } else if (ev.type === 'thinking.end') {
+            finishThinking();
+            broadcast({ type: 'thinking.end' });
           } else if (ev.type === 'text.delta') {
             broadcast({ type: 'text.delta', text: ev.text });
           } else if (ev.type === 'text.done') {
@@ -254,9 +305,11 @@ export class SessionManager {
           /* Artifact collection failure must not break run completion */
         }
       }
-      broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: Date.now() - t0, steps: stepCount, error });
+      const durationMs = Date.now() - t0;
+      finishThinking();
+      broadcast({ type: 'run.end', sessionId: sid, ok, durationMs, steps: stepCount, error });
       if (sessionExists) {
-        this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '');
+        this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '', collectTrace(durationMs, ok));
         broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
 
         if (!aborted) {
@@ -272,10 +325,12 @@ export class SessionManager {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       aborted = true;
-      broadcast({ type: 'run.end', sessionId: sid, ok: false, durationMs: Date.now() - t0, steps: stepCount, error: message });
+      const durationMs = Date.now() - t0;
+      finishThinking();
+      broadcast({ type: 'run.end', sessionId: sid, ok: false, durationMs, steps: stepCount, error: message });
       if (this.opts.store.get(sid)) {
         broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
-        this.opts.store.addMessage(sid, 'assistant', message);
+        this.opts.store.addMessage(sid, 'assistant', message, collectTrace(durationMs, false));
         this.opts.notifier.notify({ kind: 'error', sessionId: sid, taskTitle: session.title, title: 'Task failed', body: message.slice(0, 200) });
       }
     } finally {

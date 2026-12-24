@@ -110,17 +110,20 @@ export function initHotkey({ saveHotkey }) {
     sessions: document.getElementById('hotkeySessionsLabel'),
   };
   const recordBtns = [...pop.querySelectorAll('.hk-rec-btn')];
-  const recordLabel = document.getElementById('hotkeyRecordLabel');
   const resetBtn = document.getElementById('hotkeyReset');
   const hint = document.getElementById('hotkeyHint');
-  const DEFAULT_HINT =
-    'Defaults: panel ⌥⇧Space · screenshot ⌥⇧S · file ⌥⇧F · new chat ⌥⇧N · sessions ⌥⇧L. In window: ⌘N new chat · ⌘L session list. Esc cancels recording.';
+  const DEFAULT_HINT_HTML = hint.innerHTML;
   let current = { ...DEFAULT_HOTKEYS };
   let recordingAction = null;
 
   function setHint(text, kind = '') {
     hint.textContent = text;
     hint.className = 'hk-hint' + (kind ? ' ' + kind : '');
+  }
+
+  function restoreHint() {
+    hint.innerHTML = DEFAULT_HINT_HTML;
+    hint.className = 'hk-hint';
   }
 
   function updateTitles() {
@@ -131,14 +134,10 @@ export function initHotkey({ saveHotkey }) {
     const expand = document.getElementById('expandBtn');
     if (expand) {
       const expanded = document.body.dataset.mode === 'expanded';
-      expand.title = expanded ? `Collapse session list (${formatHotkey(current.sessions)})` : `Session list (${formatHotkey(current.sessions)})`;
+      expand.title = expanded ? `Collapse panel (${formatHotkey(current.sessions)})` : `Expand panel & sessions (${formatHotkey(current.sessions)})`;
     }
     const newChat = document.getElementById('newChat');
     if (newChat) newChat.title = `New chat (⌘N / ${formatHotkey(current.newChat)})`;
-    const shortcutHint = document.getElementById('shortcutHint');
-    if (shortcutHint) {
-      shortcutHint.textContent = `${formatHotkey(current.screenshot)} screenshot · ${formatHotkey(current.file)} file · ⌘N new chat · ⌘L list`;
-    }
   }
 
   function render() {
@@ -149,11 +148,7 @@ export function initHotkey({ saveHotkey }) {
       const action = b.dataset.action || 'toggle';
       const active = recordingAction === action;
       b.classList.toggle('recording', active);
-      if (action === 'toggle') {
-        if (recordLabel) recordLabel.textContent = active ? 'Press shortcut…' : 'Record again';
-      } else {
-        b.textContent = active ? 'Press shortcut…' : 'Record';
-      }
+      b.textContent = active ? 'Press keys…' : 'Record';
     }
     updateTitles();
   }
@@ -161,7 +156,7 @@ export function initHotkey({ saveHotkey }) {
   function stopRecording(resetHint = true) {
     recordingAction = null;
     render();
-    if (resetHint) setHint(DEFAULT_HINT);
+    if (resetHint) restoreHint();
   }
 
   async function apply(action, accel) {

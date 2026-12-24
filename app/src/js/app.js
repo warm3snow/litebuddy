@@ -12,6 +12,7 @@ import {
   esc,
   SPARK,
   renderArtifactList,
+  createTraceBlock,
 } from './render.js';
 import { createNotifier } from './notifications.js';
 import { initAppearance } from './appearance.js';
@@ -20,6 +21,7 @@ import { initProviders } from './providers.js';
 import { initComposer } from './composer.js';
 import { initMemory } from './memory.js';
 import { initLauncher } from './launcher.js';
+import { parseSlashCommand, runSlashCommand, SLASH_COMMAND_NAMES } from './commands.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const chat = $('#chat');
@@ -114,6 +116,14 @@ const hotkey = initHotkey({
   },
 });
 
+function applyModelSelection(id, model) {
+  if (model) selectedModels[id] = model;
+  else delete selectedModels[id];
+  store.state.selectedModels = { ...selectedModels };
+  persistProvidersConfig();
+  providerUI.update(store.state.providers, selectedProvider || id);
+}
+
 const providerUI = initProviders({
   getModel: (id) => selectedModels[id] || '',
   onSelect: (id) => {
@@ -122,13 +132,7 @@ const providerUI = initProviders({
     providerUI.update(store.state.providers, id);
     startNewChat();
   },
-  onSelectModel: (id, model) => {
-    if (model) selectedModels[id] = model;
-    else delete selectedModels[id];
-    store.state.selectedModels = { ...selectedModels };
-    persistProvidersConfig();
-    providerUI.update(store.state.providers, selectedProvider || id);
-  },
+  onSelectModel: (id, model) => applyModelSelection(id, model),
 });
 
 const notifier = createNotifier({
@@ -320,6 +324,8 @@ function renderHistory(sessionId, messages, artifacts = []) {
           <div class="answer"></div>
         </div>`;
       const ans = wrap.querySelector('.answer');
+      const traceEl = createTraceBlock(m.trace);
+      if (traceEl) wrap.querySelector('.msg-body').insertBefore(traceEl, ans);
       const content = String(m.content || '');
       ans.innerHTML = /^\s*</.test(content) ? content : `<p>${esc(content)}</p>`;
       chat.append(wrap);
@@ -407,7 +413,22 @@ function renderSessions() {
     .join('');
 }
 
+function handleSlashCommand(text) {
+  const cmd = parseSlashCommand(text);
+  if (!cmd || !SLASH_COMMAND_NAMES.has(cmd.name)) return false;
+  if (chat.querySelector('.empty-state')) chat.innerHTML = '';
+  return runSlashCommand(cmd, {
+    appendSystem: (text, isError = false) => appendSystem(chat, text, isError),
+    providers: () => store.state.providers || [],
+    currentProviderId,
+    currentModelId,
+    selectModel: applyModelSelection,
+    startNewChat,
+  });
+}
+
 function sendMessage(text, attachments) {
+  if (!attachments?.length && handleSlashCommand(text)) return;
   if (chat.querySelector('.empty-state')) chat.innerHTML = '';
   appendUser(chat, text, attachments);
   const provider = currentProviderId();
@@ -601,6 +622,18 @@ function wireTransport() {
     currentAgent?.updateStep({ ...msg, meta: msg.meta });
     scrollBottom(chat);
   });
+  transport.on('thinking.start', () => {
+    currentAgent?.startThinking();
+    scrollBottom(chat);
+  });
+  transport.on('thinking.delta', (msg) => {
+    currentAgent?.appendThinking(msg.text ?? '');
+    scrollBottom(chat);
+  });
+  transport.on('thinking.end', () => {
+    currentAgent?.endThinking();
+    scrollBottom(chat);
+  });
   transport.on('text.delta', (msg) => {
     currentAgent?.appendText(msg.text ?? '');
     scrollBottom(chat);
@@ -636,6 +669,38 @@ function hintEl() {
 }
 
 function wireInteractions() {
+  // Keep topbar popovers mutually exclusive so they never stack on top of each other
+  const popovers = {
+    appearanceBtn: '#appearancePop',
+    hotkeyBtn: '#hotkeyPop',
+    providerChip: '#providerPop',
+    memoryBtn: '#memoryPop',
+  };
+  document.addEventListener(
+    'click',
+    (e) => {
+      const opener = e.target.closest(Object.keys(popovers).map((id) => `#${id}`).join(','));
+      if (!opener) return;
+      for (const [id, sel] of Object.entries(popovers)) {
+        if (id !== opener.id) $(sel)?.classList.remove('open');
+      }
+    },
+    true
+  );
+
+  chat.addEventListener('click', (e) => {
+    const starter = e.target.closest('.starter');
+    if (starter) composer.setInput(starter.dataset.prompt || '');
+  });
+
+  for (const id of ['starLink', 'xLink']) {
+    $(`#${id}`)?.addEventListener('click', (e) => {
+      if (!window.__TAURI__?.core?.invoke) return;
+      e.preventDefault();
+      void window.__TAURI__.core.invoke('open_external', { url: e.currentTarget.href }).catch(() => {});
+    });
+  }
+
   $('#newChat').addEventListener('click', startNewChat);
   $('#expandBtn').addEventListener('click', toggleExpand);
   $('#closeBtn').addEventListener('click', () => hideWindow());
