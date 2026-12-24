@@ -541,6 +541,13 @@ body{overflow:hidden}
 :root[data-theme="light"] .perm.memory .perm-heading{color:#1a5f39}
 :root[data-theme="light"] .mp-close:hover,:root[data-theme="light"] .mp-del:hover{background:rgba(60,50,38,.07)}
 
+/* interrupted-run banner */
+.interrupted-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:10px 14px;border:1px solid var(--line);border-radius:10px;font-size:13px;color:var(--ink-dim);background:rgba(255,255,255,.03);opacity:.9}
+.interrupted-continue{border:none;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:13px;font-weight:500;background:var(--accent);color:#1a0f08;transition:background .15s,transform .1s;flex:none}
+.interrupted-continue:hover{background:#ff8c5e}
+.interrupted-continue:active{transform:scale(.97)}
+:root[data-theme="light"] .interrupted-banner{background:rgba(255,255,255,.55)}
+
 
 /* ===== artifacts ===== */
 .artifacts-slot:empty{display:none}

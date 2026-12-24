@@ -293,6 +293,7 @@ function startNewChat() {
   store.state.activeSessionId = null;
   currentAgent = null;
   rewindPending = false;
+  removeInterruptedBanner();
   renderWelcome(chat);
   renderSessions();
   composer.clear();
@@ -331,6 +332,20 @@ function requestRewind(userIndex) {
   }
   rewindPending = true;
   transport.send({ type: 'session.rewind', sessionId: activeSessionId, beforeUserIndex: userIndex });
+}
+
+function activeSessionRunState() {
+  const s = store.state.sessions.find((x) => x.id === activeSessionId);
+  return s?.runState || 'idle';
+}
+
+function removeInterruptedBanner() {
+  document.querySelector('.interrupted-banner')?.remove();
+}
+
+function continueInterruptedRun() {
+  if (!activeSessionId || store.state.running) return;
+  transport.send({ type: 'session.continue', sessionId: activeSessionId });
 }
 
 function renderHistory(sessionId, messages, artifacts = []) {
@@ -384,6 +399,14 @@ function renderHistory(sessionId, messages, artifacts = []) {
     targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
     pendingNavApprovalId = null;
   }
+  if (activeSessionRunState() === 'interrupted') {
+    const banner = document.createElement('div');
+    banner.className = 'interrupted-banner';
+    banner.innerHTML = `<span>上次运行被应用重启中断</span><button type="button" class="interrupted-continue">继续任务</button>`;
+    banner.querySelector('button')?.addEventListener('click', continueInterruptedRun);
+    chat.append(banner);
+    scrollBottom(chat);
+  }
 }
 
 function handleNotificationClick(payload) {
@@ -433,7 +456,7 @@ function renderSessions() {
     .map(
       (s) => `<div class="session ${s.id === activeSessionId ? 'active' : ''}" data-id="${esc(s.id)}">
         <span class="s-ico">✦</span>
-        <div class="s-main"><div class="s-title">${esc(s.title)}</div><div class="s-meta">${esc(s.provider)}${s.running ? ' · running' : ''}</div></div>
+        <div class="s-main"><div class="s-title">${esc(s.title)}</div><div class="s-meta">${esc(s.provider)}${s.running ? ' · running' : s.runState === 'interrupted' ? ' · interrupted' : ''}</div></div>
         <button class="s-del" type="button" data-id="${esc(s.id)}" title="Delete session">×</button>
       </div>`
     )
@@ -656,7 +679,7 @@ function wireTransport() {
     const list = store.state.sessions;
     const i = list.findIndex((s) => s.id === msg.sessionId);
     const prev = i >= 0 ? list[i] : null;
-    const item = { id: msg.sessionId, provider: msg.provider, title: msg.title, running: msg.running, createdAt: prev ? prev.createdAt : Date.now() };
+    const item = { id: msg.sessionId, provider: msg.provider, title: msg.title, running: msg.running, runState: msg.runState || 'idle', createdAt: prev ? prev.createdAt : Date.now() };
     if (i >= 0) list[i] = { ...prev, ...item };
     else list.unshift(item);
     if (msg.running) activeSessionId = msg.sessionId;
@@ -667,6 +690,7 @@ function wireTransport() {
     activeSessionId = msg.sessionId;
     store.state.running = true;
     composer.setBusy(true);
+    removeInterruptedBanner();
     if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(msg.provider), artifactHandlers });
     else currentAgent.setModel(modelLabel(msg.provider));
     scrollBottom(chat);
@@ -717,7 +741,7 @@ function wireTransport() {
   transport.on('error', (msg) => {
     appendSystem(chat, `Error: ${msg.message || msg.code || 'Unknown error'}`, true);
     if (msg.code === 'memory_failed') memoryUI.showError(msg.message || 'Memory operation failed');
-    if (msg.code === 'busy') {
+    if (msg.code === 'busy' || msg.code === 'invalid_state') {
       stopRequested = false;
       store.state.running = false;
       composer.setBusy(false);
