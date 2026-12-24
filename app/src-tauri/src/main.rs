@@ -501,6 +501,29 @@ fn hide_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn minimize_window(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        win.minimize().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn toggle_maximize_window(app: AppHandle) -> Result<bool, String> {
+    if let Some(win) = app.get_webview_window("main") {
+        if win.is_maximized().unwrap_or(false) {
+            win.unmaximize().map_err(|e| e.to_string())?;
+            Ok(false)
+        } else {
+            win.maximize().map_err(|e| e.to_string())?;
+            Ok(true)
+        }
+    } else {
+        Err("Window not found".to_string())
+    }
+}
+
+#[tauri::command]
 fn capture_screen(app: AppHandle, mode: String) -> Result<String, String> {
     #[cfg(not(target_os = "macos"))]
     {
@@ -782,7 +805,9 @@ fn main() {
             set_hotkey,
             reset_hotkeys,
             set_window_mode,
-            hide_window
+            hide_window,
+            minimize_window,
+            toggle_maximize_window
         ])
         .setup(|app| {
             // Notification click: show LiteBuddy and tell the frontend to navigate to the related session/approval card

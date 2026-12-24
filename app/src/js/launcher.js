@@ -1,9 +1,8 @@
-export function initLauncher({ onSend, onShot, onFile, onExpand, onClose }) {
+export function initLauncher({ onSend, onShot, onFile, onExpand }) {
   const input = document.getElementById('launcherInput');
   const shot = document.getElementById('launcherShot');
   const file = document.getElementById('launcherFile');
   const expand = document.getElementById('launcherExpand');
-  const close = document.getElementById('launcherClose');
 
   function submit() {
     const text = input.value.trim();
@@ -21,7 +20,6 @@ export function initLauncher({ onSend, onShot, onFile, onExpand, onClose }) {
   shot?.addEventListener('click', () => onShot?.());
   file?.addEventListener('click', () => onFile?.());
   expand?.addEventListener('click', () => onExpand?.());
-  close?.addEventListener('click', () => onClose?.());
 
   return {
     focus() {

@@ -178,7 +178,6 @@ launcher = initLauncher({
     void setMode('panel');
     composer.focus();
   },
-  onClose: () => hideWindow(),
 });
 
 function applyLocalMode(next) {
@@ -224,6 +223,28 @@ async function hideWindow() {
     }
   }
   stage.classList.add('hidden');
+}
+
+async function minimizeWindow() {
+  const tauri = window.__TAURI__;
+  if (tauri?.core?.invoke) {
+    try {
+      await tauri.core.invoke('minimize_window');
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+async function toggleMaximizeWindow() {
+  const tauri = window.__TAURI__;
+  if (tauri?.core?.invoke) {
+    try {
+      await tauri.core.invoke('toggle_maximize_window');
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 function sendFromLauncher(text) {
@@ -796,7 +817,14 @@ function wireInteractions() {
 
   $('#newChat').addEventListener('click', startNewChat);
   $('#expandBtn').addEventListener('click', toggleExpand);
-  $('#closeBtn').addEventListener('click', () => hideWindow());
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-win]');
+    if (!btn) return;
+    const action = btn.dataset.win;
+    if (action === 'close') void hideWindow();
+    else if (action === 'minimize') void minimizeWindow();
+    else if (action === 'maximize') void toggleMaximizeWindow();
+  });
   let clearConfirmTimer = null;
   $('#clearSessions').addEventListener('click', (e) => {
     const btn = e.currentTarget;
