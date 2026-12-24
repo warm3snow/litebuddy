@@ -73,6 +73,9 @@ svg{display:block}
 .icon-btn{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);transition:background .15s,color .15s;flex:none}
 .icon-btn:hover{background:rgba(255,255,255,.08);color:var(--ink)}
 .icon-btn.active{background:var(--accent-soft);color:var(--accent)}
+.sidebar-toggle{margin:0 1px}
+.sidebar-toggle .sb-pane{opacity:0;transition:opacity .15s}
+.sidebar-toggle:hover .sb-pane,.sidebar-toggle.active .sb-pane{opacity:.45}
 
 /* body layout */
 .panel-body{flex:1;display:flex;min-height:0;min-width:0}

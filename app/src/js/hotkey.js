@@ -134,7 +134,7 @@ export function initHotkey({ saveHotkey }) {
     const expand = document.getElementById('expandBtn');
     if (expand) {
       const expanded = document.body.dataset.mode === 'expanded';
-      expand.title = expanded ? `Collapse panel (${formatHotkey(current.sessions)})` : `Expand panel & sessions (${formatHotkey(current.sessions)})`;
+      expand.title = expanded ? `Hide sessions (${formatHotkey(current.sessions)})` : `Show sessions (${formatHotkey(current.sessions)})`;
     }
     const newChat = document.getElementById('newChat');
     if (newChat) newChat.title = `New chat (⌘N / ${formatHotkey(current.newChat)})`;

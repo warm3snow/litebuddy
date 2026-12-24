@@ -190,7 +190,7 @@ function applyLocalMode(next) {
   const expandBtn = $('#expandBtn');
   if (expandBtn) {
     expandBtn.classList.toggle('active', mode === 'expanded');
-    expandBtn.title = mode === 'expanded' ? 'Collapse to panel' : 'Expand full window';
+    expandBtn.title = mode === 'expanded' ? 'Hide sessions' : 'Show sessions';
   }
   hotkey?.refreshTitles?.();
   if (mode === 'launcher') {
