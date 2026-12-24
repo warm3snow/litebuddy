@@ -63,7 +63,7 @@ ACP agents do not run with a blanket bypass flag. Instead:
 
 1. The agent sends `session/request_permission` with a tool call (`kind: execute | edit | delete | read | fetch | ...`).
 2. litebuddy's bridge maps it to the same policy kinds as every other provider and calls the local `/mcp/authorize` endpoint.
-3. Routine actions are auto-allowed, hard rules (`sudo`, `rm -rf /`, writes to `~/.ssh`, ...) are silently denied, and high-risk actions show the in-chat confirmation card and top-right notification.
+3. Routine actions are auto-allowed, hard rules (`sudo`, `rm -rf /`, writes to `~/.ssh`, ...) are silently denied, and high-risk actions show the in-chat confirmation card.
 4. Every decision is written to `~/.litebuddy/audit.jsonl`.
 
 This means a newly added ACP agent inherits the same safety behavior as CodeBuddy, Claude Code, Codex, and Gemini without writing provider-specific hooks.

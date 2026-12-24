@@ -17,7 +17,7 @@ It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No 
 | --- | --- |
 | ![Chat with trace, artifacts and completion toast](site/screenshots/main.png) | ![Auto-detected agent picker](site/screenshots/agents.png) |
 | **High-risk confirmation** | **Long-term memory** |
-| ![High-risk action confirmation card and notification](site/screenshots/approval.png) | ![Memory panel after nightly Dream](site/screenshots/memory.png) |
+| ![High-risk action confirmation card](site/screenshots/approval.png) | ![Memory panel after nightly Dream](site/screenshots/memory.png) |
 
 ## Why litebuddy
 
@@ -27,7 +27,7 @@ It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No 
 - **24 agents, one picker** — native streaming for CodeBuddy, Claude Code, Codex, and Gemini CLI, plus an ACP bridge for OpenCode, GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes, Antigravity, Kiro, Devin, DeepSeek Harness, Qoder, OMP, Muse Code, and MiMo Code. Switch agent or model mid-chat without losing the session.
 - **One hotkey, any task** — `⌥⇧Space` opens a Spotlight-style input; `⏎` expands the full panel. Screenshot (`⌥⇧S`), attach files (`⌥⇧F`), new chat (`⌥⇧N`), session list (`⌥⇧L`).
 - **Computer + browser + filesystem** — reads the macOS accessibility tree, clicks and types in native apps, drives a real Playwright browser with a local profile, reads/writes files, and turns generated files into clickable artifact cards.
-- **Implicit safety, no permission UI** — routine actions run automatically, hard rules are silently denied, and high-risk actions ask for confirmation in chat + a top-right notification. Every decision is logged to `~/.litebuddy/audit.jsonl`.
+- **Implicit safety, no permission UI** — routine actions run automatically, hard rules are silently denied, and high-risk actions ask for confirmation in an in-chat card. Every decision is logged to `~/.litebuddy/audit.jsonl`.
 - **Long-term memory** — decisions you make in chat are logged, then distilled nightly at 03:00 into `~/.litebuddy/MEMORY.md` and injected into future sessions.
 - **Feels native** — System / Light / Dark appearance, system notifications with click-to-session, rebindable global shortcuts.
 
@@ -63,16 +63,16 @@ litebuddy auto-detects local agent CLIs, lists installed/ready agents first in t
 
 ACP agents inherit litebuddy's browser/computer/file tools through MCP, ask for confirmation through `session/request_permission`, and keep the same conversation when you switch agent or model. See the [agent guide](docs/agents.md) for setup, permission flow, troubleshooting, and how to add another ACP spec.
 
-## Install (v0.1.3)
+## Install (v0.1.4)
 
 Pick the package for your system from [Releases](https://github.com/warm3snow/litebuddy/releases/latest):
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple Silicon / arm64) | `litebuddy-0.1.3-macos-arm64.dmg` |
-| macOS (Intel / x86_64) | `litebuddy-0.1.3-macos-x64.dmg` |
-| Linux (x86_64) | `litebuddy-0.1.3-linux-x64.deb` or `litebuddy-0.1.3-linux-x64.AppImage` |
-| Windows (x86_64) | `litebuddy-0.1.3-windows-x64-setup.exe` |
+| macOS (Apple Silicon / arm64) | `litebuddy-0.1.4-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litebuddy-0.1.4-macos-x64.dmg` |
+| Linux (x86_64) | `litebuddy-0.1.4-linux-x64.deb` or `litebuddy-0.1.4-linux-x64.AppImage` |
+| Windows (x86_64) | `litebuddy-0.1.4-windows-x64-setup.exe` |
 
 1. Install the package (on macOS, drag litebuddy into Applications; ad-hoc signed, so right-click → Open the first time if Gatekeeper asks).
 2. On macOS, grant **Accessibility**, **Screen Recording**, and **Notifications** in System Settings → Privacy & Security.

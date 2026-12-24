@@ -82,7 +82,7 @@ const html = `<!doctype html>
           <svg width="24" height="24" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
         </div>
         <span class="brand-name">litebuddy</span>
-        <span class="brand-sub">v0.1.3</span>
+        <span class="brand-sub">v0.1.4</span>
       </div>
       <h1>Your desktop<br>super-agent,<br><span class="accent">one hotkey away.</span></h1>
       <p class="lede">Open-source, local-first desktop AI agent. No sign-up, no cloud VM — bring the agent CLI you already use.</p>

@@ -12,10 +12,10 @@ litebuddy has no sign-up, no subscription, no vendor-hosted cloud VM and no prop
 - **Account required:** none.
 - **Agent integrations:** 24 preconfigured agents. Native streaming: CodeBuddy, Claude Code, Codex, Gemini CLI. ACP bridge: OpenCode, GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes Agent, Antigravity, Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code, MiMo Code.
 - **Core capabilities:** Spotlight-style launcher, menu-bar floating panel, macOS accessibility-tree control, screenshots and screen region capture, local file read/write, built-in Playwright browser with a persistent local profile, clickable artifact cards, local long-term memory (`MEMORY.md`), local audit log.
-- **Safety model:** routine actions auto-allow, hard rules silently deny, high-risk actions ask for confirmation in chat and in a top-right notification; every decision is written to `~/.litebuddy/audit.jsonl`.
+- **Safety model:** routine actions auto-allow, hard rules silently deny, high-risk actions ask for confirmation in an in-chat card; every decision is written to `~/.litebuddy/audit.jsonl`.
 - **macOS-only features:** native app control through the Accessibility tree and screen capture. The panel, files, browser use and agent CLI tools work on Linux and Windows too.
 - **License:** MIT.
-- **Current version:** 0.1.3.
+- **Current version:** 0.1.4.
 
 ## Primary links
 
