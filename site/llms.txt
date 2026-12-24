@@ -1,0 +1,44 @@
+# litebuddy
+
+> litebuddy is an open-source, local-first desktop AI agent for macOS, Linux and Windows. It lives in the menu bar, opens with the global hotkey ⌥⇧Space as a small floating panel, and drives native apps, a real browser and local files using the agent CLI you already signed in to.
+
+litebuddy has no sign-up, no subscription, no vendor-hosted cloud VM and no proprietary agent SDK. It is MIT licensed. All state, attachments, generated outputs, memory and audit logs stay in `~/.litebuddy` on your machine; the only network calls are the ones your chosen agent CLI makes.
+
+## Key facts
+
+- **Category:** local desktop AI agent / personal assistant with computer use, browser use and filesystem tools.
+- **Platforms:** macOS (arm64 and x64), Linux x64 (DEB and AppImage), Windows x64.
+- **Price:** free and open source, MIT license.
+- **Account required:** none.
+- **Agent integrations:** 24 preconfigured agents. Native streaming: CodeBuddy, Claude Code, Codex, Gemini CLI. ACP bridge: OpenCode, GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes Agent, Antigravity, Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code, MiMo Code.
+- **Core capabilities:** Spotlight-style launcher, menu-bar floating panel, macOS accessibility-tree control, screenshots and screen region capture, local file read/write, built-in Playwright browser with a persistent local profile, clickable artifact cards, local long-term memory (`MEMORY.md`), local audit log.
+- **Safety model:** routine actions auto-allow, hard rules silently deny, high-risk actions ask for confirmation in chat and in a top-right notification; every decision is written to `~/.litebuddy/audit.jsonl`.
+- **macOS-only features:** native app control through the Accessibility tree and screen capture. The panel, files, browser use and agent CLI tools work on Linux and Windows too.
+- **License:** MIT.
+- **Current version:** 0.1.3.
+
+## Primary links
+
+- [Website](https://warm3snow.github.io/litebuddy/): features, screenshots, comparisons, FAQ and downloads.
+- [GitHub repository](https://github.com/warm3snow/litebuddy): source code, issues and MIT license.
+- [Latest release and downloads](https://github.com/warm3snow/litebuddy/releases/latest): installers for macOS, Linux and Windows.
+- [Agent guide](https://github.com/warm3snow/litebuddy/blob/master/docs/agents.md): supported agent CLIs, ACP permissions, troubleshooting and adding another agent.
+- [README](https://github.com/warm3snow/litebuddy/blob/master/README.md): overview, install steps, shortcuts, safety model and FAQ.
+- [X / Twitter](https://x.com/warm2snow): project updates.
+
+## How litebuddy differs
+
+- **vs. WorkBuddy and Muse:** those are cloud-backed agent platforms that require an account or managed cloud environment. litebuddy is a small local panel with no account, no cloud VM and no vendor agent SDK.
+- **vs. coding IDEs such as Orca and T3 Code:** litebuddy is not a workspace for parallel coding agents, git worktrees or PR review. It is a general desktop assistant that sits in the menu bar and complements coding tools.
+
+## Install summary
+
+1. Download the package for your platform from [GitHub Releases](https://github.com/warm3snow/litebuddy/releases/latest).
+2. On macOS, grant Accessibility, Screen Recording and Notifications in System Settings → Privacy & Security.
+3. Install and sign in to any supported agent CLI, for example `codebuddy`, `claude`, `codex`, `gemini`, `opencode` or `copilot`.
+4. Press `⌥⇧Space` and type a request.
+
+## Optional
+
+- [Site source](https://github.com/warm3snow/litebuddy/tree/master/site): static website and screenshots.
+- [License](https://github.com/warm3snow/litebuddy/blob/master/LICENSE): MIT.

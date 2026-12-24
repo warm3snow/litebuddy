@@ -1,6 +1,11 @@
 # litebuddy
 
-**A lightweight personal desktop super-agent.** Press `⌥⇧Space`, type what you want, and litebuddy gets it done across your apps, browser, and files — without leaving your workflow.
+[![GitHub release](https://img.shields.io/github/v/release/warm3snow/litebuddy?color=ff7a45)](https://github.com/warm3snow/litebuddy/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/warm3snow/litebuddy?color=7ddc9a)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v013)
+[![Agents](https://img.shields.io/badge/agents-24-orange)](#supported-agents)
+
+**litebuddy is an open-source, local-first desktop AI agent for macOS, Linux and Windows.** Press `⌥⇧Space`, type what you want, and litebuddy gets it done across your apps, browser, and files — without leaving your workflow.
 
 It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No registration, no subscription, no cloud VM, no vendor agent SDK.** Bring your existing agent CLI login — CodeBuddy, Claude Code, Codex, Gemini, OpenCode, GitHub Copilot CLI, Cursor, Grok, Kimi, Qwen, Droid, Goose, and more (24 agents preconfigured) — and litebuddy drives it directly on your own machine. MIT licensed, fully auditable.
 
@@ -95,6 +100,32 @@ All global shortcuts are rebindable from the top-bar keyboard menu.
 - **Confirm**: deleting/overwriting files outside `~/.litebuddy`, package installs/uninstalls, `kill` / `launchctl` / `chmod` / `chown` / `git reset --hard`, System Settings / Terminal / Keychain, payment/delete/publish browser actions. Auto-denies after 10 minutes.
 - All state lives in `~/.litebuddy` (`workspace/`, `uploads/`, `outputs/`, `sessions.db`, `SOUL.md`, `MEMORY.md`, `decisions.jsonl`, `audit.jsonl`).
 
+## FAQ
+
+### What is litebuddy?
+
+litebuddy is an open-source, local-first desktop AI agent for macOS, Linux and Windows. It lives in the menu bar and opens as a small floating panel with a global hotkey (`⌥⇧Space`), so you can ask it to work with files, native apps, a browser and screenshots without leaving your current workflow.
+
+### Is litebuddy free and open source?
+
+Yes. litebuddy is MIT licensed and free to download, use, fork and modify. There is no account, subscription or credit system; you use the model quota of the agent CLI you already signed in to.
+
+### Does litebuddy require an account or cloud VM?
+
+No. litebuddy has no sign-up and does not provision a vendor-hosted cloud computer. Its state, attachments, generated files, memory and audit log stay in `~/.litebuddy` on your own machine. The only network calls are the ones your chosen agent CLI makes.
+
+### Which AI agents does litebuddy support?
+
+litebuddy preconfigures 24 agents. Four use native streaming integrations: CodeBuddy, Claude Code, Codex and Gemini CLI. Twenty more run through an Agent Client Protocol bridge, including OpenCode, GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes Agent, Antigravity, Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code and MiMo Code.
+
+### Which platforms does litebuddy run on?
+
+litebuddy ships packages for macOS (Apple Silicon and Intel), Linux x64 (DEB and AppImage) and Windows x64. Native app control through the macOS accessibility tree and screen capture are macOS-only; the panel, file tools, browser use and agent CLI integration work on Linux and Windows too.
+
+### How is litebuddy different from WorkBuddy, Muse or Orca?
+
+WorkBuddy and Muse are cloud-backed agent platforms that require an account or managed cloud environment. litebuddy is a small local panel with no account, no cloud VM and no vendor agent SDK. Unlike coding IDEs such as Orca or T3 Code, litebuddy is not a workspace for parallel coding agents; it is a general desktop assistant that sits in your menu bar and complements coding tools.
+
 ## Development
 
 Requirements: macOS (x86_64 / arm64), [Bun](https://bun.sh) 1.1+, Rust stable, Xcode Command Line Tools.
@@ -112,3 +143,5 @@ Layout: `daemon/` (Bun + TS: providers, ACP bridge, policy, approvals, sessions,
 ## License
 
 [MIT](LICENSE)
+
+If litebuddy is useful to you, please consider [starring the repository](https://github.com/warm3snow/litebuddy) and sharing it with someone who lives in their menu bar.
