@@ -13,7 +13,7 @@ export interface DreamState {
   lastDream?: DreamSummary | null;
 }
 
-export const DREAM_HOUR = 3;
+const DREAM_HOUR = 3;
 
 export function localDateString(d = new Date()): string {
   const y = d.getFullYear();
@@ -22,7 +22,7 @@ export function localDateString(d = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
-export function readDreamState(file: string = paths.dreamStateFile()): DreamState {
+function readDreamState(file: string = paths.dreamStateFile()): DreamState {
   const raw = readJson<Partial<DreamState>>(file);
   if (!raw || typeof raw !== 'object') return { watermark: 0, lastDream: null };
   return {

@@ -9,10 +9,10 @@ export interface McpConfigOptions {
   token: string;
 }
 
-/** How to launch litebuddy-mcp: run TS with current bun in dev; LITEBUDDY_MCP_BIN points to compiled binary in releases */
+/** How to launch the stdio MCP server: run TS with current bun in dev; LITEBUDDY_MCP_BIN points to the daemon binary in releases */
 export function mcpServerCommand(): { command: string; args: string[] } {
   const bin = process.env.LITEBUDDY_MCP_BIN;
-  if (bin) return { command: bin, args: [] };
+  if (bin) return { command: bin, args: ['--mcp'] };
   const script = join(import.meta.dir, 'mcp-server.ts');
   return { command: process.execPath, args: [script] };
 }

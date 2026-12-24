@@ -9,8 +9,7 @@
       "binaries/litebuddy-helper"
     ],
     "resources": {
-      "resources/bin/litebuddy-daemon": "bin/litebuddy-daemon",
-      "resources/bin/litebuddy-mcp": "bin/litebuddy-mcp"
+      "resources/bin/litebuddy-daemon": "bin/litebuddy-daemon"
     }
   }
 }

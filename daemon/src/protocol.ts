@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const VERSION = '0.1.1';
+export const VERSION = '0.1.2';
 
 export type ProviderId = string;
 export type StepCode = 'think' | 'fs' | 'web' | 'cpu' | 'brw' | 'shot' | 'sh';

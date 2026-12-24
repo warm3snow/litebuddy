@@ -3,9 +3,9 @@ import { dirname } from 'node:path';
 import type { MemoryCategory, MemoryEntry } from './protocol';
 import { paths } from './paths';
 
-export const MAX_ENTRIES = 60;
+const MAX_ENTRIES = 60;
 export const MAX_TEXT_LEN = 280;
-export const MAX_SOUL_LEN = 12000;
+const MAX_SOUL_LEN = 12000;
 
 export const MEMORY_CATEGORY_LABELS: Record<MemoryCategory, string> = {
   profile: 'Profile',
@@ -31,7 +31,7 @@ const HEADINGS: Record<string, MemoryCategory> = {
   ['\u5de5\u4f5c\u6d41']: 'workflow',
 };
 
-export const DEFAULT_SOUL = `# LiteBuddy
+const DEFAULT_SOUL = `# LiteBuddy
 
 I am LiteBuddy, a personal agent living on the macOS desktop: understand the goal first, then get things done and show the process transparently to the user.
 

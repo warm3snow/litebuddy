@@ -206,9 +206,9 @@ svg{display:block}
 .send-btn:not(:disabled):hover{transform:translateY(-1px);background:#ff8c5e}
 .composer-hint{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding:0 2px;font:10.5px/1.5 var(--mono);color:var(--faint)}
 .composer-hint kbd{font:inherit;padding:1px 4px;border-radius:4px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04)}
-.social-links{display:inline-flex;align-items:center;gap:12px}
-.social-link{display:inline-flex;align-items:center;gap:5px;color:var(--faint);text-decoration:none;white-space:nowrap;transition:color .15s}
-.social-link:hover{color:var(--accent)}
+.social-links{display:inline-flex;align-items:center;gap:4px}
+.social-link{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;color:var(--faint);text-decoration:none;border-radius:6px;transition:color .15s,background .15s}
+.social-link:hover{color:var(--accent);background:rgba(255,255,255,.06)}
 
 /* drag overlay */
 .drop-overlay{position:absolute;inset:8px;border:1.5px dashed rgba(255,122,69,.65);border-radius:15px;background:rgba(255,122,69,.09);backdrop-filter:blur(4px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;opacity:0;pointer-events:none;transition:opacity .18s;z-index:8}

@@ -38,16 +38,16 @@ Personal desktop agents are taking two very different shapes: full cloud workben
 
 If you want parallel coding agents, git worktrees, and PR review, dedicated agent IDEs like [Orca](https://www.onorca.dev) or [T3 Code](https://t3code.org) are built for that. litebuddy stays out of the way and helps with everything around the codebase — and whatever coding you want to hand to an agent in a popup.
 
-## Install (v0.1.1)
+## Install (v0.1.2)
 
 Pick the package for your system from [Releases](https://github.com/warm3snow/litebuddy/releases/latest):
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple Silicon / arm64) | `litebuddy-0.1.1-macos-arm64.dmg` |
-| macOS (Intel / x86_64) | `litebuddy-0.1.1-macos-x64.dmg` |
-| Linux (x86_64) | `litebuddy-0.1.1-linux-x64.deb` or `litebuddy-0.1.1-linux-x64.AppImage` |
-| Windows (x86_64) | `litebuddy-0.1.1-windows-x64-setup.exe` |
+| macOS (Apple Silicon / arm64) | `litebuddy-0.1.2-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litebuddy-0.1.2-macos-x64.dmg` |
+| Linux (x86_64) | `litebuddy-0.1.2-linux-x64.deb` or `litebuddy-0.1.2-linux-x64.AppImage` |
+| Windows (x86_64) | `litebuddy-0.1.2-windows-x64-setup.exe` |
 
 1. Install the package (on macOS, drag litebuddy into Applications; ad-hoc signed, so right-click → Open the first time if Gatekeeper asks).
 2. On macOS, grant **Accessibility**, **Screen Recording**, and **Notifications** in System Settings → Privacy & Security.

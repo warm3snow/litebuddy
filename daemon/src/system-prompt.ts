@@ -6,7 +6,7 @@ export const BASE_SYSTEM_PROMPT = [
   'Do not try to bypass litebuddy policy restrictions; when an action is denied, explain the reason to the user.',
 ].join('\n');
 
-export const MEMORY_SYSTEM_GUIDE = [
+const MEMORY_SYSTEM_GUIDE = [
   '## Long-term memory and decision recording (required)',
   '- The <long-term-memory> block above contains settled long-term information (SOUL working principles + MEMORY facts). Consult it before answering; if it conflicts with the current user instruction, follow the current instruction and record the new decision with decision_record once the user makes it.',
   '- Memory is not added manually or written directly in conversation: it comes from decisions you guide the user to make, consolidated into MEMORY.md by Dream at 03:00 local time every day.',

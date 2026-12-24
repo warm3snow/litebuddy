@@ -17,11 +17,11 @@ jobs:
           - runner: macos-15-intel
             target: x86_64-apple-darwin
             bun_target: bun-darwin-x64
-            asset: litebuddy-0.1.1-macos-x64.dmg
+            asset: litebuddy-0.1.2-macos-x64.dmg
           - runner: macos-latest
             target: aarch64-apple-darwin
             bun_target: bun-darwin-arm64
-            asset: litebuddy-0.1.1-macos-arm64.dmg
+            asset: litebuddy-0.1.2-macos-arm64.dmg
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -33,17 +33,15 @@ jobs:
         run: |
           (cd daemon && bun install)
           (cd app && bun install)
-      - name: Build helper, daemon and mcp
+      - name: Build helper and daemon
         run: |
           ./helper/build.sh
           mkdir -p app/src-tauri/binaries app/src-tauri/resources/bin
           cp helper/bin/litebuddy-helper "app/src-tauri/binaries/litebuddy-helper-${{ matrix.target }}"
           (cd daemon && \
-            bun build --compile --target=${{ matrix.bun_target }} --outfile dist/litebuddy-daemon src/main.ts && \
-            bun build --compile --target=${{ matrix.bun_target }} --outfile dist/litebuddy-mcp src/mcp-server.ts)
+            bun build --compile --minify --target=${{ matrix.bun_target }} --outfile dist/litebuddy-daemon src/entry.ts)
           cp daemon/dist/litebuddy-daemon app/src-tauri/resources/bin/litebuddy-daemon
-          cp daemon/dist/litebuddy-mcp app/src-tauri/resources/bin/litebuddy-mcp
-          chmod +x app/src-tauri/resources/bin/litebuddy-daemon app/src-tauri/resources/bin/litebuddy-mcp
+          chmod +x app/src-tauri/resources/bin/litebuddy-daemon
       - name: Build Tauri app
         run: cd app && bunx tauri build --target ${{ matrix.target }} --bundles app
       - name: Sign with stable designated requirement and package DMG
@@ -76,24 +74,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - name: Build daemon and mcp
+      - name: Build daemon
         run: |
           mkdir -p app/src-tauri/resources/bin
           (cd daemon && \
-            bun build --compile --target=bun-linux-x64 --outfile dist/litebuddy-daemon src/main.ts && \
-            bun build --compile --target=bun-linux-x64 --outfile dist/litebuddy-mcp src/mcp-server.ts)
+            bun build --compile --minify --target=bun-linux-x64 --outfile dist/litebuddy-daemon src/entry.ts)
           cp daemon/dist/litebuddy-daemon app/src-tauri/resources/bin/litebuddy-daemon
-          cp daemon/dist/litebuddy-mcp app/src-tauri/resources/bin/litebuddy-mcp
-          chmod +x app/src-tauri/resources/bin/litebuddy-daemon app/src-tauri/resources/bin/litebuddy-mcp
+          chmod +x app/src-tauri/resources/bin/litebuddy-daemon
       - name: Build Tauri bundles
         run: cd app && bunx tauri build --bundles deb,appimage
       - name: Collect artifacts
         run: |
           mkdir -p release
           cp "$(find app/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | head -1)" \
-            release/litebuddy-0.1.1-linux-x64.deb
+            release/litebuddy-0.1.2-linux-x64.deb
           cp "$(find app/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | head -1)" \
-            release/litebuddy-0.1.1-linux-x64.AppImage
+            release/litebuddy-0.1.2-linux-x64.AppImage
           ls -lh release
       - uses: actions/upload-artifact@v4
         with:
@@ -111,15 +107,13 @@ jobs:
         run: |
           (cd daemon && bun install)
           (cd app && bun install)
-      - name: Build daemon and mcp
+      - name: Build daemon
         shell: bash
         run: |
           mkdir -p app/src-tauri/resources/bin
           (cd daemon && \
-            bun build --compile --target=bun-windows-x64 --outfile dist/litebuddy-daemon.exe src/main.ts && \
-            bun build --compile --target=bun-windows-x64 --outfile dist/litebuddy-mcp.exe src/mcp-server.ts)
+            bun build --compile --minify --target=bun-windows-x64 --outfile dist/litebuddy-daemon.exe src/entry.ts)
           cp daemon/dist/litebuddy-daemon.exe app/src-tauri/resources/bin/litebuddy-daemon.exe
-          cp daemon/dist/litebuddy-mcp.exe app/src-tauri/resources/bin/litebuddy-mcp.exe
       - name: Build Tauri installer
         run: cd app && bunx tauri build --bundles nsis
       - name: Collect artifacts
@@ -127,7 +121,7 @@ jobs:
         run: |
           mkdir -p release
           cp "$(find app/src-tauri/target/release/bundle/nsis -maxdepth 1 -type f -name '*-setup.exe' | head -1)" \
-            release/litebuddy-0.1.1-windows-x64-setup.exe
+            release/litebuddy-0.1.2-windows-x64-setup.exe
           ls -lh release
       - uses: actions/upload-artifact@v4
         with:

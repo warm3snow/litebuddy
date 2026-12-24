@@ -3,8 +3,7 @@
   "bundle": {
     "targets": ["nsis"],
     "resources": {
-      "resources/bin/litebuddy-daemon.exe": "bin/litebuddy-daemon.exe",
-      "resources/bin/litebuddy-mcp.exe": "bin/litebuddy-mcp.exe"
+      "resources/bin/litebuddy-daemon.exe": "bin/litebuddy-daemon.exe"
     },
     "windows": {
       "nsis": {

@@ -400,14 +400,14 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
         .and_then(|p| p.parent().map(|x| x.to_path_buf()));
     let resource_dir = app.path().resource_dir().ok();
     let daemon_name = if cfg!(windows) { "litebuddy-daemon.exe" } else { "litebuddy-daemon" };
-    let mcp_name = if cfg!(windows) { "litebuddy-mcp.exe" } else { "litebuddy-mcp" };
+    // In packaged builds the single daemon binary lives in Contents/Resources/bin (so stale Bun
+    // signatures do not break app signing) and also serves MCP via `--mcp`.
     let daemon_bin = resource_dir
         .as_ref()
         .map(|d| d.join("bin").join(daemon_name))
-        .filter(|p| p.exists())
-        .or_else(|| exe_dir.as_ref().map(|d| d.join(daemon_name)).filter(|p| p.exists()));
+        .filter(|p| p.exists());
 
-    let mut cmd = if let Some(bin) = daemon_bin {
+    let mut cmd = if let Some(bin) = daemon_bin.clone() {
         Command::new(bin)
     } else {
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -416,19 +416,10 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
         c
     };
 
-    // In packaged builds, daemon / mcp live in Contents/Resources/bin (so stale Bun signatures
-    // do not break app signing), and helper is an externalBin in Contents/MacOS; pass paths via env
-    if let Some(dir) = resource_dir.as_ref() {
-        let mcp = dir.join("bin").join(mcp_name);
-        if mcp.exists() {
-            cmd.env("LITEBUDDY_MCP_BIN", mcp);
-        }
+    if let Some(bin) = daemon_bin {
+        cmd.env("LITEBUDDY_MCP_BIN", bin);
     }
     if let Some(dir) = exe_dir.as_ref() {
-        let mcp = dir.join(mcp_name);
-        if mcp.exists() && std::env::var_os("LITEBUDDY_MCP_BIN").is_none() {
-            cmd.env("LITEBUDDY_MCP_BIN", mcp);
-        }
         let helper = dir.join("litebuddy-helper");
         if helper.exists() {
             cmd.env("LITEBUDDY_HELPER", helper);

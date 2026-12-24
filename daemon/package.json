@@ -1,14 +1,13 @@
 {
   "name": "litebuddy-daemon",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "bun run src/main.ts",
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit",
-    "build": "bun build --compile --outfile dist/litebuddy-daemon src/main.ts",
-    "build:mcp": "bun build --compile --outfile dist/litebuddy-mcp src/mcp-server.ts"
+    "build": "bun build --compile --minify --outfile dist/litebuddy-daemon src/entry.ts"
   },
   "dependencies": {
     "playwright": "^1.66.1",

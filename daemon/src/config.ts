@@ -2,11 +2,11 @@ import type { Appearance, Config } from './protocol';
 import { paths } from './paths';
 import { readJson, writeJsonAtomic } from './store';
 
-export const DEFAULT_HOTKEY = 'Alt+Shift+Space';
-export const DEFAULT_SCREENSHOT_HOTKEY = 'Alt+Shift+S';
-export const DEFAULT_FILE_HOTKEY = 'Alt+Shift+F';
-export const DEFAULT_NEW_CHAT_HOTKEY = 'Alt+Shift+N';
-export const DEFAULT_SESSIONS_HOTKEY = 'Alt+Shift+L';
+const DEFAULT_HOTKEY = 'Alt+Shift+Space';
+const DEFAULT_SCREENSHOT_HOTKEY = 'Alt+Shift+S';
+const DEFAULT_FILE_HOTKEY = 'Alt+Shift+F';
+const DEFAULT_NEW_CHAT_HOTKEY = 'Alt+Shift+N';
+const DEFAULT_SESSIONS_HOTKEY = 'Alt+Shift+L';
 
 export const DEFAULT_CONFIG: Config = {
   appearance: 'system',

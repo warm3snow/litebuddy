@@ -34,7 +34,7 @@ export function createMcpServer(opts: McpServerOptions) {
         result: {
           protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2024-11-05',
           capabilities: { tools: {} },
-          serverInfo: { name: 'litebuddy', version: '0.1.1' },
+          serverInfo: { name: 'litebuddy', version: '0.1.2' },
         },
       };
     }
@@ -82,7 +82,7 @@ export function createMcpServer(opts: McpServerOptions) {
   return { handle };
 }
 
-if (import.meta.main) {
+export async function runMcpStdio(): Promise<void> {
   const cfg = authorizeConfigFromEnv();
   const helper = new HelperClient();
   const browser = new BrowserSession({
@@ -130,3 +130,5 @@ if (import.meta.main) {
   helper.close();
   await browser.close();
 }
+
+if (import.meta.main) await runMcpStdio();

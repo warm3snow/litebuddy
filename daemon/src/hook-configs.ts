@@ -7,7 +7,7 @@ import type { AgentProvider } from './providers/types';
 
 const HOOK_TIMEOUT_SECONDS = 600;
 
-export function writeHookScript(providerId: string, hookUrl: string, token: string, fallbackDeny: Record<string, unknown>): string {
+function writeHookScript(providerId: string, hookUrl: string, token: string, fallbackDeny: Record<string, unknown>): string {
   const file = join(paths.hooksDir(), `${providerId}-hook.sh`);
   const fallback = JSON.stringify(fallbackDeny).replace(/'/g, `'\\''`);
   const script = `#!/bin/sh

@@ -6,7 +6,7 @@ import { geminiProvider } from './gemini';
 
 const providers = new Map<string, AgentProvider>();
 
-export function registerProvider(p: AgentProvider): void {
+function registerProvider(p: AgentProvider): void {
   providers.set(p.id, p);
 }
 
