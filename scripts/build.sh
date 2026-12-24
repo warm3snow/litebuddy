@@ -24,8 +24,10 @@ cp daemon/dist/litebuddy-daemon app/src-tauri/resources/bin/litebuddy-daemon
 cp daemon/dist/litebuddy-mcp app/src-tauri/resources/bin/litebuddy-mcp
 chmod +x app/src-tauri/resources/bin/litebuddy-daemon app/src-tauri/resources/bin/litebuddy-mcp
 # Cross-compile the Swift helper for both macOS architectures so one release can ship both DMGs
-for arch in x86_64 arm64; do
-  swiftc -O -arch "$arch" helper/Sources/*.swift -o "app/src-tauri/binaries/litebuddy-helper-$arch-apple-darwin" \
+for pair in "x86_64:x86_64-apple-macosx13.0" "arm64:arm64-apple-macosx13.0"; do
+  arch="${pair%%:*}"
+  target="${pair#*:}"
+  xcrun swiftc -O -target "$target" helper/Sources/*.swift -o "app/src-tauri/binaries/litebuddy-helper-$arch-apple-darwin" \
     -framework ApplicationServices -framework AppKit -framework CoreGraphics -framework ImageIO
 done
 rm -f "app/src-tauri/binaries/litebuddy-daemon-$HOST" "app/src-tauri/binaries/litebuddy-mcp-$HOST"
