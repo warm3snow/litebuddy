@@ -227,6 +227,44 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' })
     });
   });
 
+  test('continue resumes the native session without appending a user message', async () => {
+    const { manager, store, turns, msgs } = setup();
+    const sid = await manager.send({ text: 'interrupted task', provider: 'fake' });
+    store.setRunState(sid, 'interrupted');
+    await manager.continue(sid);
+    expect(turns[1].round).toBe(1);
+    expect(turns[1].sessionId).toBe('native-1');
+    expect(turns[1].text).toContain('interrupted');
+    expect(store.messages(sid).map((m) => m.role)).toEqual(['user', 'assistant', 'assistant']);
+    expect(store.get(sid)?.runState).toBe('idle');
+    expect(msgs.some((m) => m.type === 'run.end' && m.ok === true)).toBe(true);
+  });
+
+  test('continue on a non-interrupted session is rejected with invalid_state', async () => {
+    const { manager, msgs } = setup();
+    const sid = await manager.send({ text: 'done', provider: 'fake' });
+    await manager.continue(sid);
+    expect(msgs.some((m) => m.type === 'error' && m.code === 'invalid_state')).toBe(true);
+  });
+
+  test('continue on unknown session errors with session_not_found', async () => {
+    const { manager, msgs } = setup();
+    await manager.continue('missing');
+    expect(msgs.some((m) => m.type === 'error' && m.code === 'session_not_found')).toBe(true);
+  });
+
+  test('continue while running errors with busy', async () => {
+    const { manager, msgs, store } = setup('setTimeout(() => {}, 10000);');
+    const pending = manager.send({ text: 'slow', provider: 'fake' });
+    await waitFor(() => store.list().length === 1 && manager.isRunning(store.list()[0].id));
+    const sid = store.list()[0].id;
+    store.setRunState(sid, 'interrupted'); // simulate; running map still has it
+    await manager.continue(sid);
+    expect(msgs.some((m) => m.type === 'error' && m.code === 'busy')).toBe(true);
+    manager.cancel(sid);
+    await pending;
+  });
+
   test('system prompt includes long-term memory and decision recording rules (SOUL + MEMORY)', async () => {
     const memDir = mkdtempSync(join(tmpdir(), 'lb-sess-mem-'));
     const { MemoryStore } = await import('../src/memory');

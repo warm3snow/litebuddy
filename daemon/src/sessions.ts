@@ -58,6 +58,9 @@ function plainText(content: string): string {
 
 const MAX_REPLAY_CHARS = 12000;
 
+const CONTINUE_PROMPT =
+  'The previous run was interrupted by an app restart. Continue the task from where it stopped.';
+
 function withConversationHistory(messages: Array<{ role: 'user' | 'assistant'; content: string }>, text: string): string {
   const lines: string[] = [];
   for (const m of messages) {
@@ -182,6 +185,31 @@ export class SessionManager {
 
     await this.execute(sid, session, provider, providerId, req.text, attachments, priorMessages, req.model);
     return sid;
+  }
+
+  async continue(sessionId: string): Promise<string> {
+    const { broadcast } = this.opts;
+    const session = this.opts.store.get(sessionId);
+    if (!session) {
+      broadcast({ type: 'error', code: 'session_not_found', message: 'Session not found' });
+      return sessionId;
+    }
+    if (this.running.has(sessionId)) {
+      broadcast({ type: 'error', code: 'busy', message: 'This session is already running' });
+      return sessionId;
+    }
+    if (session.runState !== 'interrupted') {
+      broadcast({ type: 'error', code: 'invalid_state', message: 'Session is not interrupted' });
+      return sessionId;
+    }
+    const provider = this.opts.providers.get(session.provider);
+    if (!provider) {
+      broadcast({ type: 'error', code: 'provider_unavailable', message: `Provider not found: ${session.provider}` });
+      return sessionId;
+    }
+    const priorMessages = this.opts.store.messages(sessionId);
+    await this.execute(sessionId, session, provider, session.provider, CONTINUE_PROMPT, [], priorMessages, undefined);
+    return sessionId;
   }
 
   private async execute(
