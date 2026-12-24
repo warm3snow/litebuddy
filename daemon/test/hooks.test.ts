@@ -173,6 +173,41 @@ describe('hook endpoint', () => {
     }
   });
 
+  test('/browser/call forwards authenticated calls and returns tool errors', async () => {
+    const seen: Array<{ name: string; args: Record<string, unknown> }> = [];
+    const notifier = new Notifier(() => {});
+    const approvals = new ApprovalQueue({ timeoutMs: 1000, notifier, broadcast: () => {} });
+    const srv = startHookServer({
+      token: 'tok',
+      guard: new PolicyGuard(),
+      approvals,
+      audit: () => {},
+      browserTool: async (name, args) => {
+        seen.push({ name, args });
+        if (name === 'browser_snapshot') return 'URL: https://example.com';
+        throw new Error('Element e9 not found');
+      },
+    });
+    try {
+      const ok = await post(`${srv.url}/browser/call`, { name: 'browser_snapshot', args: {} });
+      expect(ok.status).toBe(200);
+      expect(await ok.json()).toEqual({ ok: true, result: 'URL: https://example.com' });
+
+      const bad = await post(`${srv.url}/browser/call`, { name: 'browser_click', args: { ref: 'e9' } });
+      expect(bad.status).toBe(400);
+      expect(await bad.json()).toEqual({ ok: false, reason: 'Element e9 not found' });
+      expect(seen).toEqual([
+        { name: 'browser_snapshot', args: {} },
+        { name: 'browser_click', args: { ref: 'e9' } },
+      ]);
+
+      const unauth = await fetch(`${srv.url}/browser/call`, { method: 'POST', body: '{}' });
+      expect(unauth.status).toBe(401);
+    } finally {
+      srv.stop();
+    }
+  });
+
   test('normalizeHookPayload supports multiple field naming styles', () => {
     expect(
       normalizeHookPayload({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, session_id: 's' })

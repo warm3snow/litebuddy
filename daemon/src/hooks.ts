@@ -26,6 +26,7 @@ interface HookServerOptions {
   decisions?: DecisionLog;
   memoryState?: () => Extract<ServerMsg, { type: 'memory.state' }>;
   onToolEvent?: (event: HookToolEvent) => void;
+  browserTool?: (name: string, args: Record<string, unknown>) => Promise<unknown>;
   broadcast?: (msg: ServerMsg) => void;
   port?: number;
 }
@@ -276,6 +277,19 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
         const caption = typeof body.caption === 'string' ? body.caption : '';
         if (dataUrl) opts.broadcast?.({ type: 'live.frame', kind, dataUrl, caption });
         return json({ ok: true });
+      }
+
+      if (url.pathname === '/browser/call') {
+        if (!opts.browserTool) return json({ ok: false, reason: 'Browser tools are not enabled' }, 503);
+        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        const name = typeof body.name === 'string' ? body.name : '';
+        const args = body.args && typeof body.args === 'object' ? (body.args as Record<string, unknown>) : {};
+        try {
+          const result = await opts.browserTool(name, args);
+          return json({ ok: true, result });
+        } catch (err) {
+          return json({ ok: false, reason: err instanceof Error ? err.message : String(err) }, 400);
+        }
       }
 
       return json({ error: 'not_found' }, 404);

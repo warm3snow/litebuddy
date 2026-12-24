@@ -16,6 +16,7 @@ import { appendAudit } from './store';
 import { writeMcpConfig } from './mcp-config';
 import { writeGeminiSessionConfig, writeSessionHookConfig } from './hook-configs';
 import { appendTraceSignal } from './trace';
+import { BrowserSession, buildBrowserTools } from './tools/browser';
 import type { Artifact, ClientMsg, ProviderDetect, ServerMsg, SessionSummary } from './protocol';
 
 function randomToken(): string {
@@ -42,6 +43,19 @@ const store = new SessionStore();
 store.recoverInterrupted();
 const memory = new MemoryStore();
 const decisions = new DecisionLog();
+const browser = new BrowserSession({
+  headless: process.env.LITEBUDDY_BROWSER_HEADED !== '1',
+  channel: process.env.LITEBUDDY_BROWSER_CHANNEL || undefined,
+  onFrame: (frame) =>
+    broadcast({
+      type: 'live.frame',
+      kind: frame.kind,
+      dataUrl: frame.dataUrl,
+      caption: frame.caption,
+      ...(frame.interactive ? { interactive: true } : {}),
+    }),
+});
+const browserTools = new Map(buildBrowserTools(browser).map((t) => [t.name, t]));
 const memoryStateMsg = () => memoryStateFor(memory, decisions);
 const approvals = new ApprovalQueue({
   notifier,
@@ -71,6 +85,11 @@ const hookServer = startHookServer({
   decisions,
   memoryState: memoryStateMsg,
   broadcast,
+  browserTool: async (name, args) => {
+    const tool = browserTools.get(name);
+    if (!tool) throw new Error(`Unknown browser tool: ${name}`);
+    return tool.handler(args);
+  },
 });
 const hookUrl = hookServer.url;
 const providerStates: ProviderDetect[] = [];
@@ -166,6 +185,14 @@ server = startServer({
         break;
       case 'run.cancel':
         sessions.cancel(msg.sessionId);
+        break;
+      case 'login.input':
+        void browser.handleLoginInput(msg);
+        break;
+      case 'login.open_window':
+        void browser.openLoginWindow().catch((err) => {
+          broadcast({ type: 'error', code: 'browser_login_window', message: err instanceof Error ? err.message : String(err) });
+        });
         break;
       case 'approval.respond':
         approvals.respond(msg.id, msg.action);
@@ -286,7 +313,7 @@ const shutdown = () => {
   server?.stop();
   hookServer.stop();
   store.close();
-  process.exit(0);
+  void browser.close().finally(() => process.exit(0));
 };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

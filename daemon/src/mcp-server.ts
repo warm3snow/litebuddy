@@ -1,6 +1,6 @@
 import { HelperClient } from './tools/helper';
 import { buildComputerTools } from './tools/computer';
-import { BrowserSession, buildBrowserTools } from './tools/browser';
+import { buildRemoteBrowserTools } from './tools/browser';
 import { buildMemoryTools } from './tools/memory';
 import { authorizeConfigFromEnv, authorizeTool, type AuthorizeResult } from './tools/authorize';
 import type { ToolDef } from './tools/types';
@@ -85,19 +85,11 @@ export function createMcpServer(opts: McpServerOptions) {
 export async function runMcpStdio(): Promise<void> {
   const cfg = authorizeConfigFromEnv();
   const helper = new HelperClient();
-  const browser = new BrowserSession({
-    headless: process.env.LITEBUDDY_BROWSER_HEADED !== '1',
-    channel: process.env.LITEBUDDY_BROWSER_CHANNEL || undefined,
-    onFrame: (frame) => {
-      if (!cfg.daemonUrl) return;
-      fetch(`${cfg.daemonUrl}/live/frame`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-lb-token': cfg.token },
-        body: JSON.stringify({ ...frame, sessionId: cfg.sessionId }),
-      }).catch(() => {});
-    },
-  });
-  const tools = [...buildComputerTools(helper), ...buildBrowserTools(browser), ...buildMemoryTools(cfg)];
+  const tools = [
+    ...buildComputerTools(helper),
+    ...buildRemoteBrowserTools({ daemonUrl: cfg.daemonUrl, token: cfg.token, sessionId: cfg.sessionId }),
+    ...buildMemoryTools(cfg),
+  ];
   const server = createMcpServer({
     tools,
     authorize: (tool, input) => authorizeTool(tool, input, cfg),
@@ -128,7 +120,6 @@ export async function runMcpStdio(): Promise<void> {
     }
   }
   helper.close();
-  await browser.close();
 }
 
 if (import.meta.main) await runMcpStdio();

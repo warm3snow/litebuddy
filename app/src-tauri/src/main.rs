@@ -598,9 +598,6 @@ fn resolve_artifact_path(path: &str) -> Result<PathBuf, String> {
     Ok(real)
 }
 
-const GITHUB_URL: &str = "https://github.com/warm3snow/litebuddy";
-const X_URL: &str = "https://x.com/warm2snow";
-
 fn open_in_shell(target: &std::ffi::OsStr) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let status = Command::new("/usr/bin/open")
@@ -626,7 +623,7 @@ fn open_in_shell(target: &std::ffi::OsStr) -> Result<(), String> {
 
 #[tauri::command]
 fn open_external(url: String) -> Result<(), String> {
-    if url != GITHUB_URL && url != X_URL {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err("Unsupported external URL".to_string());
     }
     open_in_shell(std::ffi::OsStr::new(&url))

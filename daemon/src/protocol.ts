@@ -156,6 +156,18 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session.rewind'), sessionId: z.string().min(1), beforeUserIndex: z.number().int().min(0) }),
   z.object({ type: z.literal('session.delete'), id: z.string() }),
   z.object({ type: z.literal('session.delete_all') }),
+  z.object({
+    type: z.literal('login.input'),
+    action: z.enum(['mouse_down', 'mouse_move', 'mouse_up', 'wheel', 'type', 'key']),
+    x: z.number().min(0).max(1).optional(),
+    y: z.number().min(0).max(1).optional(),
+    button: z.enum(['left', 'right', 'middle']).optional(),
+    dx: z.number().min(-10000).max(10000).optional(),
+    dy: z.number().min(-10000).max(10000).optional(),
+    text: z.string().max(2000).optional(),
+    key: z.string().max(64).optional(),
+  }),
+  z.object({ type: z.literal('login.open_window') }),
   z.object({ type: z.literal('memory.get') }),
   z.object({
     type: z.literal('memory.update'),
@@ -216,7 +228,7 @@ export type ServerMsg =
   | { type: 'approval.request'; id: string; sessionId: string; provider: ProviderId; kind?: 'risk' | 'memory'; tool: string; title: string; target: string; detail?: string; createdAt: number }
   | { type: 'approval.resolved'; id: string; action: 'allow' | 'deny' | 'timeout' | 'cancelled' }
   | { type: 'notify'; kind: 'done' | 'approval' | 'error'; sessionId?: string; approvalId?: string; approvalKind?: 'risk' | 'memory'; taskTitle?: string; title: string; body: string }
-  | { type: 'live.frame'; kind: 'browser' | 'screen'; dataUrl: string; caption: string }
+  | { type: 'live.frame'; kind: 'browser' | 'screen'; dataUrl: string; caption: string; interactive?: boolean }
   | { type: 'providers.state'; providers: ProviderDetect[] }
   | { type: 'sessions.state'; sessions: SessionSummary[] }
   | { type: 'session.messages'; sessionId: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }>; artifacts?: Artifact[] }

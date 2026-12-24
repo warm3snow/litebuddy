@@ -117,6 +117,7 @@ describe('litebuddy-mcp stdio (integration)', () => {
       const names = ((list.result as { tools: Array<{ name: string }> }).tools ?? []).map((t) => t.name);
       expect(names).toContain('computer_click');
       expect(names).toContain('computer_screenshot');
+      expect(names).toContain('browser_login');
       expect(names).toContain('memory_propose');
       expect(names).toContain('decision_record');
 

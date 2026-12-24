@@ -305,6 +305,14 @@ async function downloadArtifact(a) {
 }
 
 const artifactHandlers = { open: openArtifact, download: downloadArtifact };
+const liveControl = {
+  sendInput(input) {
+    transport.send({ type: 'login.input', ...input });
+  },
+  openWindow() {
+    transport.send({ type: 'login.open_window' });
+  },
+};
 
 function startNewChat() {
   activeSessionId = null;
@@ -536,7 +544,7 @@ function sendMessage(text, attachments) {
   appendUser(chat, text, attachments, { onRewind: () => requestRewind(userIndex) });
   const provider = currentProviderId();
   const model = currentModelId(provider);
-  currentAgent = createAgentMessage(chat, { model: modelLabel(provider), artifactHandlers });
+  currentAgent = createAgentMessage(chat, { model: modelLabel(provider), artifactHandlers, liveControl });
   scrollBottom(chat);
   store.state.running = true;
   composer.setBusy(true);
@@ -553,7 +561,7 @@ function handleApprovalRequest(msg) {
   const card = createApprovalCard(msg, (id, action) => transport.send({ type: 'approval.respond', id, action }));
   pendingApprovals.set(msg.id, card);
   if (!activeSessionId || !msg.sessionId || msg.sessionId === activeSessionId) {
-    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: msg.provider, artifactHandlers });
+    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: msg.provider, artifactHandlers, liveControl });
     currentAgent.addApprovalCard(card);
   }
   notifier.approvalToast({
@@ -681,7 +689,7 @@ function wireTransport() {
 
   transport.on('artifacts', (msg) => {
     if (msg.sessionId !== activeSessionId) return;
-    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(currentProviderId()), artifactHandlers });
+    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(currentProviderId()), artifactHandlers, liveControl });
     currentAgent.setArtifacts(msg.items ?? []);
     scrollBottom(chat);
   });
@@ -712,7 +720,7 @@ function wireTransport() {
     store.state.running = true;
     composer.setBusy(true);
     removeInterruptedBanner();
-    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(msg.provider), artifactHandlers });
+    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(msg.provider), artifactHandlers, liveControl });
     else currentAgent.setModel(modelLabel(msg.provider));
     scrollBottom(chat);
     if (stopRequested) {
@@ -804,7 +812,16 @@ function wireInteractions() {
 
   chat.addEventListener('click', (e) => {
     const starter = e.target.closest('.starter');
-    if (starter) composer.setInput(starter.dataset.prompt || '');
+    if (starter) {
+      composer.setInput(starter.dataset.prompt || '');
+      return;
+    }
+    const link = e.target.closest('a[href]');
+    if (!link) return;
+    if (!/^https?:\/\//i.test(link.href)) return;
+    if (!window.__TAURI__?.core?.invoke) return;
+    e.preventDefault();
+    void window.__TAURI__.core.invoke('open_external', { url: link.href }).catch(() => {});
   });
 
   for (const id of ['starLink', 'xLink']) {

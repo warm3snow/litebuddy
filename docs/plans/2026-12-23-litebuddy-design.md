@@ -173,11 +173,12 @@ Implemented by the Swift helper via long-lived JSON Lines; coordinates are globa
 
 ### 4.3 Browser use (`browser_*` MCP tools)
 
-Playwright drives a persistent Chromium (`~/.litebuddy/browser` profile, headless by default, `LITEBUDDY_BROWSER_HEADED=1` to show, system Chrome fallback); page frames are throttled into `live.frame` previews in the panel.
+Playwright drives a persistent Chromium in the daemon (`~/.litebuddy/browser` profile, headless by default, `LITEBUDDY_BROWSER_HEADED=1` to show, system Chrome fallback); page frames are throttled into `live.frame` previews in the panel. The daemon-hosted browser survives across turns; `browser_login` streams interactive frames (`interactive: true`) and forwards pointer/wheel/keyboard input from the in-chat login card to the page, keeping the login session alive for retry.
 
 | Tool | Description |
 | --- | --- |
 | `browser_open({url})` | Open/switch page |
+| `browser_login({url})` | Open the login/authorization page as an interactive card in the chat (click/drag/type/scroll forwarded to the page); returns `loginUrl` (and `resumeUrl`) so the user can log in and retry |
 | `browser_snapshot()` | Return compact accessibility tree with interactive `ref`s plus live thumbnail |
 | `browser_click({ref})` / `browser_type({ref, text, submit?})` / `browser_press({key})` / `browser_scroll({dy})` | Operate page |
 | `browser_extract({selector?})` | Extract body text (truncated) |

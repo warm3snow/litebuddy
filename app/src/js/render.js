@@ -214,7 +214,144 @@ export function renderWelcome(chat) {
     </div>`;
 }
 
-export function createAgentMessage(chat, { model = '', artifactHandlers = {} } = {}) {
+function wireLiveCard(live, liveControl) {
+  const img = live.querySelector('img');
+  const stage = live.querySelector('.live-stage');
+  const controls = live.querySelector('.live-controls');
+  const input = live.querySelector('.live-input');
+  const send = (payload) => {
+    try {
+      liveControl?.sendInput?.(payload);
+    } catch {
+      /* ignore send failures */
+    }
+  };
+  const buttonName = (b) => (b === 1 ? 'middle' : b === 2 ? 'right' : 'left');
+  const norm = (e) => {
+    const r = img.getBoundingClientRect();
+    if (!r.width || !r.height) return { x: 0.5, y: 0.5 };
+    return {
+      x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+      y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+    };
+  };
+
+  let pointerId = null;
+  let last = { x: 0.5, y: 0.5 };
+  img.addEventListener('pointerdown', (e) => {
+    if (!live.classList.contains('interactive')) return;
+    e.preventDefault();
+    try {
+      img.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    stage.focus({ preventScroll: true });
+    pointerId = e.pointerId;
+    last = norm(e);
+    send({ action: 'mouse_down', ...last, button: buttonName(e.button) });
+  });
+  img.addEventListener('pointermove', (e) => {
+    if (pointerId === null || pointerId !== e.pointerId) return;
+    e.preventDefault();
+    last = norm(e);
+    send({ action: 'mouse_move', ...last });
+  });
+  const endPointer = (e) => {
+    if (pointerId === null || pointerId !== e.pointerId) return;
+    pointerId = null;
+    const p = e.clientX || e.clientY ? norm(e) : last;
+    last = p;
+    send({ action: 'mouse_up', ...p, button: buttonName(e.button) });
+  };
+  img.addEventListener('pointerup', endPointer);
+  img.addEventListener('pointercancel', endPointer);
+  img.addEventListener('contextmenu', (e) => {
+    if (live.classList.contains('interactive')) e.preventDefault();
+  });
+
+  let wheelTimer = 0;
+  const wheel = { x: 0.5, y: 0.5, dx: 0, dy: 0 };
+  stage.addEventListener(
+    'wheel',
+    (e) => {
+      if (!live.classList.contains('interactive')) return;
+      e.preventDefault();
+      const p = norm(e);
+      wheel.x = p.x;
+      wheel.y = p.y;
+      wheel.dx += e.deltaX;
+      wheel.dy += e.deltaY;
+      if (!wheelTimer) {
+        wheelTimer = setTimeout(() => {
+          wheelTimer = 0;
+          const { x, y } = wheel;
+          const dx = Math.max(-5000, Math.min(5000, wheel.dx));
+          const dy = Math.max(-5000, Math.min(5000, wheel.dy));
+          wheel.dx = 0;
+          wheel.dy = 0;
+          if (dx || dy) send({ action: 'wheel', x, y, dx, dy });
+        }, 40);
+      }
+    },
+    { passive: false }
+  );
+
+  const sendText = () => {
+    const text = input.value;
+    if (!text) return;
+    input.value = '';
+    send({ action: 'type', text });
+    stage.focus({ preventScroll: true });
+  };
+
+  controls.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.act === 'window') {
+      try {
+        liveControl?.openWindow?.();
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    if (btn.dataset.act === 'send-text') {
+      sendText();
+      return;
+    }
+    if (btn.dataset.key) {
+      send({ action: 'key', key: btn.dataset.key });
+      stage.focus({ preventScroll: true });
+    }
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (input.value) sendText();
+    else send({ action: 'key', key: 'Enter' });
+  });
+
+  live.addEventListener('keydown', (e) => {
+    if (!live.classList.contains('interactive')) return;
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'BUTTON' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.length === 1) {
+      e.preventDefault();
+      send({ action: 'type', text: e.key });
+      return;
+    }
+    const keys = ['Backspace', 'Enter', 'Tab', 'Escape', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    if (keys.includes(e.key)) {
+      e.preventDefault();
+      send({ action: 'key', key: e.key });
+    }
+  });
+}
+
+export function createAgentMessage(chat, { model = '', artifactHandlers = {}, liveControl = {} } = {}) {
   const root = document.createElement('div');
   root.className = 'msg agent';
   root.innerHTML = `
@@ -392,6 +529,7 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {} } =
     },
     setLiveFrame(frame) {
       let live = answerSlot.querySelector('.live');
+      const created = !live;
       if (!live) {
         live = document.createElement('div');
         live.className = 'live';
@@ -402,15 +540,37 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {} } =
             <span class="live-tag"></span>
           </div>
           <div class="live-body" style="padding:0;background:#0f0e0d">
-            <img alt="Live preview" style="display:block;width:100%;height:auto;max-height:260px;object-fit:contain">
+            <div class="live-stage" tabindex="0">
+              <img alt="Live preview" draggable="false">
+            </div>
+            <div class="live-controls" hidden>
+              <div class="live-keys">
+                <input class="live-input" type="text" placeholder="Type text to send to the page" autocomplete="off" spellcheck="false">
+                <button type="button" class="lbtn primary" data-act="send-text">Send</button>
+              </div>
+              <div class="live-keys">
+                <button type="button" class="lbtn" data-key="Backspace">⌫</button>
+                <button type="button" class="lbtn" data-key="Enter">Enter</button>
+                <button type="button" class="lbtn" data-key="Tab">Tab</button>
+                <span class="live-hint">Click or drag inside the page</span>
+                <button type="button" class="lbtn" data-act="window">Open in window</button>
+              </div>
+            </div>
           </div>`;
         answerSlot.prepend(live);
+        wireLiveCard(live, liveControl);
       }
+      const interactive = frame.interactive === true;
+      const toggled = live.classList.contains('interactive') !== interactive;
+      live.classList.toggle('interactive', interactive);
+      const controls = live.querySelector('.live-controls');
+      if (controls) controls.hidden = !interactive;
       live.querySelector('.live-url').textContent = frame.caption || '';
-      live.querySelector('.live-tag').textContent = (frame.kind === 'screen' ? 'screen' : 'browser') + ' · live';
+      live.querySelector('.live-tag').textContent =
+        frame.kind === 'screen' ? 'screen · live' : interactive ? 'browser · login' : 'browser · live';
       const img = live.querySelector('img');
       if (frame.dataUrl) img.src = frame.dataUrl;
-      scrollBottom(chat);
+      if (!interactive || created || toggled) scrollBottom(chat);
     },
     finish({ ok, durationMs, error, steps }) {
       endThinking();
