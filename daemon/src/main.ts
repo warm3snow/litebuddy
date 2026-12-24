@@ -172,7 +172,7 @@ server = startServer({
       case 'session.create': {
         const provider = msg.provider || loadConfig().defaultProvider;
         const s = store.create(provider, 'New chat');
-        server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: false });
+        server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: false, runState: s.runState });
         server?.send(ws, { type: 'sessions.state', sessions: sessionSummaries() });
         break;
       }
@@ -181,7 +181,7 @@ server = startServer({
         if (!s) {
           server?.send(ws, { type: 'error', code: 'session_not_found', message: 'Session not found' });
         } else {
-          server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id) });
+          server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id), runState: s.runState });
           server?.send(ws, sessionHistoryMsg(s.id));
         }
         break;

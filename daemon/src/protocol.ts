@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { RunState } from './session-store';
 
 export const VERSION = '0.1.2';
 
@@ -196,7 +197,7 @@ export type ClientMsg = z.infer<typeof ClientMsgSchema>;
 export type ServerMsg =
   | { type: 'hello.ok'; version: string; providers: ProviderDetect[] }
   | { type: 'error'; code: string; message: string }
-  | { type: 'session.state'; sessionId: string; provider: ProviderId; title: string; running: boolean }
+  | { type: 'session.state'; sessionId: string; provider: ProviderId; title: string; running: boolean; runState: RunState }
   | { type: 'run.start'; sessionId: string; provider: ProviderId }
   | { type: 'run.end'; sessionId: string; ok: boolean; durationMs: number; steps: number; error?: string }
   | { type: 'step.start'; id: string; code: StepCode; title: string; meta: string; detail?: string }

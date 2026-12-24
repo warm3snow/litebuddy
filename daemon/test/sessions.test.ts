@@ -184,6 +184,17 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' })
     expect(store.rewindToUser('missing', 0)).toBe(false);
   });
 
+  test('run_state goes running during a run and back to idle afterwards', async () => {
+    const { manager, store } = setup('setTimeout(() => {}, 10000);');
+    const pending = manager.send({ text: 'slow', provider: 'fake' });
+    await waitFor(() => store.list().length === 1 && manager.isRunning(store.list()[0].id));
+    const sid = store.list()[0].id;
+    expect(store.get(sid)?.runState).toBe('running');
+    manager.cancel(sid);
+    await pending;
+    expect(store.get(sid)?.runState).toBe('idle');
+  });
+
   test('sending again while running returns busy error', async () => {
     const { manager, msgs, store } = setup('setTimeout(() => {}, 10000);');
     const p1 = manager.send({ text: 'slow', provider: 'fake' });

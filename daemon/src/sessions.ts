@@ -180,14 +180,37 @@ export class SessionManager {
     const priorMessages = this.opts.store.messages(sid);
     this.opts.store.addMessage(sid, 'user', req.text);
 
+    await this.execute(sid, session, provider, providerId, req.text, attachments, priorMessages, req.model);
+    return sid;
+  }
+
+  private async execute(
+    sid: string,
+    session: SessionRow,
+    provider: AgentProvider,
+    providerId: string,
+    text: string,
+    attachments: Attachment[],
+    priorMessages: Array<{ role: 'user' | 'assistant'; content: string }>,
+    model: string | undefined,
+  ): Promise<void> {
+    const { broadcast } = this.opts;
     const round = session.nativeSessionId ? 1 : 0;
     // A rewound session keeps its retained messages in our DB but needs a fresh provider-native session,
     // so start a new CLI session and replay the retained transcript as context.
     const replayed = round === 0 && priorMessages.length > 0;
     const cliSessionId = session.nativeSessionId || (replayed ? crypto.randomUUID() : sid);
-    const text = replayed ? withConversationHistory(priorMessages, req.text) : req.text;
+    const runText = replayed ? withConversationHistory(priorMessages, text) : text;
 
-    broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: true });
+    this.opts.store.setRunState(sid, 'running');
+    broadcast({
+      type: 'session.state',
+      sessionId: sid,
+      provider: providerId,
+      title: session.title,
+      running: true,
+      runState: 'running',
+    });
     broadcast({ type: 'run.start', sessionId: sid, provider: providerId });
 
     const t0 = Date.now();
@@ -226,9 +249,9 @@ export class SessionManager {
         sessionId: cliSessionId,
         round,
         cwd: this.opts.workspace.workspaceDir(),
-        text,
+        text: runText,
         attachments,
-        model: req.model,
+        model: model,
         systemPrompt,
         mcpConfigPath: this.opts.mcpConfigFor({ sessionId: sid, provider: providerId }),
         settingsPath: this.opts.settingsFor({ sessionId: sid, provider: providerId }),
@@ -354,7 +377,14 @@ export class SessionManager {
       broadcast({ type: 'run.end', sessionId: sid, ok, durationMs, steps: stepCount, error });
       if (sessionExists) {
         this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '', collectTrace(durationMs, ok));
-        broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
+        broadcast({
+          type: 'session.state',
+          sessionId: sid,
+          provider: providerId,
+          title: session.title,
+          running: false,
+          runState: 'idle',
+        });
 
         if (!aborted) {
           this.opts.notifier.notify({
@@ -373,14 +403,20 @@ export class SessionManager {
       finishThinking();
       broadcast({ type: 'run.end', sessionId: sid, ok: false, durationMs, steps: stepCount, error: message });
       if (this.opts.store.get(sid)) {
-        broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: false });
+        broadcast({
+          type: 'session.state',
+          sessionId: sid,
+          provider: providerId,
+          title: session.title,
+          running: false,
+          runState: 'idle',
+        });
         this.opts.store.addMessage(sid, 'assistant', message, collectTrace(durationMs, false));
         this.opts.notifier.notify({ kind: 'error', sessionId: sid, taskTitle: session.title, title: 'Task failed', body: message.slice(0, 200) });
       }
     } finally {
       this.running.delete(sid);
+      this.opts.store.setRunState(sid, 'idle');
     }
-
-    return sid;
   }
 }
