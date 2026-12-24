@@ -345,6 +345,8 @@ function removeInterruptedBanner() {
 
 function continueInterruptedRun() {
   if (!activeSessionId || store.state.running) return;
+  store.state.running = true;
+  composer.setBusy(true);
   transport.send({ type: 'session.continue', sessionId: activeSessionId });
 }
 
