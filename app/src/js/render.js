@@ -114,15 +114,79 @@ export function attIconHtml(a) {
   return attIcon(a);
 }
 
-export function appendUser(chat, text, atts = []) {
+export function appendUser(chat, text, atts = [], opts = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'msg user';
   const attHtml = atts.length
     ? `<div class="att-row">${atts.map((a) => `<span class="att">${attIcon(a)}<span>${esc(a.name)}</span></span>`).join('')}</div>`
     : '';
-  wrap.innerHTML = `<div class="user-col">${attHtml}${text ? `<div class="bubble">${esc(text)}</div>` : ''}</div>`;
+  const rewindHtml = opts.onRewind
+    ? '<button class="rewind-btn" type="button" title="Rewind to before this message">↺ Rewind</button>'
+    : '';
+  wrap.innerHTML = `<div class="user-col">${attHtml}${text ? `<div class="bubble">${esc(text)}</div>` : ''}${rewindHtml}</div>`;
+  if (opts.onRewind) {
+    const btn = wrap.querySelector('.rewind-btn');
+    let armed = false;
+    let timer = null;
+    btn.addEventListener('click', () => {
+      if (!armed) {
+        armed = true;
+        btn.classList.add('confirm');
+        btn.textContent = 'Confirm rewind?';
+        timer = setTimeout(() => {
+          armed = false;
+          btn.classList.remove('confirm');
+          btn.textContent = '↺ Rewind';
+        }, 3000);
+        return;
+      }
+      clearTimeout(timer);
+      armed = false;
+      btn.classList.remove('confirm');
+      btn.textContent = '↺ Rewind';
+      opts.onRewind();
+    });
+  }
   chat.append(wrap);
   return wrap;
+}
+
+export function appendCommandCard(chat, spec = {}) {
+  const card = document.createElement('div');
+  card.className = 'cmd-card';
+  const rows = Array.isArray(spec.rows) && spec.rows.length
+    ? `<div class="cmd-rows">${spec.rows
+        .map((r) => `<div class="cmd-row"><code class="cmd-code">${esc(r.code)}</code><span class="cmd-desc">${esc(r.desc)}</span></div>`)
+        .join('')}</div>`
+    : '';
+  const chips = Array.isArray(spec.chips) && spec.chips.length
+    ? `<div class="cmd-chips">${spec.chips
+        .map(
+          (c) =>
+            `<button class="cmd-chip${String(c.value ?? '') === String(spec.activeValue ?? '') ? ' on' : ''}" type="button" data-value="${esc(c.value ?? '')}">${esc(c.name ?? c.value ?? '')}</button>`
+        )
+        .join('')}</div>`
+    : '';
+  card.innerHTML = `
+    <div class="cmd-head">${spec.label ? `<span class="cmd-label">${esc(spec.label)}</span>` : ''}<span class="cmd-title">${esc(spec.title ?? '')}</span></div>
+    ${spec.subtitle ? `<div class="cmd-sub">${esc(spec.subtitle)}</div>` : ''}
+    ${rows}
+    ${chips}
+    ${spec.footer ? `<div class="cmd-foot">${esc(spec.footer)}</div>` : ''}`;
+  const chipList = card.querySelector('.cmd-chips');
+  if (chipList && typeof spec.onPick === 'function') {
+    chipList.addEventListener('click', (e) => {
+      const btn = e.target.closest('.cmd-chip');
+      if (!btn) return;
+      const nextTitle = spec.onPick(btn.dataset.value ?? '');
+      for (const c of chipList.querySelectorAll('.cmd-chip')) c.classList.toggle('on', c === btn);
+      const titleEl = card.querySelector('.cmd-title');
+      if (titleEl && typeof nextTitle === 'string') titleEl.textContent = nextTitle;
+    });
+  }
+  chat.append(card);
+  scrollBottom(chat);
+  return card;
 }
 
 export function appendSystem(chat, text, isError = false) {
@@ -358,12 +422,17 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {} } =
         renderStream();
         streamEl = null;
       }
+      const cancelled = !ok && error === 'Cancelled';
       runIco.innerHTML = ok
         ? '<span class="run-ok">✓</span>'
-        : '<span class="run-ok" style="color:var(--danger)">✕</span>';
+        : cancelled
+          ? '<span class="run-ok" style="color:var(--warn)">■</span>'
+          : '<span class="run-ok" style="color:var(--danger)">✕</span>';
       runStatus.textContent = ok
         ? `Done · ${steps ?? stepCount} steps · ${fmtDur(durationMs)}`
-        : `Failed · ${error || 'Run failed'}`;
+        : cancelled
+          ? `Stopped · ${steps ?? stepCount} steps · ${fmtDur(durationMs)}`
+          : `Failed · ${error || 'Run failed'}`;
       if (!userToggledRun) runEl.classList.remove('open');
       if (ok) badge.style.display = '';
     },

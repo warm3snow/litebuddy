@@ -1,13 +1,19 @@
 import { esc, attIconHtml } from './render.js';
+import { SLASH_COMMANDS } from './commands.js';
 
-export function initComposer({ onSend, onShot, onPick }) {
+export function initComposer({ onSend, onShot, onPick, onStop }) {
   const input = document.getElementById('input');
   const sendBtn = document.getElementById('sendBtn');
   const attQueue = document.getElementById('attQueue');
   const btnShot = document.getElementById('btnShot');
   const btnFile = document.getElementById('btnFile');
+  const menu = document.getElementById('cmdMenu');
   let attachments = [];
   let busy = false;
+  let menuItems = [];
+  let menuIndex = 0;
+  let menuOpen = false;
+  let blurTimer = null;
 
   function renderQueue() {
     attQueue.innerHTML = attachments
@@ -20,7 +26,14 @@ export function initComposer({ onSend, onShot, onPick }) {
   }
 
   function updateSend() {
-    sendBtn.disabled = busy || (!input.value.trim() && attachments.length === 0);
+    sendBtn.classList.toggle('stop', busy);
+    if (busy) {
+      sendBtn.disabled = false;
+      sendBtn.title = 'Stop task';
+    } else {
+      sendBtn.disabled = !input.value.trim() && attachments.length === 0;
+      sendBtn.title = 'Send (⏎)';
+    }
   }
 
   function autoGrow() {
@@ -28,29 +41,145 @@ export function initComposer({ onSend, onShot, onPick }) {
     input.style.height = Math.min(input.scrollHeight, 120) + 'px';
   }
 
+  function hideMenu() {
+    menuOpen = false;
+    menuItems = [];
+    menuIndex = 0;
+    if (!menu) return;
+    menu.hidden = true;
+    menu.innerHTML = '';
+  }
+
+  function renderMenu() {
+    if (!menu || !menuItems.length) {
+      hideMenu();
+      return;
+    }
+    menuOpen = true;
+    menu.hidden = false;
+    menu.innerHTML = menuItems
+      .map(
+        (c, i) =>
+          `<button class="cmd-menu-item${i === menuIndex ? ' on' : ''}" type="button" role="option" data-name="${esc(c.name)}"><code>${esc(c.usage)}</code><span class="cmd-menu-desc">${esc(c.desc)}</span></button>`
+      )
+      .join('');
+  }
+
+  function updateMenu(resetIndex = true) {
+    clearTimeout(blurTimer);
+    const raw = input.value;
+    if (!raw.startsWith('/')) {
+      hideMenu();
+      return;
+    }
+    const query = raw.slice(1);
+    if (/\s/.test(query)) {
+      hideMenu();
+      return;
+    }
+    const items = SLASH_COMMANDS.filter((c) => c.name.startsWith(query.toLowerCase()));
+    if (!items.length) {
+      hideMenu();
+      return;
+    }
+    menuItems = items;
+    if (resetIndex) menuIndex = 0;
+    if (menuIndex >= menuItems.length) menuIndex = menuItems.length - 1;
+    renderMenu();
+  }
+
+  function applyCompletion(name) {
+    const cmd = SLASH_COMMANDS.find((c) => c.name === name);
+    if (!cmd) return;
+    input.value = '/' + cmd.name + (cmd.usage.includes('[') ? ' ' : '');
+    hideMenu();
+    autoGrow();
+    updateSend();
+    input.focus();
+  }
+
   function submit() {
-    if (busy) return;
     const text = input.value.trim();
     if (!text && attachments.length === 0) return;
+    const isSlash = /^\/[a-z][a-z-]*(?:\s|$)/i.test(text);
+    if (busy && !(isSlash && attachments.length === 0)) return;
+    hideMenu();
     const atts = attachments.slice();
     attachments = [];
     renderQueue();
     input.value = '';
     autoGrow();
+    updateSend();
     onSend(text, atts);
   }
 
   input.addEventListener('input', () => {
     autoGrow();
     updateSend();
+    updateMenu();
   });
   input.addEventListener('keydown', (e) => {
+    if (menuOpen) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        menuIndex = (menuIndex + 1) % menuItems.length;
+        renderMenu();
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        menuIndex = (menuIndex - 1 + menuItems.length) % menuItems.length;
+        renderMenu();
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        if (menuItems[menuIndex]) applyCompletion(menuItems[menuIndex].name);
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        const item = menuItems[menuIndex];
+        if (item && input.value.trim().toLowerCase() === '/' + item.name) {
+          e.preventDefault();
+          hideMenu();
+          submit();
+        } else if (item) {
+          e.preventDefault();
+          applyCompletion(item.name);
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        hideMenu();
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       submit();
     }
   });
-  sendBtn.addEventListener('click', submit);
+  input.addEventListener('blur', () => {
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(() => {
+      if (document.activeElement !== input) hideMenu();
+    }, 120);
+  });
+  input.addEventListener('focus', () => clearTimeout(blurTimer));
+  menu?.addEventListener('mousedown', (e) => e.preventDefault());
+  menu?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.cmd-menu-item');
+    if (btn) applyCompletion(btn.dataset.name);
+  });
+  sendBtn.addEventListener('click', () => {
+    if (busy) {
+      onStop?.();
+      return;
+    }
+    submit();
+  });
   attQueue.addEventListener('click', (e) => {
     const b = e.target.closest('.x');
     if (!b) return;
@@ -85,8 +214,10 @@ export function initComposer({ onSend, onShot, onPick }) {
     clear() {
       input.value = '';
       attachments = [];
+      hideMenu();
       renderQueue();
       autoGrow();
+      updateSend();
     },
     get attachments() {
       return attachments;

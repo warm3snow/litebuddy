@@ -206,17 +206,22 @@ await page.waitForFunction(() => document.getElementById('providerChipLabel')?.t
 // Slash commands: /help, /model, /clear
 await page.fill('#input', '/help');
 await page.click('#sendBtn');
-await page.waitForFunction(() => Array.from(document.querySelectorAll('.sys-msg')).some((el) => el.textContent?.includes('/model')));
+await page.waitForFunction(() =>
+  Array.from(document.querySelectorAll('.cmd-card')).some((el) => el.textContent?.includes('/model') && el.textContent?.includes('/clear'))
+);
 assert((await page.locator('.msg.user').count()) === 0, 'slash command is not sent as a user message');
 await page.fill('#input', '/model');
 await page.click('#sendBtn');
 await page.waitForFunction(() =>
-  Array.from(document.querySelectorAll('.sys-msg')).some((el) => el.textContent?.includes('claude · default') && el.textContent?.includes('sonnet'))
+  Array.from(document.querySelectorAll('.cmd-card')).some((el) => el.textContent?.includes('claude · default') && el.textContent?.includes('sonnet'))
 );
+assert((await page.locator('.cmd-card .cmd-chip.on').innerText()).includes('Default'), 'current default model is highlighted');
 await page.fill('#input', '/model sonnet');
 await page.click('#sendBtn');
 await page.waitForFunction(() => document.getElementById('providerChipLabel')?.textContent === 'claude · sonnet');
-await page.waitForFunction(() => Array.from(document.querySelectorAll('.sys-msg')).some((el) => el.textContent?.includes('Model set: claude · sonnet')));
+await page.waitForFunction(() =>
+  Array.from(document.querySelectorAll('.cmd-card')).some((el) => el.textContent?.includes('claude · sonnet') && el.textContent?.includes('Model switched'))
+);
 await page.fill('#input', '/model nope');
 await page.click('#sendBtn');
 await page.waitForFunction(() => Array.from(document.querySelectorAll('.sys-msg.error')).some((el) => el.textContent?.includes('Unknown model')));
@@ -228,6 +233,90 @@ await page.click('#sendBtn');
 await page.waitForSelector('.empty-state');
 await page.waitForFunction(() => document.querySelector('.sys-msg')?.textContent?.includes('Chat cleared'));
 assert((await page.locator('.msg.user').count()) === 0, 'clear resets conversation');
+
+// Slash command autocomplete: typing / opens suggestions, arrows navigate, Tab completes
+await page.fill('#input', '/');
+await page.waitForSelector('#cmdMenu:not([hidden]) .cmd-menu-item');
+assert((await page.locator('#cmdMenu .cmd-menu-item').count()) >= 5, 'slash opens command menu');
+await page.keyboard.press('ArrowDown');
+await page.keyboard.press('Tab');
+assert((await page.locator('#input').inputValue()) === '/model ', 'Tab completes selected command');
+assert(await page.locator('#cmdMenu').isHidden(), 'command menu closes after completion');
+await page.fill('#input', '');
+assert(await page.locator('#cmdMenu').isHidden(), 'command menu hidden for empty input');
+
+// Stop a running task: send button becomes a stop control and cancels the run
+await page.fill('#input', 'Slow task');
+await page.click('#sendBtn');
+await page.waitForSelector('.send-btn.stop');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.startsWith('Stopped'));
+assert(!(await page.locator('#sendBtn').evaluate((el) => el.classList.contains('stop'))), 'stop resets send button after cancel');
+assert(await page.locator('#input').isEnabled(), 'composer is usable after cancel');
+
+// /stop command and Cmd+. shortcut cancel the running task
+await page.fill('#input', 'Slow task');
+await page.click('#sendBtn');
+await page.waitForSelector('.send-btn.stop');
+await page.fill('#input', '/stop');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.startsWith('Stopped'));
+
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.fill('#input', 'Slow task');
+await page.click('#sendBtn');
+await page.waitForSelector('.send-btn.stop');
+await page.keyboard.press('Meta+.');
+await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.startsWith('Stopped'));
+await page.fill('#input', '/stop');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.sys-msg')).some((el) => el.textContent?.includes('No task is running')));
+await page.fill('#input', '');
+
+// /undo command rewinds the most recent turn
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.fill('#input', 'Undo keep');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelectorAll('.answer').length === 1 && document.querySelector('.answer')?.textContent?.includes('Done as requested'));
+await page.waitForFunction(() => document.querySelectorAll('.run-head .run-status').length === 1 && document.querySelector('.run-head .run-status')?.textContent?.startsWith('Done'));
+await page.fill('#input', 'Undo drop');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelectorAll('.answer').length === 2 && Array.from(document.querySelectorAll('.run-head .run-status')).every((el) => el.textContent?.startsWith('Done')));
+await page.fill('#input', '/undo');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelectorAll('.msg.user').length === 1);
+await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('Session rewound'));
+const undoText = await page.locator('.chat').innerText();
+assert(undoText.includes('Undo keep') && !undoText.includes('Undo drop'), '/undo removes the last turn');
+
+// Cmd+/ shows commands and shortcut reference
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.keyboard.press('Meta+/');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.cmd-card')).some((el) => el.textContent?.includes('Slash commands') && el.textContent?.includes('/undo')));
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.cmd-card')).some((el) => el.textContent?.includes('Keyboard shortcuts') && el.textContent?.includes('⌘.')));
+
+// Session rewind: remove a user message and everything after it
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.fill('#input', 'Rewind keep');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelectorAll('.answer').length === 1 && document.querySelector('.answer')?.textContent?.includes('Done as requested'));
+await page.waitForFunction(() => document.querySelectorAll('.run-head .run-status').length === 1 && document.querySelector('.run-head .run-status')?.textContent?.startsWith('Done'));
+await page.fill('#input', 'Rewind drop');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelectorAll('.answer').length === 2 && Array.from(document.querySelectorAll('.run-head .run-status')).every((el) => el.textContent?.startsWith('Done')));
+assert((await page.locator('.msg.user .rewind-btn').count()) === 2, 'user messages expose rewind controls');
+await page.locator('.msg.user .rewind-btn').last().click();
+assert((await page.locator('.msg.user .rewind-btn').last().innerText()).includes('Confirm'), 'rewind requires inline confirmation');
+await page.locator('.msg.user .rewind-btn').last().click();
+await page.waitForFunction(() => document.querySelectorAll('.msg.user').length === 1);
+await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('Session rewound'));
+const rewoundText = await page.locator('.chat').innerText();
+assert(rewoundText.includes('Rewind keep'), 'earlier messages remain after rewind');
+assert(!rewoundText.includes('Rewind drop'), 'later messages removed after rewind');
 
 // Long-term memory: no manual add in panel; chat decision -> 03:00 Dream distillation -> view/delete in panel
 await page.click('#memoryBtn');

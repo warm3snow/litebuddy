@@ -1,7 +1,7 @@
 import type { ServerMsg } from './protocol';
 
-export type NotifyMsg = Extract<ServerMsg, { type: 'notify' }>;
-export type NotifyInput = Omit<NotifyMsg, 'type'>;
+type NotifyMsg = Extract<ServerMsg, { type: 'notify' }>;
+type NotifyInput = Omit<NotifyMsg, 'type'>;
 
 export class Notifier {
   private readonly listeners = new Set<(msg: NotifyMsg) => void>();

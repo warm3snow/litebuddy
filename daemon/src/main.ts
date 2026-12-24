@@ -133,6 +133,17 @@ function sessionSummaries(): SessionSummary[] {
   return sessions.list().map((s) => ({ id: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id), createdAt: s.createdAt }));
 }
 
+function sessionHistoryMsg(sessionId: string): ServerMsg {
+  const msgs = store.messages(sessionId).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt, ...(m.trace ? { trace: m.trace } : {}) }));
+  let artifacts: Artifact[] = [];
+  try {
+    artifacts = collectArtifacts({ sessionId, texts: msgs.map((m) => m.content) });
+  } catch {
+    artifacts = [];
+  }
+  return { type: 'session.messages', sessionId, messages: msgs, artifacts };
+}
+
 server = startServer({
   token,
   port,
@@ -171,14 +182,20 @@ server = startServer({
           server?.send(ws, { type: 'error', code: 'session_not_found', message: 'Session not found' });
         } else {
           server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id) });
-          const msgs = store.messages(s.id).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt, ...(m.trace ? { trace: m.trace } : {}) }));
-          let artifacts: Artifact[] = [];
-          try {
-            artifacts = collectArtifacts({ sessionId: s.id, texts: msgs.map((m) => m.content) });
-          } catch {
-            artifacts = [];
-          }
-          server?.send(ws, { type: 'session.messages', sessionId: s.id, messages: msgs, artifacts });
+          server?.send(ws, sessionHistoryMsg(s.id));
+        }
+        break;
+      }
+      case 'session.rewind': {
+        const s = store.get(msg.sessionId);
+        if (!s) {
+          server?.send(ws, { type: 'error', code: 'session_not_found', message: 'Session not found' });
+        } else if (sessions.isRunning(s.id)) {
+          server?.send(ws, { type: 'error', code: 'rewind_busy', message: 'Stop the running task before rewinding' });
+        } else if (!store.rewindToUser(s.id, msg.beforeUserIndex)) {
+          server?.send(ws, { type: 'error', code: 'rewind_failed', message: 'Message not found; nothing was rewound' });
+        } else {
+          server?.send(ws, sessionHistoryMsg(s.id));
         }
         break;
       }

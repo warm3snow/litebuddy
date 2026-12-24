@@ -499,7 +499,7 @@ fn get_window_mode(state: State<'_, WindowMode>) -> String {
         .0
         .lock()
         .ok()
-        .and_then(|g| Some(g.clone()))
+        .map(|g| g.clone())
         .unwrap_or_else(|| "panel".to_string())
 }
 
@@ -905,13 +905,18 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("Failed to build litebuddy")
-        .run(|app_handle, event| {
-            if let RunEvent::Exit = event {
+        .run(|app_handle, event| match event {
+            // Clicking the Dock icon while the window is hidden must bring the panel back
+            RunEvent::Reopen { has_visible_windows, .. } if !has_visible_windows => {
+                show_window(app_handle);
+            }
+            RunEvent::Exit => {
                 if let Ok(mut guard) = app_handle.state::<DaemonChild>().0.lock() {
                     if let Some(mut child) = guard.take() {
                         let _ = child.kill();
                     }
                 }
             }
+            _ => {}
         });
 }

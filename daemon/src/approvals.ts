@@ -1,9 +1,9 @@
 import type { ApprovalRequest, ServerMsg } from './protocol';
 import type { Notifier } from './notify';
 
-export type ApprovalAction = 'allow' | 'deny' | 'timeout' | 'cancelled';
+type ApprovalAction = 'allow' | 'deny' | 'timeout' | 'cancelled';
 
-export interface ApprovalQueueOptions {
+interface ApprovalQueueOptions {
   timeoutMs?: number;
   notifier?: Notifier;
   broadcast?: (msg: ServerMsg) => void;

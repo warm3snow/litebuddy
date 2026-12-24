@@ -1,12 +1,12 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-export interface HelperClientOptions {
+interface HelperClientOptions {
   binPath?: string;
   defaultTimeoutMs?: number;
 }
 
-export interface HelperCheck {
+interface HelperCheck {
   accessibility: boolean;
   screenRecording: boolean;
 }

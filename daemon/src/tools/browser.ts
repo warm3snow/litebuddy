@@ -3,13 +3,13 @@ import type { BrowserContext, Page } from 'playwright';
 import { paths } from '../paths';
 import type { ToolDef } from './types';
 
-export interface BrowserFrame {
+interface BrowserFrame {
   kind: 'browser';
   dataUrl: string;
   caption: string;
 }
 
-export interface BrowserOptions {
+interface BrowserOptions {
   headless?: boolean;
   /** E.g. 'chrome' uses system Chrome; unset uses Playwright Chromium (falling back to system Chrome if missing) */
   channel?: string;

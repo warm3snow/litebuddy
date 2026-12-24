@@ -32,6 +32,7 @@ let memoryEntries: MemoryEntry[] = [];
 let pendingDecisions: Array<{ topic: string; category: MemoryCategory; decision: string }> = [];
 let lastDream: DreamSummary | null = null;
 const pending = new Map<string, (action: 'allow' | 'deny') => void>();
+const runningChats = new Map<string, { cancelled: boolean }>();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function memoryState() {
@@ -117,6 +118,44 @@ const srv = startServer({
         memorySoul = msg.text.trim();
         srv.broadcast(memoryState());
         break;
+      case 'session.rewind': {
+        const list = messagesFor(msg.sessionId);
+        let seen = -1;
+        let cut = -1;
+        for (let i = 0; i < list.length; i++) {
+          if (list[i].role !== 'user') continue;
+          seen++;
+          if (seen === msg.beforeUserIndex) {
+            cut = i;
+            break;
+          }
+        }
+        if (cut < 0) {
+          srv.send(ws, { type: 'error', code: 'rewind_failed', message: 'Message not found' });
+          break;
+        }
+        list.splice(cut);
+        sessionArtifacts.delete(msg.sessionId);
+        srv.send(ws, { type: 'session.messages', sessionId: msg.sessionId, messages: list, artifacts: [] });
+        break;
+      }
+      case 'run.cancel': {
+        const control = runningChats.get(msg.sessionId);
+        if (!control) break;
+        control.cancelled = true;
+        const s = sessions.find((x) => x.id === msg.sessionId);
+        if (s) {
+          s.running = false;
+          messagesFor(s.id).push({ role: 'assistant', content: 'Cancelled', createdAt: Date.now() });
+        }
+        srv.broadcast({ type: 'step.update', id: `slow-${msg.sessionId}`, status: 'error', meta: 'Cancelled' });
+        srv.broadcast({ type: 'run.end', sessionId: msg.sessionId, ok: false, durationMs: 300, steps: 1, error: 'Cancelled' });
+        if (s) {
+          srv.broadcast({ type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: false });
+          srv.broadcast({ type: 'sessions.state', sessions });
+        }
+        break;
+      }
       case 'config.get':
         srv.send(ws, { type: 'config.state', config });
         break;
@@ -167,6 +206,20 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     ]);
   }
   srv.broadcast({ type: 'run.start', sessionId: sid, provider });
+
+  if (/slow task/i.test(msg.text)) {
+    const control = { cancelled: false };
+    runningChats.set(sid, control);
+    srv.broadcast({ type: 'step.start', id: `slow-${sid}`, code: 'think', title: 'Working on slow task', meta: 'slow', detail: 'Long running step' });
+    const until = Date.now() + 15000;
+    while (!control.cancelled && Date.now() < until) await sleep(20);
+    runningChats.delete(sid);
+    if (control.cancelled) return;
+    srv.broadcast({ type: 'step.update', id: `slow-${sid}`, status: 'done', meta: 'Done' });
+    srv.broadcast({ type: 'text.done', html: '<p>Slow task finished.</p>' });
+    finish(ws, sid, 1, true, '<p>Slow task finished.</p>');
+    return;
+  }
 
   if (/dream|distill/i.test(msg.text)) {
     srv.broadcast({ type: 'step.start', id: `dream-${sid}`, code: 'think', title: 'Dream memory consolidation', meta: 'dream', detail: `Processing ${pendingDecisions.length} decisions` });

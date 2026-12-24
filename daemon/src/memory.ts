@@ -135,7 +135,7 @@ function writeAtomic(file: string, content: string): void {
   renameSync(tmp, file);
 }
 
-export interface MemoryStoreOptions {
+interface MemoryStoreOptions {
   memoryFile?: string;
   soulFile?: string;
   maxEntries?: number;

@@ -4,7 +4,7 @@ export const VERSION = '0.1.2';
 
 export type ProviderId = string;
 export type StepCode = 'think' | 'fs' | 'web' | 'cpu' | 'brw' | 'shot' | 'sh';
-export type StepStatus = 'running' | 'waiting' | 'done' | 'denied' | 'error';
+type StepStatus = 'running' | 'waiting' | 'done' | 'denied' | 'error';
 export type Appearance = 'system' | 'light' | 'dark';
 export type MemoryCategory = 'profile' | 'preference' | 'decision' | 'workflow';
 
@@ -133,7 +133,7 @@ const AttachmentSchema = z.object({
 
 const MemoryCategorySchema = z.enum(['profile', 'preference', 'decision', 'workflow']);
 
-export const ClientMsgSchema = z.discriminatedUnion('type', [
+const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello'), token: z.string() }),
   z.object({
     type: z.literal('chat.send'),
@@ -148,6 +148,7 @@ export const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session.list') }),
   z.object({ type: z.literal('session.create'), provider: z.string().optional() }),
   z.object({ type: z.literal('session.resume'), id: z.string() }),
+  z.object({ type: z.literal('session.rewind'), sessionId: z.string().min(1), beforeUserIndex: z.number().int().min(0) }),
   z.object({ type: z.literal('session.delete'), id: z.string() }),
   z.object({ type: z.literal('session.delete_all') }),
   z.object({ type: z.literal('memory.get') }),

@@ -143,6 +143,7 @@
           <main class="chat" id="chat"></main>
 
           <footer class="composer">
+            <div class="cmd-menu" id="cmdMenu" role="listbox" hidden></div>
             <div class="att-queue" id="attQueue"></div>
             <div class="input-wrap">
               <textarea id="input" rows="1" placeholder="Ask LiteBuddy to do something…"></textarea>
@@ -154,7 +155,8 @@
               </button>
               <input type="file" id="fileInput" multiple hidden>
               <button class="send-btn" id="sendBtn" type="button" title="Send (⏎)" disabled>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+                <svg class="ico-send" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+                <svg class="ico-stop" width="13" height="13" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg>
               </button>
             </div>
             <div class="composer-hint">
@@ -172,7 +174,7 @@
         </div>
       </div>
 
-      <div class="drop-overlay" id="dropOverlay">
+      <div class="drop-overlay">
         <strong>Drop to add to chat</strong>
         <span>Supports images, PDFs, any files · paths attached automatically</span>
       </div>

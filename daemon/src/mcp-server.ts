@@ -5,7 +5,7 @@ import { buildMemoryTools } from './tools/memory';
 import { authorizeConfigFromEnv, authorizeTool, type AuthorizeResult } from './tools/authorize';
 import type { ToolDef } from './tools/types';
 
-export interface McpServerOptions {
+interface McpServerOptions {
   tools: ToolDef[];
   authorize: (tool: string, input: Record<string, unknown>) => Promise<AuthorizeResult>;
 }

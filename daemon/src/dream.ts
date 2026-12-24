@@ -6,7 +6,7 @@ import { MEMORY_CATEGORY_LABELS, MemoryStore } from './memory';
 import { paths } from './paths';
 import { readJson, writeJsonAtomic } from './store';
 
-export interface DreamState {
+interface DreamState {
   lastDreamAt?: number;
   lastDreamDate?: string;
   watermark: number;
@@ -41,7 +41,7 @@ export function msUntilNextDream(now: Date = new Date()): number {
   return next.getTime() - now.getTime();
 }
 
-export interface DreamOptions {
+interface DreamOptions {
   memory: MemoryStore;
   decisions: DecisionLog;
   stateFile?: string;
@@ -49,14 +49,14 @@ export interface DreamOptions {
   now?: Date;
 }
 
-export interface DreamChange {
+interface DreamChange {
   action: 'added' | 'updated' | 'unchanged' | 'skipped-full' | 'skipped-one-off';
   topic: string;
   category: MemoryCategory;
   text: string;
 }
 
-export interface DreamResult {
+interface DreamResult {
   summary: DreamSummary;
   state: DreamState;
   changes: DreamChange[];
@@ -155,7 +155,7 @@ export function memoryStateFor(
   return { type: 'memory.state', ...st, lastDream: ds.lastDream ?? null, pendingDecisions: pending };
 }
 
-export interface DreamRunnerOptions {
+interface DreamRunnerOptions {
   memory: MemoryStore;
   decisions: DecisionLog;
   stateFile?: string;

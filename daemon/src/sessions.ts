@@ -8,7 +8,7 @@ import type { Notifier } from './notify';
 import type { SessionRow, SessionStore } from './session-store';
 import type { Workspace } from './workspace';
 
-export interface SessionManagerOptions {
+interface SessionManagerOptions {
   providers: { get(id: string): AgentProvider | undefined };
   approvals: ApprovalQueue;
   notifier: Notifier;
@@ -22,7 +22,7 @@ export interface SessionManagerOptions {
   audit?: (entry: AuditEntry) => void;
 }
 
-export interface SendRequest {
+interface SendRequest {
   sessionId?: string;
   provider?: string;
   model?: string;
@@ -38,6 +38,45 @@ function titleFrom(text: string): string {
   const t = text.replace(/\s+/g, ' ').trim();
   if (!t) return 'New chat';
   return t.length > 24 ? t.slice(0, 24) + '…' : t;
+}
+
+function plainText(content: string): string {
+  return String(content ?? '')
+    .replace(/<\/(p|div|li|h[1-6]|tr|pre|blockquote)>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+const MAX_REPLAY_CHARS = 12000;
+
+function withConversationHistory(messages: Array<{ role: 'user' | 'assistant'; content: string }>, text: string): string {
+  const lines: string[] = [];
+  for (const m of messages) {
+    const body = plainText(m.content);
+    if (!body) continue;
+    lines.push(`${m.role === 'user' ? 'User' : 'Assistant'}: ${body}`);
+  }
+  let history = lines.join('\n\n');
+  if (history.length > MAX_REPLAY_CHARS) {
+    history = '...(earlier messages truncated)\n' + history.slice(-MAX_REPLAY_CHARS);
+  }
+  return [
+    '<conversation_history>',
+    'The conversation was rewound; continue from this earlier context:',
+    history,
+    '</conversation_history>',
+    '',
+    text,
+  ].join('\n');
 }
 
 async function readLines(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void): Promise<void> {
@@ -138,10 +177,15 @@ export class SessionManager {
     if (attachments.length) {
       attachments = await this.opts.workspace.stageUploads(sid, attachments);
     }
+    const priorMessages = this.opts.store.messages(sid);
     this.opts.store.addMessage(sid, 'user', req.text);
 
     const round = session.nativeSessionId ? 1 : 0;
-    const cliSessionId = session.nativeSessionId || sid;
+    // A rewound session keeps its retained messages in our DB but needs a fresh provider-native session,
+    // so start a new CLI session and replay the retained transcript as context.
+    const replayed = round === 0 && priorMessages.length > 0;
+    const cliSessionId = session.nativeSessionId || (replayed ? crypto.randomUUID() : sid);
+    const text = replayed ? withConversationHistory(priorMessages, req.text) : req.text;
 
     broadcast({ type: 'session.state', sessionId: sid, provider: providerId, title: session.title, running: true });
     broadcast({ type: 'run.start', sessionId: sid, provider: providerId });
@@ -182,7 +226,7 @@ export class SessionManager {
         sessionId: cliSessionId,
         round,
         cwd: this.opts.workspace.workspaceDir(),
-        text: req.text,
+        text,
         attachments,
         model: req.model,
         systemPrompt,

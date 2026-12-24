@@ -1,13 +1,13 @@
 import type { ServerWebSocket } from 'bun';
 import { VERSION, encodeServerMsg, parseClientMsg, type ClientMsg, type ProviderDetect, type ServerMsg } from './protocol';
 
-export interface ClientData {
+interface ClientData {
   authed: boolean;
 }
 
 export type ClientSocket = ServerWebSocket<ClientData>;
 
-export interface ServerOptions {
+interface ServerOptions {
   token: string;
   handle: (ws: ClientSocket, msg: ClientMsg) => void;
   port?: number;

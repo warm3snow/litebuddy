@@ -115,7 +115,7 @@ function extractPathCandidates(text: string): string[] {
   return candidates;
 }
 
-export interface CollectArtifactsOptions {
+interface CollectArtifactsOptions {
   sessionId: string;
   outputsDir?: string;
   texts?: string[];

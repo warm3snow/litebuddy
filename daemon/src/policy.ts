@@ -11,7 +11,7 @@ export type Decision =
   | { decision: 'deny'; source: 'hard-rule'; reason: string; summary: string }
   | { decision: 'confirm'; source: 'high-risk'; reason: string; summary: string };
 
-export interface DecideInput {
+interface DecideInput {
   provider: ProviderId;
   tool: string;
   input?: Record<string, unknown>;
@@ -19,7 +19,7 @@ export interface DecideInput {
   cwd?: string;
 }
 
-export interface PolicyOptions {
+interface PolicyOptions {
   home?: string;
   litebuddyHome?: string;
   exists?: (p: string) => boolean;

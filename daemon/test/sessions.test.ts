@@ -158,6 +158,32 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' })
     expect(msgs.some((m) => m.type === 'notify' && m.kind === 'done')).toBe(false);
   });
 
+  test('rewind drops later messages, resets native session and replays retained history on next send', async () => {
+    const { manager, store, turns } = setup();
+    const sid = await manager.send({ text: 'first question', provider: 'fake' });
+    await manager.send({ text: 'second question', sessionId: sid });
+    expect(store.rewindToUser(sid, 1)).toBe(true);
+    expect(store.rewindToUser(sid, 9)).toBe(false);
+    expect(store.get(sid)?.nativeSessionId).toBeNull();
+    expect(store.messages(sid).map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(store.messages(sid)[0].content).toBe('first question');
+    await manager.send({ text: 'third question', sessionId: sid });
+    expect(turns[2].round).toBe(0);
+    expect(turns[2].sessionId).not.toBe(sid);
+    expect(turns[2].text).toContain('first question');
+    expect(turns[2].text).toContain('DONE');
+    expect(turns[2].text).toContain('third question');
+  });
+
+  test('rewind to the first user message clears the whole conversation', async () => {
+    const { manager, store } = setup();
+    const sid = await manager.send({ text: 'only question', provider: 'fake' });
+    expect(store.rewindToUser(sid, 0)).toBe(true);
+    expect(store.messages(sid)).toHaveLength(0);
+    expect(store.get(sid)?.nativeSessionId).toBeNull();
+    expect(store.rewindToUser('missing', 0)).toBe(false);
+  });
+
   test('sending again while running returns busy error', async () => {
     const { manager, msgs, store } = setup('setTimeout(() => {}, 10000);');
     const p1 = manager.send({ text: 'slow', provider: 'fake' });

@@ -1,6 +1,6 @@
 import type { ToolDef } from './types';
 
-export interface ComputerHelper {
+interface ComputerHelper {
   call(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<unknown>;
 }
 

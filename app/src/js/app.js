@@ -3,6 +3,7 @@ import { createStore } from './store.js';
 import {
   appendUser,
   appendSystem,
+  appendCommandCard,
   createAgentMessage,
   createApprovalCard,
   resolveApprovalCard,
@@ -21,7 +22,7 @@ import { initProviders } from './providers.js';
 import { initComposer } from './composer.js';
 import { initMemory } from './memory.js';
 import { initLauncher } from './launcher.js';
-import { parseSlashCommand, runSlashCommand, SLASH_COMMAND_NAMES } from './commands.js';
+import { parseSlashCommand, runSlashCommand, showHelp, SLASH_COMMAND_NAMES } from './commands.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const chat = $('#chat');
@@ -39,6 +40,8 @@ let mode = 'panel';
 const pendingApprovals = new Map();
 const pendingApprovalReqs = new Map();
 let pendingNavApprovalId = null;
+let stopRequested = false;
+let rewindPending = false;
 
 function providerReady(p) {
   return Boolean(p && p.installed && p.loggedIn !== false);
@@ -155,6 +158,7 @@ const composer = initComposer({
   onSend: (text, atts) => sendMessage(text, atts),
   onShot: () => captureScreen('region'),
   onPick: () => pickFiles(),
+  onStop: () => stopActiveRun(),
 });
 
 const memoryUI = initMemory({
@@ -288,6 +292,7 @@ function startNewChat() {
   activeSessionId = null;
   store.state.activeSessionId = null;
   currentAgent = null;
+  rewindPending = false;
   renderWelcome(chat);
   renderSessions();
   composer.clear();
@@ -303,18 +308,40 @@ function openSessionById(id, force = false) {
   activeSessionId = id;
   store.state.activeSessionId = id;
   currentAgent = null;
+  rewindPending = false;
   renderSessions();
   chat.innerHTML = '<div class="sys-msg">Loading session…</div>';
   transport.send({ type: 'session.resume', id });
+}
+
+function stopActiveRun() {
+  if (!store.state.running) return;
+  if (!activeSessionId) {
+    stopRequested = true;
+    return;
+  }
+  transport.send({ type: 'run.cancel', sessionId: activeSessionId });
+}
+
+function requestRewind(userIndex) {
+  if (!activeSessionId) return;
+  if (store.state.running) {
+    appendSystem(chat, 'Stop the running task before rewinding.', true);
+    return;
+  }
+  rewindPending = true;
+  transport.send({ type: 'session.rewind', sessionId: activeSessionId, beforeUserIndex: userIndex });
 }
 
 function renderHistory(sessionId, messages, artifacts = []) {
   if (activeSessionId !== sessionId) return;
   chat.innerHTML = '';
   if (!messages.length) appendSystem(chat, 'This session has no messages yet.');
+  let userIndex = 0;
   for (const m of messages) {
     if (m.role === 'user') {
-      appendUser(chat, m.content, []);
+      const idx = userIndex++;
+      appendUser(chat, m.content, [], { onRewind: () => requestRewind(idx) });
     } else {
       const wrap = document.createElement('div');
       wrap.className = 'msg agent';
@@ -413,24 +440,55 @@ function renderSessions() {
     .join('');
 }
 
-function handleSlashCommand(text) {
-  const cmd = parseSlashCommand(text);
-  if (!cmd || !SLASH_COMMAND_NAMES.has(cmd.name)) return false;
-  if (chat.querySelector('.empty-state')) chat.innerHTML = '';
-  return runSlashCommand(cmd, {
+function undoLastTurn() {
+  if (store.state.running) {
+    appendSystem(chat, 'Stop the running task before rewinding.', true);
+    return;
+  }
+  if (!activeSessionId) {
+    appendSystem(chat, 'Nothing to undo.');
+    return;
+  }
+  const count = chat.querySelectorAll('.msg.user').length;
+  if (!count) {
+    appendSystem(chat, 'Nothing to undo.');
+    return;
+  }
+  requestRewind(count - 1);
+}
+
+function commandCtx() {
+  return {
     appendSystem: (text, isError = false) => appendSystem(chat, text, isError),
+    appendCard: (spec) => appendCommandCard(chat, spec),
     providers: () => store.state.providers || [],
     currentProviderId,
     currentModelId,
     selectModel: applyModelSelection,
     startNewChat,
-  });
+    stopTask: stopActiveRun,
+    isRunning: () => store.state.running,
+    undoLastTurn,
+  };
+}
+
+function handleSlashCommand(text) {
+  const cmd = parseSlashCommand(text);
+  if (!cmd || !SLASH_COMMAND_NAMES.has(cmd.name)) return false;
+  if (chat.querySelector('.empty-state')) chat.innerHTML = '';
+  return runSlashCommand(cmd, commandCtx());
+}
+
+function showCommandHelp() {
+  if (chat.querySelector('.empty-state')) chat.innerHTML = '';
+  showHelp(commandCtx());
 }
 
 function sendMessage(text, attachments) {
   if (!attachments?.length && handleSlashCommand(text)) return;
   if (chat.querySelector('.empty-state')) chat.innerHTML = '';
-  appendUser(chat, text, attachments);
+  const userIndex = chat.querySelectorAll('.msg.user').length;
+  appendUser(chat, text, attachments, { onRewind: () => requestRewind(userIndex) });
   const provider = currentProviderId();
   const model = currentModelId(provider);
   currentAgent = createAgentMessage(chat, { model: modelLabel(provider), artifactHandlers });
@@ -571,6 +629,10 @@ function wireTransport() {
   transport.on('session.messages', (msg) => {
     if (msg.sessionId !== activeSessionId) return;
     renderHistory(msg.sessionId, msg.messages ?? [], msg.artifacts ?? []);
+    if (rewindPending) {
+      rewindPending = false;
+      appendSystem(chat, 'Session rewound. Messages from that point on were removed.');
+    }
   });
 
   transport.on('artifacts', (msg) => {
@@ -608,6 +670,10 @@ function wireTransport() {
     if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(msg.provider), artifactHandlers });
     else currentAgent.setModel(modelLabel(msg.provider));
     scrollBottom(chat);
+    if (stopRequested) {
+      stopRequested = false;
+      transport.send({ type: 'run.cancel', sessionId: msg.sessionId });
+    }
   });
 
   transport.on('step.start', (msg) => {
@@ -652,12 +718,15 @@ function wireTransport() {
     appendSystem(chat, `Error: ${msg.message || msg.code || 'Unknown error'}`, true);
     if (msg.code === 'memory_failed') memoryUI.showError(msg.message || 'Memory operation failed');
     if (msg.code === 'busy') {
+      stopRequested = false;
       store.state.running = false;
       composer.setBusy(false);
     }
+    if (msg.code === 'rewind_failed' || msg.code === 'rewind_busy' || msg.code === 'session_not_found') rewindPending = false;
   });
   transport.on('run.end', (msg) => {
     currentAgent?.finish({ ok: msg.ok, durationMs: msg.durationMs, error: msg.error, steps: msg.steps });
+    stopRequested = false;
     store.state.running = false;
     composer.setBusy(false);
     scrollBottom(chat);
@@ -785,6 +854,16 @@ function wireInteractions() {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'l') {
       e.preventDefault();
       toggleSessionsShortcut();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === '.') {
+      e.preventDefault();
+      stopActiveRun();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === '/' || e.code === 'Slash')) {
+      e.preventDefault();
+      showCommandHelp();
       return;
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'w') {

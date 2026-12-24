@@ -1,10 +1,38 @@
 const COMMANDS = {
-  help: { usage: '/help', desc: 'List available slash commands' },
+  help: { usage: '/help', desc: 'List slash commands and keyboard shortcuts' },
   model: { usage: '/model [name]', desc: 'Show current model, or switch model for the current Agent' },
+  stop: { usage: '/stop', desc: 'Stop the currently running task' },
+  undo: { usage: '/undo', desc: 'Rewind the conversation to before the last message' },
   clear: { usage: '/clear', desc: 'Clear the conversation and start a new chat' },
 };
 
+export const SLASH_COMMANDS = Object.entries(COMMANDS).map(([name, c]) => ({ name, ...c }));
 export const SLASH_COMMAND_NAMES = new Set(Object.keys(COMMANDS));
+
+const SHORTCUTS = [
+  { code: '⌘.', desc: 'Stop the current task' },
+  { code: '⌘/', desc: 'Show commands and shortcuts' },
+  { code: '⌘N', desc: 'New chat' },
+  { code: '⌘L', desc: 'Show or hide the session list' },
+  { code: '⌘W', desc: 'Hide window' },
+  { code: 'Esc', desc: 'Close popover / command menu, or hide window' },
+  { code: '⏎ / ⇧⏎', desc: 'Send / newline' },
+  { code: '/', desc: 'Open slash command suggestions' },
+];
+
+export function showHelp(ctx) {
+  ctx.appendCard({
+    label: 'COMMANDS',
+    title: 'Slash commands',
+    rows: Object.values(COMMANDS).map((c) => ({ code: c.usage, desc: c.desc })),
+  });
+  ctx.appendCard({
+    label: 'SHORTCUTS',
+    title: 'Keyboard shortcuts',
+    rows: SHORTCUTS,
+    footer: 'Global shortcuts are configurable from the keyboard button in the top bar.',
+  });
+}
 
 export function parseSlashCommand(text) {
   const m = /^\/([a-z][a-z-]*)(?:\s+([\s\S]*))?$/.exec(String(text ?? '').trim());
@@ -26,8 +54,20 @@ function resolveModel(models, arg) {
 export function runSlashCommand(cmd, ctx) {
   switch (cmd.name) {
     case 'help': {
-      const lines = ['Commands:', ...Object.values(COMMANDS).map((c) => `${c.usage} — ${c.desc}`)];
-      ctx.appendSystem(lines.join('\n'));
+      showHelp(ctx);
+      return true;
+    }
+    case 'stop': {
+      if (!ctx.isRunning()) {
+        ctx.appendSystem('No task is running.');
+        return true;
+      }
+      ctx.stopTask();
+      ctx.appendSystem('Stopping current task…');
+      return true;
+    }
+    case 'undo': {
+      ctx.undoLastTurn();
       return true;
     }
     case 'clear': {
@@ -41,16 +81,33 @@ export function runSlashCommand(cmd, ctx) {
       const models = Array.isArray(provider?.models) ? provider.models : [];
       const current = ctx.currentModelId(providerId);
       if (!cmd.arg) {
-        const lines = [`Model: ${providerId} · ${current || 'default'}`];
-        if (models.length) lines.push(`Available: ${models.join(', ')}`);
-        else lines.push('This Agent exposes no model list and uses its own default.');
-        lines.push('Use /model <name> to switch, or /model default to follow Agent settings.');
-        ctx.appendSystem(lines.join('\n'));
+        ctx.appendCard({
+          label: 'MODEL',
+          title: `${providerId} · ${current || 'default'}`,
+          subtitle: models.length
+            ? `Available models for ${providerId}:`
+            : 'This Agent exposes no model list and uses its own default.',
+          chips: models.length
+            ? [{ value: '', name: 'Default' }, ...models.map((m) => ({ value: m, name: m }))]
+            : undefined,
+          activeValue: current || '',
+          onPick: models.length
+            ? (value) => {
+                ctx.selectModel(providerId, value);
+                return `${providerId} · ${value || 'default'}`;
+              }
+            : undefined,
+          footer: 'Click a model or use /model <name>; /model default follows Agent settings.',
+        });
         return true;
       }
       if (cmd.arg === 'default') {
         ctx.selectModel(providerId, '');
-        ctx.appendSystem(`Model reset: ${providerId} · default`);
+        ctx.appendCard({
+          label: 'MODEL',
+          title: `${providerId} · default`,
+          subtitle: 'Model reset to follow Agent settings.',
+        });
         return true;
       }
       if (!models.length) {
@@ -63,7 +120,11 @@ export function runSlashCommand(cmd, ctx) {
         return true;
       }
       ctx.selectModel(providerId, resolved.model);
-      ctx.appendSystem(`Model set: ${providerId} · ${resolved.model}`);
+      ctx.appendCard({
+        label: 'MODEL',
+        title: `${providerId} · ${resolved.model}`,
+        subtitle: 'Model switched for this Agent.',
+      });
       return true;
     }
     default:

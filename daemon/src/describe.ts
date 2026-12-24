@@ -1,7 +1,7 @@
 import { basename } from 'node:path';
 import { stripMcp } from './policy';
 
-export interface ToolDescription {
+interface ToolDescription {
   title: string;
   target: string;
   label: string;

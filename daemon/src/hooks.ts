@@ -7,7 +7,7 @@ import { MEMORY_CATEGORY_LABELS } from './memory';
 import type { DecisionLog } from './decisions';
 import type { AuditEntry, MemoryCategory, ServerMsg } from './protocol';
 
-export interface HookToolEvent {
+interface HookToolEvent {
   provider: string;
   event: string;
   tool?: string;
@@ -16,7 +16,7 @@ export interface HookToolEvent {
   result?: unknown;
 }
 
-export interface HookServerOptions {
+interface HookServerOptions {
   token: string;
   guard: PolicyGuard;
   approvals: ApprovalQueue;
@@ -30,13 +30,13 @@ export interface HookServerOptions {
   port?: number;
 }
 
-export interface HookServerHandle {
+interface HookServerHandle {
   url: string;
   port: number;
   stop: () => void;
 }
 
-export interface NormalizedHookPayload {
+interface NormalizedHookPayload {
   event?: string;
   tool?: string;
   input: Record<string, unknown>;

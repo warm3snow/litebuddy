@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { paths, safeSessionId } from './paths';
 import { writeJsonAtomic } from './store';
 
-export interface McpConfigOptions {
+interface McpConfigOptions {
   sessionId: string;
   provider: string;
   daemonUrl: string;

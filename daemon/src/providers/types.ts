@@ -1,7 +1,7 @@
 import type { AgentEvent, Attachment, ProviderDetect, ProviderId } from '../protocol';
 import type { ToolKind } from '../policy';
 
-export interface ProviderCapabilities {
+interface ProviderCapabilities {
   streaming: boolean;
   partialMessages: boolean;
   images: boolean;
@@ -25,13 +25,13 @@ export interface TurnContext {
   systemPrompt?: string;
 }
 
-export interface BuiltTurn {
+interface BuiltTurn {
   cmd: string[];
   env?: Record<string, string>;
   stdin?: string;
 }
 
-export interface HookSpec {
+interface HookSpec {
   /** Hook event names to listen for (naming varies by provider implementation) */
   events: string[];
   /** Approval-type events that trigger policy checks */

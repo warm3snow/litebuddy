@@ -29,7 +29,7 @@ printf '%s\\n' "$resp"
   return file;
 }
 
-export interface SessionHookConfig {
+interface SessionHookConfig {
   settingsPath: string;
   hookScriptPath: string;
 }
@@ -51,7 +51,7 @@ export function writeSessionHookConfig(provider: AgentProvider, sessionId: strin
   return { settingsPath, hookScriptPath };
 }
 
-export interface GeminiSessionConfigOptions {
+interface GeminiSessionConfigOptions {
   sessionId: string;
   hookUrl: string;
   token: string;

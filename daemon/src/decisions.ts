@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import type { MemoryCategory } from './protocol';
 import { paths } from './paths';
 
-export type DecisionSource = 'conversation' | 'approval';
+type DecisionSource = 'conversation' | 'approval';
 
 export interface DecisionRecord {
   id: string;
@@ -18,7 +18,7 @@ export interface DecisionRecord {
   context?: string;
 }
 
-export interface DecisionInput {
+interface DecisionInput {
   sessionId?: string;
   provider?: string;
   source: DecisionSource;
