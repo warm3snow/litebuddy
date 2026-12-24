@@ -1,7 +1,10 @@
 import { Database } from 'bun:sqlite';
 import { dirname } from 'node:path';
+import { rmSync } from 'node:fs';
 import { ensureDir, paths } from './paths';
 import type { RunTrace } from './protocol';
+
+export type RunState = 'idle' | 'running' | 'interrupted';
 
 export interface SessionRow {
   id: string;
@@ -9,9 +12,10 @@ export interface SessionRow {
   title: string;
   nativeSessionId: string | null;
   createdAt: number;
+  runState: RunState;
 }
 
-export interface MessageRow {
+interface MessageRow {
   id: number;
   sessionId: string;
   role: 'user' | 'assistant';
@@ -26,12 +30,14 @@ export class SessionStore {
   constructor(file: string = paths.sessionsDb()) {
     if (file !== ':memory:') ensureDir(dirname(file));
     this.db = new Database(file, { create: true });
+    this.discardLegacyDb(file);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS sessions (
         id TEXT PRIMARY KEY,
         provider TEXT NOT NULL,
         title TEXT NOT NULL,
         native_session_id TEXT,
+        run_state TEXT NOT NULL DEFAULT 'idle',
         created_at INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS messages (
@@ -50,29 +56,73 @@ export class SessionStore {
     }
   }
 
+  /**
+   * Old databases predate run_state and have no migration: discard the file
+   * entirely so the schema is recreated empty.
+   */
+  private discardLegacyDb(file: string): void {
+    if (file === ':memory:') return;
+    const columns = this.db.query("PRAGMA table_info(sessions)").all() as Array<{ name: string }>;
+    const hasSessions = columns.length > 0;
+    if (!hasSessions || columns.some((c) => c.name === 'run_state')) return;
+    this.db.close();
+    rmSync(file, { force: true });
+    rmSync(`${file}-wal`, { force: true });
+    rmSync(`${file}-shm`, { force: true });
+    this.db = new Database(file, { create: true });
+  }
+
   create(provider: string, title: string): SessionRow {
-    const row: SessionRow = { id: crypto.randomUUID(), provider, title, nativeSessionId: null, createdAt: Date.now() };
+    const row: SessionRow = {
+      id: crypto.randomUUID(),
+      provider,
+      title,
+      nativeSessionId: null,
+      createdAt: Date.now(),
+      runState: 'idle',
+    };
     this.db
-      .query('INSERT INTO sessions (id, provider, title, native_session_id, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(row.id, row.provider, row.title, row.nativeSessionId, row.createdAt);
+      .query('INSERT INTO sessions (id, provider, title, native_session_id, run_state, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(row.id, row.provider, row.title, row.nativeSessionId, row.runState, row.createdAt);
     return row;
   }
 
   get(id: string): SessionRow | null {
     const row = this.db
-      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, created_at AS createdAt FROM sessions WHERE id = ?')
+      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, run_state AS runState, created_at AS createdAt FROM sessions WHERE id = ?')
       .get(id) as SessionRow | null;
     return row ?? null;
   }
 
   list(): SessionRow[] {
     return this.db
-      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, created_at AS createdAt FROM sessions ORDER BY created_at DESC')
+      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, run_state AS runState, created_at AS createdAt FROM sessions ORDER BY created_at DESC')
       .all() as SessionRow[];
   }
 
   setNativeSessionId(id: string, nativeId: string): void {
     this.db.query('UPDATE sessions SET native_session_id = ? WHERE id = ?').run(nativeId, id);
+  }
+
+  setRunState(id: string, state: RunState): void {
+    this.db.query('UPDATE sessions SET run_state = ? WHERE id = ?').run(state, id);
+  }
+
+  /** Mark stale 'running' rows after a restart: with a native id -> 'interrupted', otherwise 'idle'. Returns interrupted ids. */
+  recoverInterrupted(): string[] {
+    const stale = this.db
+      .query("SELECT id, native_session_id AS nativeSessionId FROM sessions WHERE run_state = 'running'")
+      .all() as Array<{ id: string; nativeSessionId: string | null }>;
+    const interrupted: string[] = [];
+    for (const row of stale) {
+      if (row.nativeSessionId) {
+        this.setRunState(row.id, 'interrupted');
+        interrupted.push(row.id);
+      } else {
+        this.setRunState(row.id, 'idle');
+      }
+    }
+    return interrupted;
   }
 
   addMessage(sessionId: string, role: 'user' | 'assistant', content: string, trace?: RunTrace): void {
@@ -94,6 +144,21 @@ export class SessionStore {
         return row;
       }
     });
+  }
+
+  /** Remove the given user message and everything after it, and detach the provider-native session. */
+  rewindToUser(sessionId: string, beforeUserIndex: number): boolean {
+    if (!this.get(sessionId)) return false;
+    const users = this.db
+      .query("SELECT id FROM messages WHERE session_id = ? AND role = 'user' ORDER BY id ASC")
+      .all(sessionId) as Array<{ id: number }>;
+    if (!Number.isInteger(beforeUserIndex) || beforeUserIndex < 0 || beforeUserIndex >= users.length) return false;
+    const targetId = users[beforeUserIndex].id;
+    this.db.transaction(() => {
+      this.db.query('DELETE FROM messages WHERE session_id = ? AND id >= ?').run(sessionId, targetId);
+      this.db.query('UPDATE sessions SET native_session_id = NULL WHERE id = ?').run(sessionId);
+    })();
+    return true;
   }
 
   delete(id: string): void {

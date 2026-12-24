@@ -2,9 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Database } from 'bun:sqlite';
 import { appendAudit, readAudit, writeJsonAtomic, readJson } from '../src/store';
 import { DEFAULT_CONFIG, loadConfig, saveConfig } from '../src/config';
 import { paths, safeSessionId } from '../src/paths';
+import { SessionStore } from '../src/session-store';
 
 function tempDir() {
   return mkdtempSync(join(tmpdir(), 'lb-test-'));
@@ -89,5 +91,54 @@ describe('paths', () => {
       if (prev === undefined) delete process.env.LITEBUDDY_HOME;
       else process.env.LITEBUDDY_HOME = prev;
     }
+  });
+});
+
+describe('SessionStore run_state', () => {
+  test('new session defaults to idle and setRunState transitions persist', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lb-store-'));
+    const store = new SessionStore(join(dir, 'sessions.db'));
+    const s = store.create('codebuddy', 't');
+    expect(s.runState).toBe('idle');
+    store.setRunState(s.id, 'running');
+    expect(store.get(s.id)?.runState).toBe('running');
+    store.setRunState(s.id, 'idle');
+    expect(store.get(s.id)?.runState).toBe('idle');
+    store.close();
+  });
+
+  test('recoverInterrupted marks stale running with native id as interrupted, without native id falls back to idle', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lb-store-'));
+    const store = new SessionStore(join(dir, 'sessions.db'));
+    const a = store.create('codebuddy', 'a');
+    const b = store.create('codebuddy', 'b');
+    const c = store.create('codebuddy', 'c');
+    for (const s of [a, b, c]) store.setRunState(s.id, 'running');
+    store.setNativeSessionId(a.id, 'native-a');
+    const interrupted = store.recoverInterrupted();
+    expect(interrupted).toEqual([a.id]);
+    expect(store.get(a.id)?.runState).toBe('interrupted');
+    expect(store.get(b.id)?.runState).toBe('idle');
+    expect(store.get(c.id)?.runState).toBe('idle');
+    expect(store.recoverInterrupted()).toEqual([]);
+    store.close();
+  });
+
+  test('an old database without run_state column is discarded and recreated empty', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lb-store-old-'));
+    const file = join(dir, 'sessions.db');
+    const legacy = new Database(file, { create: true });
+    legacy.exec(`
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, provider TEXT NOT NULL, title TEXT NOT NULL, native_session_id TEXT, created_at INTEGER NOT NULL);
+      CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL);
+    `);
+    legacy.query("INSERT INTO sessions (id, provider, title, native_session_id, created_at) VALUES ('old', 'codebuddy', 'old', NULL, 1)").run();
+    legacy.close();
+
+    const store = new SessionStore(file);
+    expect(store.list()).toEqual([]);
+    const s = store.create('codebuddy', 'fresh');
+    expect(s.runState).toBe('idle');
+    store.close();
   });
 });
