@@ -83,7 +83,7 @@ const srv = startServer({
         if (!s) {
           srv.send(ws, { type: 'error', code: 'session_not_found', message: 'Session not found' });
         } else {
-          srv.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: s.running });
+          srv.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: s.running, runState: s.running ? 'running' : 'idle' });
           srv.send(ws, {
             type: 'session.messages',
             sessionId: s.id,
@@ -151,7 +151,7 @@ const srv = startServer({
         srv.broadcast({ type: 'step.update', id: `slow-${msg.sessionId}`, status: 'error', meta: 'Cancelled' });
         srv.broadcast({ type: 'run.end', sessionId: msg.sessionId, ok: false, durationMs: 300, steps: 1, error: 'Cancelled' });
         if (s) {
-          srv.broadcast({ type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: false });
+          srv.broadcast({ type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: false, runState: 'idle' });
           srv.broadcast({ type: 'sessions.state', sessions });
         }
         break;
