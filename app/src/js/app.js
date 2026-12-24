@@ -137,18 +137,11 @@ const providerUI = initProviders({
 });
 
 const notifier = createNotifier({
-  onRespond: (approvalId, action) => transport.send({ type: 'approval.respond', id: approvalId, action }),
   onOpenSession: (sessionId) => {
     stage.classList.remove('hidden');
     if (mode === 'launcher') void setMode('panel');
     if (sessionId && activeSessionId !== sessionId) openSessionById(sessionId);
     else scrollBottom(chat, false);
-  },
-  onOpenApproval: (approvalId) => {
-    stage.classList.remove('hidden');
-    if (mode === 'launcher') void setMode('panel');
-    const req = pendingApprovalReqs.get(approvalId);
-    handleNotificationClick({ approvalId, sessionId: req?.sessionId });
   },
 });
 
@@ -570,12 +563,6 @@ function handleApprovalRequest(msg) {
     if (!currentAgent) currentAgent = createAgentMessage(chat, { model: msg.provider, artifactHandlers, liveControl });
     currentAgent.addApprovalCard(card);
   }
-  notifier.approvalToast({
-    approvalId: msg.id,
-    approvalKind: msg.kind === 'memory' ? 'memory' : 'risk',
-    title: msg.kind === 'memory' ? msg.title || 'Confirm a long-term memory change' : 'High-risk action needs your confirmation',
-    body: msg.kind === 'memory' ? [msg.target, msg.detail].filter(Boolean).join('\n') : [msg.title, msg.target].filter(Boolean).join('\n'),
-  });
   scrollBottom(chat);
 }
 
@@ -587,7 +574,6 @@ function handleApprovalResolved(msg) {
   }
   pendingApprovalReqs.delete(msg.id);
   if (pendingNavApprovalId === msg.id) pendingNavApprovalId = null;
-  notifier.resolveApproval(msg.id);
 }
 
 function toggleExpand() {

@@ -65,7 +65,7 @@ const KEY_DISPLAY = {
   Backslash: '\\',
 };
 
-export function formatHotkey(accel) {
+function formatHotkey(accel) {
   return String(accel || DEFAULT_HOTKEY)
     .split('+')
     .map((tok) => {

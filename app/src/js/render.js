@@ -11,7 +11,7 @@ export function nowHM() {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
-export function fmtDur(ms) {
+function fmtDur(ms) {
   if (!Number.isFinite(ms) || ms < 0) return '0s';
   return ms < 60000 ? (ms / 1000).toFixed(1) + 's' : Math.floor(ms / 60000) + 'm ' + Math.round((ms % 60000) / 1000) + 's';
 }
@@ -214,8 +214,30 @@ export function renderWelcome(chat) {
     </div>`;
 }
 
+function applyLiveFrame(live, dataUrl) {
+  if (!dataUrl) return;
+  const frames = live.querySelectorAll('.live-frame');
+  if (!frames.length) return;
+  const active = live.querySelector('.live-frame.on');
+  const next = active === frames[0] ? frames[1] : frames[0];
+  const token = String((Number(live.dataset.frameToken) || 0) + 1);
+  live.dataset.frameToken = token;
+  const reveal = () => {
+    if (live.dataset.frameToken !== token) return;
+    if (active && active !== next) active.classList.remove('on');
+    next.classList.add('on');
+  };
+  if (next.dataset.src === dataUrl) {
+    reveal();
+    return;
+  }
+  next.dataset.src = dataUrl;
+  next.onload = reveal;
+  next.onerror = reveal;
+  next.src = dataUrl;
+}
+
 function wireLiveCard(live, liveControl) {
-  const img = live.querySelector('img');
   const stage = live.querySelector('.live-stage');
   const controls = live.querySelector('.live-controls');
   const input = live.querySelector('.live-input');
@@ -228,7 +250,7 @@ function wireLiveCard(live, liveControl) {
   };
   const buttonName = (b) => (b === 1 ? 'middle' : b === 2 ? 'right' : 'left');
   const norm = (e) => {
-    const r = img.getBoundingClientRect();
+    const r = stage.getBoundingClientRect();
     if (!r.width || !r.height) return { x: 0.5, y: 0.5 };
     return {
       x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
@@ -238,11 +260,11 @@ function wireLiveCard(live, liveControl) {
 
   let pointerId = null;
   let last = { x: 0.5, y: 0.5 };
-  img.addEventListener('pointerdown', (e) => {
+  stage.addEventListener('pointerdown', (e) => {
     if (!live.classList.contains('interactive')) return;
     e.preventDefault();
     try {
-      img.setPointerCapture(e.pointerId);
+      stage.setPointerCapture(e.pointerId);
     } catch {
       /* ignore */
     }
@@ -251,7 +273,7 @@ function wireLiveCard(live, liveControl) {
     last = norm(e);
     send({ action: 'mouse_down', ...last, button: buttonName(e.button) });
   });
-  img.addEventListener('pointermove', (e) => {
+  stage.addEventListener('pointermove', (e) => {
     if (pointerId === null || pointerId !== e.pointerId) return;
     e.preventDefault();
     last = norm(e);
@@ -264,9 +286,9 @@ function wireLiveCard(live, liveControl) {
     last = p;
     send({ action: 'mouse_up', ...p, button: buttonName(e.button) });
   };
-  img.addEventListener('pointerup', endPointer);
-  img.addEventListener('pointercancel', endPointer);
-  img.addEventListener('contextmenu', (e) => {
+  stage.addEventListener('pointerup', endPointer);
+  stage.addEventListener('pointercancel', endPointer);
+  stage.addEventListener('contextmenu', (e) => {
     if (live.classList.contains('interactive')) e.preventDefault();
   });
 
@@ -541,7 +563,8 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {}, li
           </div>
           <div class="live-body" style="padding:0;background:#0f0e0d">
             <div class="live-stage" tabindex="0">
-              <img alt="Live preview" draggable="false">
+              <img class="live-frame" alt="Live preview" draggable="false">
+              <img class="live-frame" alt="" draggable="false" aria-hidden="true">
             </div>
             <div class="live-controls" hidden>
               <div class="live-keys">
@@ -568,8 +591,7 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {}, li
       live.querySelector('.live-url').textContent = frame.caption || '';
       live.querySelector('.live-tag').textContent =
         frame.kind === 'screen' ? 'screen · live' : interactive ? 'browser · login' : 'browser · live';
-      const img = live.querySelector('img');
-      if (frame.dataUrl) img.src = frame.dataUrl;
+      applyLiveFrame(live, frame.dataUrl);
       if (!interactive || created || toggled) scrollBottom(chat);
     },
     finish({ ok, durationMs, error, steps }) {
@@ -602,18 +624,19 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {}, li
 export function createApprovalCard(req, onRespond) {
   const isMemory = req.kind === 'memory';
   const wrap = document.createElement('div');
-  wrap.innerHTML = `<div class="perm ${isMemory ? 'memory' : ''}">
+  wrap.innerHTML = `<div class="perm ${isMemory ? 'memory' : 'risk'}">
     <div class="perm-top">
       <span class="perm-ico">${isMemory ? 'M' : '!'}</span>
-      <span class="perm-heading">${isMemory ? 'Long-term memory · needs your confirmation' : 'High-risk action · needs your confirmation'}</span>
+      <span class="perm-heading">${isMemory ? 'Long-term memory' : 'High-risk action'}</span>
+      <span class="perm-sub">needs your confirmation</span>
       <span class="perm-tool">${esc(isMemory ? 'memory' : req.tool)}</span>
     </div>
     <div class="perm-title">${esc(req.title)}</div>
-    <div class="perm-target">${esc(req.target)}</div>
-    ${req.detail ? `<div class="toast-body" style="margin-top:7px">${esc(req.detail)}</div>` : ''}
+    ${req.target ? `<div class="perm-target">${esc(req.target)}</div>` : ''}
+    ${req.detail ? `<div class="perm-detail">${esc(req.detail)}</div>` : ''}
     <div class="perm-actions">
-      <button class="pbtn primary" type="button" data-act="allow">${isMemory ? 'Approve write' : 'Allow'}</button>
       <button class="pbtn ghost" type="button" data-act="deny">${isMemory ? 'Ignore' : 'Deny'}</button>
+      <button class="pbtn primary" type="button" data-act="allow">${isMemory ? 'Approve write' : 'Allow'}</button>
     </div>
   </div>`;
   const card = wrap.firstElementChild;

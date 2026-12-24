@@ -39,7 +39,7 @@ export function formatSnapshot(input: { url: string; title: string; elements: st
   ].join('\n');
 }
 
-export interface BrowserLoginResult {
+interface BrowserLoginResult {
   loginUrl: string;
   resumeUrl?: string;
   interactive: boolean;
@@ -58,7 +58,7 @@ export interface LoginInput {
   key?: string;
 }
 
-export interface BrowserToolSession {
+interface BrowserToolSession {
   open(url: string): Promise<{ url: string; title: string }>;
   snapshot(): Promise<string>;
   click(ref: string): Promise<{ clicked: string; url: string }>;
@@ -82,6 +82,7 @@ export class BrowserSession implements BrowserToolSession {
   private loginUrl = '';
   private loginTimer: ReturnType<typeof setInterval> | null = null;
   private frameBusy = false;
+  private lastFrameKey = '';
   private inputQueue: Promise<void> = Promise.resolve();
 
   constructor(private readonly opts: BrowserOptions = {}) {
@@ -93,6 +94,7 @@ export class BrowserSession implements BrowserToolSession {
     const base = {
       headless,
       viewport: { width: 1280, height: 800 },
+      deviceScaleFactor: 2,
     } as const;
     // Lazily load playwright: only when browser_* tools are actually called, to keep startup fast
     const { chromium } = await import('playwright');
@@ -124,6 +126,7 @@ export class BrowserSession implements BrowserToolSession {
       /* ignore */
     }
     this.context = null;
+    this.lastFrameKey = '';
   }
 
   private async ensurePage(): Promise<Page> {
@@ -140,9 +143,13 @@ export class BrowserSession implements BrowserToolSession {
     this.frameBusy = true;
     try {
       if (page.isClosed()) return;
-      const buf = await page.screenshot({ type: 'jpeg', quality: 60, fullPage: false });
+      const buf = await page.screenshot({ type: 'jpeg', quality: 82, fullPage: false });
       const dataUrl = `data:image/jpeg;base64,${Buffer.from(buf).toString('base64')}`;
-      this.opts.onFrame({ kind: 'browser', dataUrl, caption: page.url(), ...(this.loginMode ? { interactive: true } : {}) });
+      const caption = page.url();
+      const key = `${this.loginMode ? 'login' : 'page'}|${caption}|${dataUrl}`;
+      if (key === this.lastFrameKey) return;
+      this.lastFrameKey = key;
+      this.opts.onFrame({ kind: 'browser', dataUrl, caption, ...(this.loginMode ? { interactive: true } : {}) });
     } catch {
       /* screenshot failures are non-fatal */
     } finally {
@@ -163,7 +170,7 @@ export class BrowserSession implements BrowserToolSession {
     this.loginTimer = setInterval(() => {
       if (!this.loginMode || page.isClosed()) return;
       void this.pushFrame(page, false);
-    }, 1000);
+    }, 1200);
   }
 
   /** Leave interactive login mode (the next agent browser call ends the login card) */

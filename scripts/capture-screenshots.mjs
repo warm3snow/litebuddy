@@ -98,12 +98,11 @@ await clearDoneToasts();
 await shot('agents');
 await page.keyboard.press('Escape');
 
-// 3) High-risk confirmation card + top-right approval toast
+// 3) High-risk confirmation card
 await page.keyboard.press('Meta+n');
 await page.waitForSelector('.empty-state');
 await sendAndWait('Delete the old installer in Downloads', undefined, false);
 await page.waitForSelector('.perm');
-await page.waitForSelector('.toast.approve');
 await clearDoneToasts();
 await shot('approval');
 await page.click('.perm [data-act="deny"]');

@@ -94,15 +94,14 @@ assert(await page.locator('.step.done.open .step-detail').first().isVisible(), '
 await page.locator('.run-head').first().click();
 assert(await page.locator('.run .steps').first().isHidden(), 'trace collapses on header click');
 
-// High-risk task: deny (via top-right toast)
+// High-risk task: deny (single in-chat confirmation card, no duplicate top-right toast)
 await page.fill('#input', 'Delete the old installer in Downloads');
 await page.click('#sendBtn');
 await page.waitForSelector('.perm');
-await page.waitForSelector('.toast.approve');
-await page.click('.toast.approve [data-a="1"]');
+assert((await page.locator('.toast.approve').count()) === 0, 'no duplicate top-right approval toast');
+await page.click('.perm [data-act="deny"]');
 await page.waitForSelector('.perm-resolved.deny');
 await page.waitForSelector('.step.denied', { state: 'attached' });
-await page.waitForSelector('.toast.approve', { state: 'detached' });
 
 // High-risk task: allow (via chat card)
 await page.fill('#input', 'Delete the old installer again');
@@ -290,6 +289,7 @@ await page.waitForFunction(() => document.querySelectorAll('.msg.user').length =
 await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('Session rewound'));
 const undoText = await page.locator('.chat').innerText();
 assert(undoText.includes('Undo keep') && !undoText.includes('Undo drop'), '/undo removes the last turn');
+assert((await page.inputValue('#input')) === 'Undo drop', '/undo restores the last user message into the composer');
 
 // Cmd+/ shows commands and shortcut reference
 await page.keyboard.press('Meta+n');
@@ -317,6 +317,7 @@ await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.i
 const rewoundText = await page.locator('.chat').innerText();
 assert(rewoundText.includes('Rewind keep'), 'earlier messages remain after rewind');
 assert(!rewoundText.includes('Rewind drop'), 'later messages removed after rewind');
+assert((await page.inputValue('#input')) === 'Rewind drop', 'rewind restores the removed message into the composer');
 
 // Long-term memory: no manual add in panel; chat decision -> 03:00 Dream distillation -> view/delete in panel
 await page.click('#memoryBtn');
@@ -387,8 +388,8 @@ await launcherPage.waitForFunction(() => document.body.dataset.mode === 'panel')
 await launcherPage.waitForSelector('.msg.user');
 assert((await launcherPage.locator('.msg.user').innerText()).includes('Quick launcher task'), 'launcher send switches to panel and sends');
 await launcherPage.waitForSelector('.run-ok');
-await launcherPage.waitForSelector('#closeBtn');
-await launcherPage.click('#closeBtn');
+await launcherPage.waitForSelector('#panel [data-win="close"]');
+await launcherPage.click('#panel [data-win="close"]');
 assert(await launcherPage.evaluate(() => document.getElementById('stage').classList.contains('hidden')), 'close button hides window');
 await launcherPage.close();
 

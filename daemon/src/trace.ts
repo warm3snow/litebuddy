@@ -15,15 +15,15 @@ import { paths } from './paths';
  * Episodes are assembled later by scripts/export-trajectories.ts, never from the UI tables.
  */
 
-export const TRACE_SCHEMA = 'lb.trace/v1';
+const TRACE_SCHEMA = 'lb.trace/v1';
 
-export interface TraceAttachment {
+interface TraceAttachment {
   kind: string;
   name: string;
   path: string;
 }
 
-export interface TraceHeaderMeta {
+interface TraceHeaderMeta {
   sessionId: string;
   round: number;
   /** Session id passed to the CLI for this run (`--session-id` / `--resume` target). */
@@ -43,7 +43,7 @@ export interface TraceHeaderMeta {
   stdin?: string;
 }
 
-export interface TraceFinishMeta {
+interface TraceFinishMeta {
   exitCode: number | null;
   ok: boolean;
   aborted: boolean;
