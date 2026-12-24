@@ -895,6 +895,7 @@ fn main() {
         .expect("Failed to build litebuddy")
         .run(|app_handle, event| match event {
             // Clicking the Dock icon while the window is hidden must bring the panel back
+            #[cfg(target_os = "macos")]
             RunEvent::Reopen { has_visible_windows, .. } if !has_visible_windows => {
                 show_window(app_handle);
             }
