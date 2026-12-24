@@ -5,11 +5,6 @@
     "resources": {
       "resources/bin/litebuddy-daemon": "bin/litebuddy-daemon",
       "resources/bin/litebuddy-mcp": "bin/litebuddy-mcp"
-    },
-    "linux": {
-      "category": "Utility",
-      "shortDescription": "Lightweight personal desktop super-agent",
-      "description": "A lightweight menu-bar super-agent that drives your apps, browser and files with the agent CLI you already use."
     }
   }
 }

@@ -34,6 +34,9 @@
   },
   "bundle": {
     "active": true,
+    "category": "Utility",
+    "shortDescription": "Lightweight personal desktop super-agent",
+    "longDescription": "A lightweight menu-bar super-agent that drives your apps, browser and files with the agent CLI you already use. No sign-up, no cloud VM, purely local.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
