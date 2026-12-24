@@ -1,6 +1,7 @@
 const COMMANDS = {
   help: { usage: '/help', desc: 'List slash commands and keyboard shortcuts' },
   model: { usage: '/model [name]', desc: 'Show current model, or switch model for the current Agent' },
+  trace: { usage: '/trace [on|off]', desc: 'Record run trajectories for model post-training (default off)' },
   stop: { usage: '/stop', desc: 'Stop the currently running task' },
   undo: { usage: '/undo', desc: 'Rewind the conversation to before the last message' },
   clear: { usage: '/clear', desc: 'Clear the conversation and start a new chat' },
@@ -55,6 +56,27 @@ export function runSlashCommand(cmd, ctx) {
   switch (cmd.name) {
     case 'help': {
       showHelp(ctx);
+      return true;
+    }
+    case 'trace': {
+      const arg = cmd.arg.toLowerCase();
+      const label = (on) => (on ? 'on' : 'off');
+      if (!arg) {
+        const on = Boolean(ctx.traceEnabled?.());
+        ctx.appendSystem(`Trajectory recording is ${label(on)}. Use /trace on or /trace off.`);
+        return true;
+      }
+      if (arg !== 'on' && arg !== 'off') {
+        ctx.appendSystem('Usage: /trace on | /trace off', true);
+        return true;
+      }
+      const next = arg === 'on';
+      ctx.setTraceEnabled?.(next);
+      ctx.appendSystem(
+        next
+          ? 'Trajectory recording is on. Runs will be saved to ~/.litebuddy/traces/.'
+          : 'Trajectory recording is off.'
+      );
       return true;
     }
     case 'stop': {

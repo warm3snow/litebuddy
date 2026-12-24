@@ -491,6 +491,8 @@ function commandCtx() {
     stopTask: stopActiveRun,
     isRunning: () => store.state.running,
     undoLastTurn,
+    traceEnabled: () => Boolean(store.state.config?.trace),
+    setTraceEnabled: (on) => transport.send({ type: 'config.set', patch: { trace: Boolean(on) } }),
   };
 }
 

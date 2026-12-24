@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionManager } from '../src/sessions';
@@ -41,7 +42,10 @@ function makeFakeProvider(turns: TurnContext[], script: string, id = 'fake'): Ag
   };
 }
 
-function setup(script = OK_SCRIPT, opts: { timeoutMs?: number; memoryContext?: () => string } = {}) {
+function setup(
+  script = OK_SCRIPT,
+  opts: { timeoutMs?: number; memoryContext?: () => string; traceEnabled?: boolean; providerVersion?: (id: string) => string | undefined } = {}
+) {
   const home = mkdtempSync(join(tmpdir(), 'lb-sess-'));
   process.env.LITEBUDDY_HOME = home;
   const msgs: ServerMsg[] = [];
@@ -66,6 +70,8 @@ function setup(script = OK_SCRIPT, opts: { timeoutMs?: number; memoryContext?: (
     mcpConfigFor: () => join(home, 'mcp.json'),
     settingsFor: () => join(home, 'settings.json'),
     memoryContext: opts.memoryContext,
+    traceEnabled: () => Boolean(opts.traceEnabled),
+    providerVersion: opts.providerVersion,
   });
   return { home, msgs, store, workspace, turns, otherTurns, manager, notifier, approvals };
 }
@@ -334,6 +340,82 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' })
     await manager.send({ text: '请用中文重新开始', sessionId: sid });
     expect(store.get(sid)?.language).toBe('Chinese');
     expect(turns[1].systemPrompt).toContain('Session language: Chinese');
+  });
+
+  test('records the full raw run when trace is enabled and writes nothing when off', async () => {
+    const longResult = 'R'.repeat(400);
+    const traceScript = `
+const out = (o) => console.log(JSON.stringify(o));
+out({ type: 'system', subtype: 'init', session_id: 'native-trace' });
+out({ type: 'assistant', message: { id: 'm1', model: 'm-x', content: [{ type: 'tool_use', id: 'tu1', name: 'mcp__litebuddy__computer_click', input: { x: 7, y: 9, note: 'full input kept' } }] } });
+out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: '${longResult}', is_error: false }] } });
+out({ type: 'assistant', message: { id: 'm2', model: 'm-x', content: [{ type: 'text', text: 'DONE' }] } });
+out({ type: 'result', subtype: 'success', is_error: false, result: 'DONE', usage: { input_tokens: 10, output_tokens: 5 } });
+`;
+    const off = setup(traceScript);
+    await off.manager.send({ text: 'hello', provider: 'fake' });
+    expect(existsSync(join(off.home, 'traces'))).toBe(false);
+
+    const { home, manager } = setup(traceScript, { traceEnabled: true, providerVersion: () => '9.9.9' });
+    const sid = await manager.send({ text: 'hello trace', provider: 'fake' });
+    const runDir = join(home, 'traces', 'runs');
+    const months = readdirSync(runDir);
+    expect(months).toHaveLength(1);
+    const files = readdirSync(join(runDir, months[0])).filter((f) => f.endsWith('.jsonl.gz'));
+    expect(files).toHaveLength(1);
+    const rows = gunzipSync(readFileSync(join(runDir, months[0], files[0])))
+      .toString('utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    const header = rows.find((r) => r.t === 'header');
+    expect(header).toMatchObject({
+      schema: 'lb.trace/v1',
+      sessionId: sid,
+      round: 0,
+      cliSessionId: sid,
+      nativeSessionId: null,
+      provider: 'fake',
+      providerVersion: '9.9.9',
+      userText: 'hello trace',
+      replayed: false,
+    });
+    expect(header.systemPrompt).toContain('litebuddy');
+    expect(header.cmd[0]).toBe(process.execPath);
+    const raw = rows.filter((r) => r.t === 'raw');
+    const toolUse = raw.find((r) => r.line?.type === 'assistant' && r.line.message?.content?.[0]?.type === 'tool_use');
+    expect(toolUse.line.message.content[0].input).toEqual({ x: 7, y: 9, note: 'full input kept' });
+    const toolResult = raw.find((r) => r.line?.type === 'user' && r.line.message?.content?.[0]?.type === 'tool_result');
+    expect(toolResult.line.message.content[0].content).toBe(longResult);
+    expect(raw.some((r) => r.line?.type === 'result' && r.line.usage?.input_tokens === 10)).toBe(true);
+    expect(rows[rows.length - 1]).toMatchObject({ t: 'end', exitCode: 0, ok: true, aborted: false });
+  });
+
+  test('writes a provider_switch signal and marks the next run as replayed', async () => {
+    const { home, manager } = setup(OK_SCRIPT, { traceEnabled: true });
+    const sid = await manager.send({ text: 'first', provider: 'fake' });
+    await manager.send({ text: 'switch', provider: 'fake2', sessionId: sid });
+    const signals = readFileSync(join(home, 'traces', 'signals.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    expect(signals[0]).toMatchObject({ kind: 'provider_switch', sessionId: sid, from: 'fake', to: 'fake2' });
+    const runDir = join(home, 'traces', 'runs');
+    const fileList: string[] = [];
+    for (const month of readdirSync(runDir)) for (const f of readdirSync(join(runDir, month))) fileList.push(join(runDir, month, f));
+    const headers = fileList
+      .map((f) =>
+        gunzipSync(readFileSync(f))
+          .toString('utf8')
+          .trim()
+          .split('\n')
+          .map((l) => JSON.parse(l))
+          .find((r) => r.t === 'header')
+      )
+      .sort((a, b) => a.startedAt - b.startedAt);
+    expect(headers).toHaveLength(2);
+    expect(headers[1]).toMatchObject({ provider: 'fake2', replayed: true });
+    expect(headers[1].userText).toBe('switch');
   });
 });
 

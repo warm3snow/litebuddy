@@ -7,6 +7,7 @@ import type { ApprovalQueue } from './approvals';
 import type { Notifier } from './notify';
 import type { SessionRow, SessionStore } from './session-store';
 import type { Workspace } from './workspace';
+import { appendTraceSignal, startTraceRun, type TraceRun } from './trace';
 
 interface SessionManagerOptions {
   providers: { get(id: string): AgentProvider | undefined };
@@ -20,6 +21,8 @@ interface SessionManagerOptions {
   settingsFor: (opts: { sessionId: string; provider: string }) => string;
   memoryContext?: () => string;
   audit?: (entry: AuditEntry) => void;
+  traceEnabled?: () => boolean;
+  providerVersion?: (id: string) => string | undefined;
 }
 
 interface SendRequest {
@@ -185,9 +188,11 @@ export class SessionManager {
       }
       providerId = requestedProvider;
       provider = next;
+      const fromProvider = session.provider;
       this.opts.store.setProvider(sid, providerId);
       session.provider = providerId;
       session.nativeSessionId = null;
+      if (this.opts.traceEnabled?.()) appendTraceSignal({ kind: 'provider_switch', sessionId: sid, from: fromProvider, to: providerId });
     }
 
     let attachments = req.attachments ?? [];
@@ -266,6 +271,7 @@ export class SessionManager {
     let resultOk: boolean | null = null;
     let resultError: string | undefined;
     let aborted = false;
+    let traceRun: TraceRun | null = null;
     const traceSteps: TraceStep[] = [];
     const toolTrace = new Map<string, TraceStep>();
     const toolStarted = new Map<string, number>();
@@ -328,6 +334,30 @@ export class SessionManager {
       };
       this.running.set(sid, abortEntry);
 
+      try {
+        if (this.opts.traceEnabled?.()) {
+          traceRun = startTraceRun({
+            sessionId: sid,
+            round,
+            cliSessionId,
+            nativeSessionId: session.nativeSessionId ?? null,
+            provider: providerId,
+            providerVersion: this.opts.providerVersion?.(providerId),
+            model: model ?? undefined,
+            cwd: this.opts.workspace.workspaceDir(),
+            systemPrompt,
+            userText: text,
+            attachments: attachments.map((a) => ({ kind: a.kind, name: a.name, path: a.path })),
+            replayed,
+            priorMessages,
+            cmd: turn.cmd,
+            stdin: turn.stdin,
+          });
+        }
+      } catch {
+        traceRun = null;
+      }
+
       // Write stdin and close it
       try {
         if (proc.stdin) {
@@ -339,6 +369,7 @@ export class SessionManager {
       }
 
       const handleLine = (line: string) => {
+        traceRun?.appendRaw(line);
         for (const ev of provider.parseLine(line)) {
           if (ev.type === 'session.init') {
             if (!session!.nativeSessionId) {
@@ -421,6 +452,7 @@ export class SessionManager {
         }
       }
       const durationMs = Date.now() - t0;
+      traceRun?.finish({ exitCode, ok, aborted, error, durationMs, stderrTail });
       finishThinking();
       broadcast({ type: 'run.end', sessionId: sid, ok, durationMs, steps: stepCount, error });
       if (sessionExists) {
@@ -448,6 +480,7 @@ export class SessionManager {
       const message = err instanceof Error ? err.message : String(err);
       aborted = true;
       const durationMs = Date.now() - t0;
+      traceRun?.finish({ exitCode: -1, ok: false, aborted: true, error: message, durationMs });
       finishThinking();
       broadcast({ type: 'run.end', sessionId: sid, ok: false, durationMs, steps: stepCount, error: message });
       if (this.opts.store.get(sid)) {

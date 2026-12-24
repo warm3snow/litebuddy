@@ -15,6 +15,7 @@ import { loadConfig, saveConfig } from './config';
 import { appendAudit } from './store';
 import { writeMcpConfig } from './mcp-config';
 import { writeGeminiSessionConfig, writeSessionHookConfig } from './hook-configs';
+import { appendTraceSignal } from './trace';
 import type { Artifact, ClientMsg, ProviderDetect, ServerMsg, SessionSummary } from './protocol';
 
 function randomToken(): string {
@@ -72,6 +73,7 @@ const hookServer = startHookServer({
   broadcast,
 });
 const hookUrl = hookServer.url;
+const providerStates: ProviderDetect[] = [];
 
 const sessions = new SessionManager({
   providers: { get: getProvider },
@@ -101,9 +103,10 @@ const sessions = new SessionManager({
   },
   memoryContext: () => memory.contextForPrompt(),
   audit: appendAudit,
+  traceEnabled: () => Boolean(loadConfig().trace),
+  providerVersion: (id) => providerStates.find((p) => p.id === id)?.version,
 });
 
-const providerStates: ProviderDetect[] = [];
 const PROVIDER_PRIORITY: Record<string, number> = { codebuddy: 0, claude: 1, codex: 2, gemini: 3 };
 let providersRefresh: Promise<ProviderDetect[]> | null = null;
 function refreshProviders(): Promise<ProviderDetect[]> {
@@ -201,6 +204,7 @@ server = startServer({
         } else if (!store.rewindToUser(s.id, msg.beforeUserIndex)) {
           server?.send(ws, { type: 'error', code: 'rewind_failed', message: 'Message not found; nothing was rewound' });
         } else {
+          if (loadConfig().trace) appendTraceSignal({ kind: 'rewind', sessionId: s.id, beforeUserIndex: msg.beforeUserIndex });
           server?.send(ws, sessionHistoryMsg(s.id));
         }
         break;

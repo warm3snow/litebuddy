@@ -105,6 +105,8 @@ export interface ApprovalRequest {
 export interface Config {
   appearance: Appearance;
   defaultProvider: ProviderId;
+  /** Record run trajectories under ~/.litebuddy/traces/ for model post-training (default off). */
+  trace?: boolean;
   providers?: Record<string, { model?: string; args?: string[] }>;
   hotkey?: string;
   screenshotHotkey?: string;
@@ -171,6 +173,7 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
       .object({
         appearance: z.enum(['system', 'light', 'dark']).optional(),
         defaultProvider: z.string().optional(),
+        trace: z.boolean().optional(),
         hotkey: z.string().min(1).max(64).optional(),
         screenshotHotkey: z.string().min(1).max(64).optional(),
         fileHotkey: z.string().min(1).max(64).optional(),

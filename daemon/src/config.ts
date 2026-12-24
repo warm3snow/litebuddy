@@ -11,6 +11,7 @@ const DEFAULT_SESSIONS_HOTKEY = 'Alt+Shift+L';
 export const DEFAULT_CONFIG: Config = {
   appearance: 'system',
   defaultProvider: 'codebuddy',
+  trace: false,
   hotkey: DEFAULT_HOTKEY,
   screenshotHotkey: DEFAULT_SCREENSHOT_HOTKEY,
   fileHotkey: DEFAULT_FILE_HOTKEY,
@@ -39,6 +40,7 @@ export function loadConfig(file: string = paths.configFile()): Config {
     ...raw,
     appearance: normalizeAppearance(raw.appearance),
     defaultProvider: raw.defaultProvider || DEFAULT_CONFIG.defaultProvider,
+    trace: raw.trace === true,
     hotkey,
     screenshotHotkey,
     fileHotkey,
@@ -53,6 +55,7 @@ export function saveConfig(patch: Partial<Config>, file: string = paths.configFi
   const next: Config = { ...cur };
   if (patch.appearance !== undefined) next.appearance = normalizeAppearance(patch.appearance);
   if (patch.defaultProvider) next.defaultProvider = patch.defaultProvider;
+  if (typeof patch.trace === 'boolean') next.trace = patch.trace;
   if (patch.providers) {
     // Drop empty entries (neither model nor args) so config stays clean
     const clean: Record<string, { model?: string; args?: string[] }> = {};
