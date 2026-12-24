@@ -534,6 +534,41 @@ h1 {
 .card h3 { font-size: 16.5px; font-weight: 600; margin-bottom: 8px; letter-spacing: -0.01em; }
 .card p { font-size: 14px; color: var(--muted); line-height: 1.65; }
 
+
+/* ---------- screenshots ---------- */
+.shots {
+  margin-top: 44px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.shot {
+  margin: 0;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012));
+  transition: border-color 0.2s, transform 0.2s;
+}
+.shot:hover { border-color: rgba(255, 122, 69, 0.34); transform: translateY(-2px); }
+.shot img { display: block; width: 100%; height: auto; background: #f7f4ef; }
+.shot figcaption { padding: 15px 17px 16px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.shot figcaption strong { display: block; margin-bottom: 3px; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+
+/* ---------- agents ---------- */
+.agent-cols {
+  margin-top: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+  gap: 16px;
+}
+.agent-card { padding: 24px 22px; }
+.agent-card p { margin-bottom: 16px; }
+.agent-list span { font-size: 11.5px; padding: 5px 9px; }
+.agents-note { margin-top: 16px; font-size: 13px; color: var(--faint); }
+.agents-note a { color: var(--accent-2); text-decoration: underline; text-underline-offset: 3px; }
+.section-head p a { color: var(--accent-2); text-decoration: underline; text-underline-offset: 3px; }
+
 /* ---------- memory band ---------- */
 .band {
   display: grid;
@@ -735,6 +770,8 @@ h1 {
   .feature-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .band { grid-template-columns: 1fr; gap: 36px; }
+  .shots { grid-template-columns: 1fr; }
+  .agent-cols { grid-template-columns: 1fr; }
   .download-card { grid-template-columns: 1fr; gap: 32px; padding: 34px 28px; }
 }
 @media (max-width: 720px) {
@@ -746,6 +783,8 @@ h1 {
   .feature-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 12px; }
   .section { padding: 72px 18px 12px; }
   .cards { grid-template-columns: 1fr; }
+  .shots { grid-template-columns: 1fr; }
+  .agent-cols { grid-template-columns: 1fr; }
   .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .download-card { padding: 28px 20px; }
   .footer-inner { flex-direction: column; align-items: flex-start; }

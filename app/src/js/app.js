@@ -78,11 +78,9 @@ function syncProviders(list) {
   if (!cur || !providerReady(cur)) {
     const first = sorted.find(providerReady) || sorted[0] || null;
     if (first && first.id !== selectedProvider) {
-      const hadSelection = selectedProvider !== null;
       selectedProvider = first.id;
       store.state.selectedProvider = first.id;
       currentAgent = null;
-      if (hadSelection) startNewChat();
     }
   }
   providerUI.update(store.state.providers, selectedProvider || undefined);
@@ -133,7 +131,6 @@ const providerUI = initProviders({
     selectedProvider = id;
     store.state.selectedProvider = id;
     providerUI.update(store.state.providers, id);
-    startNewChat();
   },
   onSelectModel: (id, model) => applyModelSelection(id, model),
 });
@@ -520,10 +517,9 @@ function sendMessage(text, attachments) {
   scrollBottom(chat);
   store.state.running = true;
   composer.setBusy(true);
-  const payload = { type: 'chat.send', text };
+  const payload = { type: 'chat.send', text, provider };
   if (attachments && attachments.length) payload.attachments = attachments;
   if (activeSessionId) payload.sessionId = activeSessionId;
-  else payload.provider = provider;
   if (model) payload.model = model;
   transport.send(payload);
 }

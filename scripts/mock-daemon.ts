@@ -5,6 +5,18 @@ const token = 'mocktoken';
 const providers: ProviderDetect[] = [
   { id: 'codebuddy', displayName: 'CodeBuddy', installed: true, version: '2.37.0', path: '/usr/local/bin/codebuddy', loggedIn: true, models: ['deepseek-v4.1-flash', 'deepseek-v4-pro', 'glm-5.3'] },
   { id: 'claude', displayName: 'Claude Code', installed: true, version: '2.1.356', path: '/usr/local/bin/claude', loggedIn: true, models: ['sonnet', 'opus', 'fable', 'haiku'] },
+  { id: 'codex', displayName: 'Codex', installed: true, version: '0.165.0', path: '/usr/local/bin/codex', loggedIn: true, models: ['gpt-6.1-sol', 'gpt-5.3-codex'] },
+  { id: 'gemini', displayName: 'Gemini CLI', installed: true, version: '0.25.1', path: '/usr/local/bin/gemini', loggedIn: true, models: ['gemini-2.5-pro', 'gemini-2.5-flash'] },
+  { id: 'opencode', displayName: 'OpenCode', installed: true, version: '1.19.5', path: '/usr/local/bin/opencode', loggedIn: true, models: ['anthropic/claude-sonnet-4', 'openai/gpt-5'] },
+  { id: 'copilot', displayName: 'GitHub Copilot CLI', installed: true, version: '1.0.119', path: '/usr/local/bin/copilot', loggedIn: true },
+  { id: 'cursor', displayName: 'Cursor CLI', installed: true, version: '2026.01.09', path: '/usr/local/bin/cursor-agent', loggedIn: true, models: ['auto', 'sonnet'] },
+  { id: 'grok', displayName: 'Grok', installed: true, version: '1.4.2', path: '/usr/local/bin/grok', loggedIn: true },
+  { id: 'kimi', displayName: 'Kimi Code', installed: true, version: '2.5.0', path: '/usr/local/bin/kimi', loggedIn: true },
+  { id: 'qwen', displayName: 'Qwen Code', installed: true, version: '0.16.0', path: '/usr/local/bin/qwen', loggedIn: true },
+  { id: 'droid', displayName: 'Droid (Factory)', installed: true, version: '0.236.0', path: '/usr/local/bin/droid', loggedIn: true },
+  { id: 'goose', displayName: 'Goose', installed: true, version: '1.42.0', path: '/usr/local/bin/goose', loggedIn: true },
+  { id: 'cline', displayName: 'Cline', installed: false },
+  { id: 'hermes', displayName: 'Hermes Agent', installed: false },
 ];
 
 let config: Config = {
@@ -252,7 +264,7 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     return;
   }
 
-  if (/decide|remember|paragraph/i.test(msg.text)) {
+  if (/decide|decision|remember|paragraph/i.test(msg.text)) {
     const fact = msg.text.replace(/[,.]?\s*(final decision|decided)\.?.*$/i, '').trim() || msg.text;
     srv.broadcast({ type: 'step.start', id: `m1-${sid}`, code: 'think', title: 'Record user decision', meta: 'decision_record', detail: fact });
     await sleep(100);

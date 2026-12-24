@@ -11,6 +11,7 @@ export interface SessionRow {
   provider: string;
   title: string;
   nativeSessionId: string | null;
+  language: string | null;
   createdAt: number;
   runState: RunState;
 }
@@ -37,6 +38,7 @@ export class SessionStore {
         provider TEXT NOT NULL,
         title TEXT NOT NULL,
         native_session_id TEXT,
+        language TEXT,
         run_state TEXT NOT NULL DEFAULT 'idle',
         created_at INTEGER NOT NULL
       );
@@ -51,6 +53,11 @@ export class SessionStore {
     `);
     try {
       this.db.exec('ALTER TABLE messages ADD COLUMN trace TEXT');
+    } catch {
+      /* column already exists on new databases */
+    }
+    try {
+      this.db.exec('ALTER TABLE sessions ADD COLUMN language TEXT');
     } catch {
       /* column already exists on new databases */
     }
@@ -78,30 +85,40 @@ export class SessionStore {
       provider,
       title,
       nativeSessionId: null,
+      language: null,
       createdAt: Date.now(),
       runState: 'idle',
     };
     this.db
-      .query('INSERT INTO sessions (id, provider, title, native_session_id, run_state, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(row.id, row.provider, row.title, row.nativeSessionId, row.runState, row.createdAt);
+      .query('INSERT INTO sessions (id, provider, title, native_session_id, language, run_state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(row.id, row.provider, row.title, row.nativeSessionId, row.language, row.runState, row.createdAt);
     return row;
   }
 
   get(id: string): SessionRow | null {
     const row = this.db
-      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, run_state AS runState, created_at AS createdAt FROM sessions WHERE id = ?')
+      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, language, run_state AS runState, created_at AS createdAt FROM sessions WHERE id = ?')
       .get(id) as SessionRow | null;
     return row ?? null;
   }
 
   list(): SessionRow[] {
     return this.db
-      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, run_state AS runState, created_at AS createdAt FROM sessions ORDER BY created_at DESC')
+      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, language, run_state AS runState, created_at AS createdAt FROM sessions ORDER BY created_at DESC')
       .all() as SessionRow[];
+  }
+
+  setLanguage(id: string, language: string | null): void {
+    this.db.query('UPDATE sessions SET language = ? WHERE id = ?').run(language, id);
   }
 
   setNativeSessionId(id: string, nativeId: string): void {
     this.db.query('UPDATE sessions SET native_session_id = ? WHERE id = ?').run(nativeId, id);
+  }
+
+  /** Switch the session's agent; the provider-native session id no longer applies. */
+  setProvider(id: string, provider: string): void {
+    this.db.query('UPDATE sessions SET provider = ?, native_session_id = NULL WHERE id = ?').run(provider, id);
   }
 
   setRunState(id: string, state: RunState): void {
@@ -157,6 +174,7 @@ export class SessionStore {
     this.db.transaction(() => {
       this.db.query('DELETE FROM messages WHERE session_id = ? AND id >= ?').run(sessionId, targetId);
       this.db.query('UPDATE sessions SET native_session_id = NULL WHERE id = ?').run(sessionId);
+      if (beforeUserIndex === 0) this.db.query('UPDATE sessions SET language = NULL WHERE id = ?').run(sessionId);
     })();
     return true;
   }

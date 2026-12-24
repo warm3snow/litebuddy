@@ -92,7 +92,7 @@ const sessions = new SessionManager({
     }
     if (provider === 'codex') return '';
     const p = getProvider(provider);
-    if (!p) return '';
+    if (!p || p.transport === 'acp') return '';
     try {
       return writeSessionHookConfig(p, sessionId, hookUrl, token).settingsPath;
     } catch {

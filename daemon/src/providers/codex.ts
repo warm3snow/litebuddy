@@ -94,25 +94,23 @@ class CodexProvider implements AgentProvider {
   }
 
   buildTurn(t: TurnContext): { cmd: string[]; env?: Record<string, string> } {
-    const base = [
-      '--json',
-      '--skip-git-repo-check',
-      '-C',
-      t.cwd,
+    const flags = [
       '-c',
       'approval_policy="on-request"',
       '-c',
       'sandbox_mode="workspace-write"',
       ...this.mcpOverrides(t.mcpConfigPath),
     ];
-    if (t.model) base.push('--model', t.model);
-    if (t.extraArgs?.length) base.push(...t.extraArgs);
+    if (t.model) flags.push('--model', t.model);
+    if (t.extraArgs?.length) flags.push(...t.extraArgs);
 
     const prompt = this.buildPrompt(t);
+    const common = ['--json', '--skip-git-repo-check'];
+    // `codex exec resume` has no -C/--cd option; the spawned process cwd is inherited instead
     const cmd =
       t.round > 0
-        ? [this.binPath(), 'exec', 'resume', ...base, t.sessionId, prompt]
-        : [this.binPath(), 'exec', ...base, prompt];
+        ? [this.binPath(), 'exec', 'resume', ...common, ...flags, t.sessionId, prompt]
+        : [this.binPath(), 'exec', ...common, '-C', t.cwd, ...flags, prompt];
     return { cmd };
   }
 

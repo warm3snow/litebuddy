@@ -21,10 +21,10 @@ mkdir -p app/src-tauri/binaries app/src-tauri/resources/bin
 cp daemon/dist/litebuddy-daemon app/src-tauri/resources/bin/litebuddy-daemon
 chmod +x app/src-tauri/resources/bin/litebuddy-daemon
 # Cross-compile the Swift helper for both macOS architectures so one release can ship both DMGs
-for pair in "x86_64:x86_64-apple-macosx13.0" "arm64:arm64-apple-macosx13.0"; do
-  arch="${pair%%:*}"
-  target="${pair#*:}"
-  xcrun swiftc -O -target "$target" helper/Sources/*.swift -o "app/src-tauri/binaries/litebuddy-helper-$arch-apple-darwin" \
+for pair in "x86_64-apple-macosx13.0:x86_64-apple-darwin" "arm64-apple-macosx13.0:aarch64-apple-darwin"; do
+  target="${pair%%:*}"
+  triple="${pair#*:}"
+  xcrun swiftc -O -target "$target" helper/Sources/*.swift -o "app/src-tauri/binaries/litebuddy-helper-$triple" \
     -framework ApplicationServices -framework AppKit -framework CoreGraphics -framework ImageIO
 done
 ls -lh app/src-tauri/binaries/ app/src-tauri/resources/bin/
@@ -41,7 +41,7 @@ echo "== [5/5] sign with stable designated requirement + build dmg =="
 codesign --force --sign - --requirements '=designated => identifier "com.litebuddy.app"' "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
-DMG="app/src-tauri/target/release/bundle/dmg/litebuddy_0.1.2_x64.dmg"
+DMG="app/src-tauri/target/release/bundle/dmg/litebuddy_0.1.3_x64.dmg"
 mkdir -p "$(dirname "$DMG")"
 rm -f "$DMG"
 STAGE="$(mktemp -d)"

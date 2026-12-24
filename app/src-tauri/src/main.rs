@@ -447,7 +447,6 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
                     let _ = app_handle.emit("daemon-ready", url);
                 }
             }
-            let _ = app_handle.emit("daemon-exited", ());
         });
     }
 
@@ -491,16 +490,6 @@ async fn reset_hotkeys(app: AppHandle) -> Result<serde_json::Value, String> {
 fn set_window_mode(app: AppHandle, mode: String) -> Result<String, String> {
     apply_window_mode(&app, &mode)?;
     Ok(mode)
-}
-
-#[tauri::command]
-fn get_window_mode(state: State<'_, WindowMode>) -> String {
-    state
-        .0
-        .lock()
-        .ok()
-        .map(|g| g.clone())
-        .unwrap_or_else(|| "panel".to_string())
 }
 
 #[tauri::command]
@@ -793,7 +782,6 @@ fn main() {
             set_hotkey,
             reset_hotkeys,
             set_window_mode,
-            get_window_mode,
             hide_window
         ])
         .setup(|app| {

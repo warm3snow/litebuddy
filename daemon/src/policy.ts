@@ -27,7 +27,7 @@ interface PolicyOptions {
 }
 
 const SHELL_TOOLS = new Set(['bash', 'powershell', 'command_execution', 'run_shell_command', 'exec_command', 'execute_shell', 'shell']);
-const FS_WRITE_TOOLS = new Set(['write', 'edit', 'notebookedit', 'file_change', 'apply_patch']);
+const FS_WRITE_TOOLS = new Set(['write', 'edit', 'notebookedit', 'file_change', 'apply_patch', 'delete', 'move']);
 const FS_READ_TOOLS = new Set(['read', 'glob', 'grep', 'viewimage', 'listmcpresources', 'readmcpresource', 'lsp']);
 const WEB_TOOLS = new Set(['websearch', 'webfetch', 'web_search']);
 // Localized (Chinese) app names are escaped so the source stays ASCII while detection still works.

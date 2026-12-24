@@ -1,6 +1,6 @@
 import type { AgentProvider } from './providers/types';
 import { augmentedEnv } from './bin-path';
-import { buildSystemPrompt } from './system-prompt';
+import { buildSystemPrompt, detectResponseLanguage } from './system-prompt';
 import { collectArtifacts } from './artifacts';
 import type { Attachment, AuditEntry, RunTrace, ServerMsg, TraceStep } from './protocol';
 import type { ApprovalQueue } from './approvals';
@@ -161,8 +161,9 @@ export class SessionManager {
       return req.sessionId;
     }
 
-    const providerId = session?.provider ?? req.provider ?? this.opts.defaultProvider();
-    const provider = this.opts.providers.get(providerId);
+    const requestedProvider = req.provider || undefined;
+    let providerId = session?.provider ?? requestedProvider ?? this.opts.defaultProvider();
+    let provider = this.opts.providers.get(providerId);
     if (!provider) {
       broadcast({ type: 'error', code: 'provider_unavailable', message: `Provider not found: ${providerId}` });
       return session?.id ?? '';
@@ -176,11 +177,29 @@ export class SessionManager {
       return sid;
     }
 
+    if (requestedProvider && requestedProvider !== session.provider) {
+      const next = this.opts.providers.get(requestedProvider);
+      if (!next) {
+        broadcast({ type: 'error', code: 'provider_unavailable', message: `Provider not found: ${requestedProvider}` });
+        return sid;
+      }
+      providerId = requestedProvider;
+      provider = next;
+      this.opts.store.setProvider(sid, providerId);
+      session.provider = providerId;
+      session.nativeSessionId = null;
+    }
+
     let attachments = req.attachments ?? [];
     if (attachments.length) {
       attachments = await this.opts.workspace.stageUploads(sid, attachments);
     }
     const priorMessages = this.opts.store.messages(sid);
+    if (!session.language) {
+      const firstUserMessage = priorMessages.find((m) => m.role === 'user')?.content ?? req.text;
+      session.language = detectResponseLanguage(firstUserMessage);
+      this.opts.store.setLanguage(sid, session.language);
+    }
     this.opts.store.addMessage(sid, 'user', req.text);
 
     await this.execute(sid, session, provider, providerId, req.text, attachments, priorMessages, req.model);
@@ -268,7 +287,7 @@ export class SessionManager {
     try {
       const outputsDir = this.opts.workspace.outputsDir(sid);
       const uploadsDir = this.opts.workspace.uploadsDir(sid);
-      const basePrompt = buildSystemPrompt(this.opts.memoryContext?.());
+      const basePrompt = buildSystemPrompt(this.opts.memoryContext?.(), session.language ?? undefined);
       const systemPrompt = [
         basePrompt,
         `Current session directories: workspace ${this.opts.workspace.workspaceDir()}; save generated artifacts to ${outputsDir}; user uploads are in ${uploadsDir}. Mention the file names when done; the UI will automatically show clickable open/download artifact cards.`,
@@ -281,6 +300,7 @@ export class SessionManager {
         attachments,
         model: model,
         systemPrompt,
+        history: priorMessages,
         mcpConfigPath: this.opts.mcpConfigFor({ sessionId: sid, provider: providerId }),
         settingsPath: this.opts.settingsFor({ sessionId: sid, provider: providerId }),
       });

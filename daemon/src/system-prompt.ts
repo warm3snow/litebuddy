@@ -6,6 +6,30 @@ export const BASE_SYSTEM_PROMPT = [
   'Do not try to bypass litebuddy policy restrictions; when an action is denied, explain the reason to the user.',
 ].join('\n');
 
+const RESPONSE_LANGUAGE_GUIDE = [
+  '## Response language',
+  '- Default to English when no session language is set.',
+  "- The session language is determined by the language of the user's first message and stays fixed for the whole session, even if later user messages use a different language.",
+  '- Only switch languages when the user explicitly requests a different response language (e.g. "reply in Chinese", "请用英文回答"); then use that requested language from then on.',
+].join('\n');
+
+export function detectResponseLanguage(text: string): string {
+  const sample = text.slice(0, 4000);
+  const count = (re: RegExp) => (sample.match(re) ?? []).length;
+  const latin = count(/[A-Za-z]/g);
+  const han = count(/[\u3400-\u4dbf\u4e00-\u9fff]/g);
+  const kana = count(/[\u3040-\u30ff]/g);
+  const hangul = count(/[\u1100-\u11ff\uac00-\ud7af]/g);
+  const cyrillic = count(/[\u0400-\u04ff]/g);
+  const arabic = count(/[\u0600-\u06ff]/g);
+  if (kana >= 2 && kana + han >= latin * 0.5) return 'Japanese';
+  if (hangul >= 2 && hangul >= latin * 0.5) return 'Korean';
+  if (han >= 2 && han >= latin * 0.5) return 'Chinese';
+  if (cyrillic >= 2 && cyrillic >= latin * 0.5) return 'Russian';
+  if (arabic >= 2 && arabic >= latin * 0.5) return 'Arabic';
+  return 'English';
+}
+
 const MEMORY_SYSTEM_GUIDE = [
   '## Long-term memory and decision recording (required)',
   '- The <long-term-memory> block above contains settled long-term information (SOUL working principles + MEMORY facts). Consult it before answering; if it conflicts with the current user instruction, follow the current instruction and record the new decision with decision_record once the user makes it.',
@@ -21,6 +45,9 @@ const MEMORY_SYSTEM_GUIDE = [
   '- Reduce repeated communication proactively: do not ask again about anything confirmed in memory; when a reusable workflow emerges, guide the user to choose in conversation, then record it as a decision.',
 ].join('\n');
 
-export function buildSystemPrompt(memoryBlock?: string): string {
-  return [BASE_SYSTEM_PROMPT, MEMORY_SYSTEM_GUIDE, memoryBlock?.trim()].filter(Boolean).join('\n\n');
+export function buildSystemPrompt(memoryBlock?: string, language?: string): string {
+  const locked = language
+    ? `Session language: ${language}. For this session, always reply in ${language}, even if later user messages use a different language, unless the user explicitly requests a different language.`
+    : 'Session language: English (default).';
+  return [BASE_SYSTEM_PROMPT, RESPONSE_LANGUAGE_GUIDE, locked, MEMORY_SYSTEM_GUIDE, memoryBlock?.trim()].filter(Boolean).join('\n\n');
 }

@@ -33,8 +33,9 @@ export function describeTool(tool: string, input: Record<string, unknown> = {}):
   if (t === 'write_file' || t === 'replace' || t === 'edit_file') {
     return { title: t === 'write_file' ? 'Write file' : 'Edit file', target: filePath, label: filePath ? basename(filePath) : 'File' };
   }
-  if (t === 'write' || t === 'edit' || t === 'notebookedit' || t === 'file_change' || t === 'apply_patch') {
-    return { title: t === 'write' || t === 'file_change' ? 'Write file' : 'Edit file', target: filePath, label: filePath ? basename(filePath) : 'File' };
+  if (t === 'write' || t === 'edit' || t === 'notebookedit' || t === 'file_change' || t === 'apply_patch' || t === 'delete' || t === 'move') {
+    const title = t === 'write' || t === 'file_change' ? 'Write file' : t === 'delete' ? 'Delete file' : t === 'move' ? 'Move file' : 'Edit file';
+    return { title, target: filePath, label: filePath ? basename(filePath) : 'File' };
   }
   if (t === 'read' || t === 'glob' || t === 'grep' || t === 'viewimage') {
     return { title: 'Read file', target: filePath || asString(input.pattern), label: filePath ? basename(filePath) : 'File' };

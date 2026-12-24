@@ -23,6 +23,8 @@ export interface TurnContext {
   hookUrl?: string;
   hookToken?: string;
   systemPrompt?: string;
+  /** Prior conversation messages, supplied for providers that may need to replay history */
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
 }
 
 interface BuiltTurn {
@@ -41,6 +43,8 @@ interface HookSpec {
 export interface AgentProvider {
   id: ProviderId;
   displayName: string;
+  transport?: 'cli' | 'acp';
+  binPath?(): string;
   capabilities: ProviderCapabilities;
   detect(): Promise<ProviderDetect>;
   buildTurn(t: TurnContext): BuiltTurn;

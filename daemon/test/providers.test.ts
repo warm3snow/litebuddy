@@ -40,11 +40,40 @@ function ctx(over: Partial<TurnContext> = {}): TurnContext {
 }
 
 describe('provider registry', () => {
-  test('registers codebuddy / claude / codex / gemini', () => {
-    expect(listProviders().map((p) => p.id).sort()).toEqual(['claude', 'codebuddy', 'codex', 'gemini']);
+  test('registers built-in CLI providers plus ACP agents', () => {
+    const ids = listProviders().map((p) => p.id);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'claude',
+        'codebuddy',
+        'codex',
+        'gemini',
+        'opencode',
+        'copilot',
+        'cursor',
+        'grok',
+        'kimi',
+        'qwen',
+        'droid',
+        'goose',
+        'cline',
+        'kilo',
+        'auggie',
+        'hermes',
+        'antigravity',
+        'kiro',
+        'devin',
+        'dsh',
+        'qoder',
+        'omp',
+        'muse',
+        'mimo',
+      ])
+    );
     expect(getProvider('claude')).toBe(claudeProvider);
     expect(getProvider('codex')).toBe(codexProvider);
     expect(getProvider('gemini')).toBe(geminiProvider);
+    expect(getProvider('opencode')?.transport).toBe('acp');
   });
 });
 
@@ -120,6 +149,9 @@ describe('codex provider', () => {
     expect(second.cmd.slice(0, 4)).toEqual([first.cmd[0], 'exec', 'resume', '--json']);
     expect(second.cmd).toContain('thread-1');
     expect(second.cmd.at(-1)).toContain('again');
+    // `codex exec resume` has no -C/--cd option (cwd is inherited from the spawned process)
+    expect(second.cmd).not.toContain('-C');
+    expect(second.cmd).not.toContain('/tmp/work');
   });
 
   test('parses real codex fixtures (plain and tool call)', () => {

@@ -20,10 +20,10 @@ out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text',
 out({ type: 'result', subtype: 'success', is_error: false, result: 'DONE' });
 `;
 
-function makeFakeProvider(turns: TurnContext[], script: string): AgentProvider {
+function makeFakeProvider(turns: TurnContext[], script: string, id = 'fake'): AgentProvider {
   return {
-    id: 'fake',
-    displayName: 'Fake',
+    id,
+    displayName: id,
     capabilities: { streaming: true, partialMessages: false, images: false, resume: true, subagents: false, hooks: 'none' },
     async detect() {
       return { id: 'fake', displayName: 'Fake', installed: true };
@@ -51,9 +51,12 @@ function setup(script = OK_SCRIPT, opts: { timeoutMs?: number; memoryContext?: (
   const workspace = new Workspace();
   workspace.ensure();
   const turns: TurnContext[] = [];
-  const provider = makeFakeProvider(turns, script);
+  const otherTurns: TurnContext[] = [];
+  const provider = makeFakeProvider(turns, script, 'fake');
+  const otherProviderScript = OK_SCRIPT.replace("session_id: 'native-1'", "session_id: 'native-2'");
+  const otherProvider = makeFakeProvider(otherTurns, otherProviderScript, 'fake2');
   const manager = new SessionManager({
-    providers: { get: (id) => (id === 'fake' ? provider : undefined) },
+    providers: { get: (id) => (id === 'fake' ? provider : id === 'fake2' ? otherProvider : undefined) },
     approvals,
     notifier,
     store,
@@ -64,7 +67,7 @@ function setup(script = OK_SCRIPT, opts: { timeoutMs?: number; memoryContext?: (
     settingsFor: () => join(home, 'settings.json'),
     memoryContext: opts.memoryContext,
   });
-  return { home, msgs, store, workspace, turns, manager, notifier, approvals };
+  return { home, msgs, store, workspace, turns, otherTurns, manager, notifier, approvals };
 }
 
 async function waitFor(cond: () => boolean, ms = 2000): Promise<void> {
@@ -126,11 +129,38 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' })
   test('second round uses nativeSessionId as resume session id', async () => {
     const { manager, turns } = setup();
     const sid = await manager.send({ text: 'one', provider: 'fake' });
-    await manager.send({ text: 'two', sessionId: sid });
+    await manager.send({ text: 'two', sessionId: sid, provider: 'fake' });
     expect(turns[0].round).toBe(0);
     expect(turns[0].sessionId).toBe(sid);
     expect(turns[1].round).toBe(1);
     expect(turns[1].sessionId).toBe('native-1');
+  });
+
+  test('switching provider mid-session keeps the same session, replays history and continues with the new agent', async () => {
+    const { manager, store, turns, otherTurns } = setup();
+    const sid = await manager.send({ text: 'first question', provider: 'fake', model: 'm1' });
+    expect(store.get(sid)?.nativeSessionId).toBe('native-1');
+
+    const same = await manager.send({ text: 'second question', sessionId: sid, provider: 'fake2', model: 'm2' });
+    expect(same).toBe(sid);
+    expect(store.list()).toHaveLength(1);
+    expect(store.get(sid)?.provider).toBe('fake2');
+    expect(store.get(sid)?.nativeSessionId).toBe('native-2');
+    expect(store.messages(sid).map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(turns).toHaveLength(1);
+    expect(otherTurns).toHaveLength(1);
+    expect(otherTurns[0].round).toBe(0);
+    expect(otherTurns[0].sessionId).not.toBe('native-1');
+    expect(otherTurns[0].model).toBe('m2');
+    expect(otherTurns[0].text).toContain('first question');
+    expect(otherTurns[0].text).toContain('second question');
+
+    // Next round resumes the new agent's native session
+    await manager.send({ text: 'third question', sessionId: sid, provider: 'fake2', model: 'm2' });
+    expect(otherTurns).toHaveLength(2);
+    expect(otherTurns[1].round).toBe(1);
+    expect(otherTurns[1].sessionId).toBe('native-2');
+    expect(otherTurns[1].model).toBe('m2');
   });
 
   test('attachments are copied to ~/.litebuddy/uploads/<sessionId>/ without touching originals', async () => {
@@ -277,5 +307,43 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' })
     expect(turns[0].systemPrompt).toContain('You are litebuddy');
     expect(turns[0].systemPrompt).toContain('Run e2e before every release');
     expect(turns[0].systemPrompt).toContain('Working principles (SOUL.md)');
+  });
+
+  test('locks the response language from the first user message and keeps it on later rounds', async () => {
+    const { manager, turns, store } = setup();
+    const sid = await manager.send({ text: '帮我把今天的笔记整理成清单', provider: 'fake' });
+    expect(store.get(sid)?.language).toBe('Chinese');
+    expect(turns[0].systemPrompt).toContain('Session language: Chinese');
+    expect(turns[0].systemPrompt).toContain('always reply in Chinese');
+    expect(turns[0].systemPrompt).toContain('unless the user explicitly requests a different language');
+
+    await manager.send({ text: 'now translate the list to English', sessionId: sid });
+    expect(turns[1].systemPrompt).toContain('Session language: Chinese');
+    expect(store.get(sid)?.language).toBe('Chinese');
+  });
+
+  test('defaults to English when the first user message is English and resets language when rewinding to the first message', async () => {
+    const { manager, turns, store } = setup();
+    const sid = await manager.send({ text: 'hello, how are you?', provider: 'fake' });
+    expect(store.get(sid)?.language).toBe('English');
+    expect(turns[0].systemPrompt).toContain('Session language: English');
+    expect(turns[0].systemPrompt).toContain('always reply in English');
+
+    expect(store.rewindToUser(sid, 0)).toBe(true);
+    expect(store.get(sid)?.language).toBeNull();
+    await manager.send({ text: '请用中文重新开始', sessionId: sid });
+    expect(store.get(sid)?.language).toBe('Chinese');
+    expect(turns[1].systemPrompt).toContain('Session language: Chinese');
+  });
+});
+
+describe('detectResponseLanguage', () => {
+  test('detects common scripts and defaults to English', async () => {
+    const { detectResponseLanguage } = await import('../src/system-prompt');
+    expect(detectResponseLanguage('how to earn more money if you have 10000$')).toBe('English');
+    expect(detectResponseLanguage('帮我写一个脚本')).toBe('Chinese');
+    expect(detectResponseLanguage('このファイルを確認してください')).toBe('Japanese');
+    expect(detectResponseLanguage('이 파일을 확인해 주세요')).toBe('Korean');
+    expect(detectResponseLanguage('')).toBe('English');
   });
 });
