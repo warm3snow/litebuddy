@@ -38,6 +38,7 @@ const extraDeny = ((initialConfig as unknown as { policy?: { extraDeny?: string[
 const guard = new PolicyGuard({ extraDeny });
 const notifier = new Notifier(broadcast);
 const store = new SessionStore();
+store.recoverInterrupted();
 const memory = new MemoryStore();
 const decisions = new DecisionLog();
 const memoryStateMsg = () => memoryStateFor(memory, decisions);
@@ -130,7 +131,7 @@ function refreshProviders(): Promise<ProviderDetect[]> {
 }
 
 function sessionSummaries(): SessionSummary[] {
-  return sessions.list().map((s) => ({ id: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id), createdAt: s.createdAt }));
+  return sessions.list().map((s) => ({ id: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id), runState: s.runState, createdAt: s.createdAt }));
 }
 
 function sessionHistoryMsg(sessionId: string): ServerMsg {
@@ -186,6 +187,11 @@ server = startServer({
         }
         break;
       }
+      case 'session.continue':
+        sessions
+          .continue(msg.sessionId)
+          .catch((err) => broadcast({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err) }));
+        break;
       case 'session.rewind': {
         const s = store.get(msg.sessionId);
         if (!s) {

@@ -43,14 +43,16 @@ describe('ws server', () => {
         ws.send(JSON.stringify({ type: 'hello', token: 't0ken' }));
         ws.send(JSON.stringify({ type: 'chat.send', text: 'hi' }));
         ws.send(JSON.stringify({ type: 'config.set', patch: { appearance: 'dark' } }));
+        ws.send(JSON.stringify({ type: 'session.continue', sessionId: 'abc' }));
         ws.send(JSON.stringify({ type: 'nope' }));
         res();
       };
     });
     await wait(50);
-    expect(seen).toHaveLength(2);
+    expect(seen).toHaveLength(3);
     expect(seen[0]).toMatchObject({ type: 'chat.send', text: 'hi' });
     expect(seen[1]).toMatchObject({ type: 'config.set', patch: { appearance: 'dark' } });
+    expect(seen[2]).toMatchObject({ type: 'session.continue', sessionId: 'abc' });
     expect(replies.some((r) => r.type === 'error' && r.code === 'bad_message')).toBe(true);
     ws.close();
     srv.stop();

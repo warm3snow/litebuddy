@@ -86,6 +86,7 @@ export interface SessionSummary {
   provider: ProviderId;
   title: string;
   running: boolean;
+  runState: RunState;
   createdAt: number;
 }
 
@@ -149,6 +150,7 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session.list') }),
   z.object({ type: z.literal('session.create'), provider: z.string().optional() }),
   z.object({ type: z.literal('session.resume'), id: z.string() }),
+  z.object({ type: z.literal('session.continue'), sessionId: z.string().min(1) }),
   z.object({ type: z.literal('session.rewind'), sessionId: z.string().min(1), beforeUserIndex: z.number().int().min(0) }),
   z.object({ type: z.literal('session.delete'), id: z.string() }),
   z.object({ type: z.literal('session.delete_all') }),
