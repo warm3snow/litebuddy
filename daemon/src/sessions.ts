@@ -178,6 +178,18 @@ export class SessionManager {
     this.opts.broadcast(this.queueMsg(sessionId));
   }
 
+  removeQueued(sessionId: string, id: string): boolean {
+    const queue = this.queues.get(sessionId);
+    if (!queue?.length) return false;
+    const idx = queue.findIndex((item) => item.id === id);
+    if (idx < 0) return false;
+    const [item] = queue.splice(idx, 1);
+    if (!queue.length) this.queues.delete(sessionId);
+    this.running.get(sessionId)?.injected.delete(item.id);
+    this.broadcastQueue(sessionId);
+    return true;
+  }
+
   list(): SessionRow[] {
     return this.opts.store.list();
   }

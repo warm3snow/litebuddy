@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RunState } from './session-store';
 
-export const VERSION = '0.1.5';
+export const VERSION = '0.1.6';
 
 export type ProviderId = string;
 export type StepCode = 'think' | 'fs' | 'web' | 'cpu' | 'brw' | 'shot' | 'sh';
@@ -172,6 +172,7 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session.continue'), sessionId: z.string().min(1) }),
   z.object({ type: z.literal('session.rewind'), sessionId: z.string().min(1), beforeUserIndex: z.number().int().min(0) }),
   z.object({ type: z.literal('session.clear'), sessionId: z.string().min(1) }),
+  z.object({ type: z.literal('session.queue.remove'), sessionId: z.string().min(1), id: z.string().min(1) }),
   z.object({ type: z.literal('session.delete'), id: z.string() }),
   z.object({ type: z.literal('session.delete_all') }),
   z.object({

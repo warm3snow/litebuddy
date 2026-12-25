@@ -5,6 +5,24 @@ All notable changes to litebuddy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.6] - 2026-12-25
+
+### Added
+
+- **Queue message removal** — each queued message now has a `×` button; removing a message deletes it from the session queue and it is never delivered. Added the `session.queue.remove` protocol message.
+
+### Changed
+
+- Queue tray is now a rounded Orca-style panel with a collapsible `Queued` header and compact rows; removed the `Steer` / `Queue` text labels from rows.
+- The top-bar Files shortcut is now icon-only with a count badge.
+- The Files popover is a lightweight single-line list (file-type badge, name, size/time, click-to-open, hover download) and no longer shows the long hint text.
+- The new-file nudge above the composer is now a quiet line (`Generated N files · name` + `View all`) without the orange card or prominent `Open` button.
+- Streaming replies auto-follow the latest output only while the reader is near the bottom; scrolling up pauses follow and scrolling back to the bottom resumes it.
+
+### Fixed
+
+- Viewing history during a streaming response no longer jitters or gets pulled back to the bottom by per-token smooth scrolling.
+
 ## [0.1.5] - 2026-12-25
 
 ### Added

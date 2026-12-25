@@ -173,6 +173,9 @@ const srv = startServer({
         sessionQueues.clear();
         srv.broadcast({ type: 'sessions.state', sessions });
         break;
+      case 'session.queue.remove':
+        removeQueued(msg.sessionId, msg.id);
+        break;
       case 'session.clear': {
         const s = sessions.find((x) => x.id === msg.sessionId);
         if (!s) {
@@ -387,6 +390,29 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     srv.broadcast({ type: 'step.update', sessionId: sid, id: `qt-${sid}`, status: 'done', meta: 'Done' });
     srv.broadcast({ type: 'text.done', sessionId: sid, html: '<p>Queued task finished.</p>' });
     finish(ws, sid, 1, true, '<p>Queued task finished.</p>');
+    return;
+  }
+
+  if (/scroll stream/i.test(msg.text)) {
+    const control = { cancelled: false };
+    runningChats.set(sid, control);
+    srv.broadcast({ type: 'step.start', sessionId: sid, id: `scroll-${sid}`, code: 'think', title: 'Long streaming reply', meta: 'scroll' });
+    srv.broadcast({ type: 'thinking.start', sessionId: sid });
+    srv.broadcast({ type: 'thinking.delta', sessionId: sid, text: 'Streaming a long response for scroll behavior.' });
+    await sleep(40);
+    srv.broadcast({ type: 'thinking.end', sessionId: sid });
+    for (let i = 1; i <= 40; i++) {
+      if (control.cancelled) {
+        runningChats.delete(sid);
+        return;
+      }
+      srv.broadcast({ type: 'text.delta', sessionId: sid, text: `Line ${String(i).padStart(2, '0')} of the streaming response for scroll testing.\n\n` });
+      await sleep(80);
+    }
+    runningChats.delete(sid);
+    srv.broadcast({ type: 'step.update', sessionId: sid, id: `scroll-${sid}`, status: 'done', meta: 'Done' });
+    srv.broadcast({ type: 'text.done', sessionId: sid, html: '<p>Long stream finished.</p>' });
+    finish(ws, sid, 1, true, '<p>Long stream finished.</p>');
     return;
   }
 

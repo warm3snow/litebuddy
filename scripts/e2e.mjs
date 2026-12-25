@@ -349,11 +349,20 @@ await page.keyboard.press('Enter');
 await page.waitForSelector('#pendingQueue .pq-item');
 assert((await page.locator('#pendingQueue .pq-item').count()) === 1, 'steer message queued while running');
 assert((await page.locator('#pendingQueue .pq-item.steer').innerText()).includes('Steer this'), 'steer queue item labeled');
+assert((await page.locator('#pendingQueue .pq-item.steer .pq-del').count()) === 1, 'queued row has a remove button');
+assert((await page.locator('#pendingQueue .pq-mode').count()) === 0, 'queue rows no longer show mode labels');
+assert((await page.locator('#pendingQueue .pq-toggle .pq-title').innerText()) === 'Queued', 'queue header shows expanded title');
+await page.click('#pendingQueue .pq-toggle');
+assert(await page.locator('#pendingQueue .pq-list').isHidden(), 'queue collapses when header is clicked');
+assert((await page.locator('#pendingQueue .pq-toggle .pq-title').innerText()) === '1 queued', 'collapsed header shows count');
+await page.click('#pendingQueue .pq-toggle');
+assert(await page.locator('#pendingQueue .pq-list').isVisible(), 'queue expands again');
 assert((await page.locator('.msg.user').count()) === 1, 'queued steer is not shown in transcript yet');
 await page.fill('#input', 'Queue next');
 await page.keyboard.press('Alt+Enter');
 await page.waitForFunction(() => document.querySelectorAll('#pendingQueue .pq-item').length === 2);
 assert((await page.locator('#pendingQueue .pq-item.queue').innerText()).includes('Queue next'), 'follow-up queue item labeled');
+assert((await page.locator('#pendingQueue .pq-item.queue .pq-del').count()) === 1, 'queue row has a remove button');
 for (const t of ['Queue 3', 'Queue 4', 'Queue 5']) {
   await page.fill('#input', t);
   await page.keyboard.press('Alt+Enter');
@@ -364,6 +373,10 @@ await page.keyboard.press('Alt+Enter');
 await page.waitForFunction(() => Array.from(document.querySelectorAll('.sys-msg.error')).some((el) => el.textContent?.includes('Queue is full')));
 assert((await page.inputValue('#input')) === 'Overflow', 'rejected over-limit message restored to composer');
 await page.fill('#input', '');
+// Remove a queued message with its X button
+await page.locator('#pendingQueue .pq-item.queue').first().locator('.pq-del').click();
+await page.waitForFunction(() => document.querySelectorAll('#pendingQueue .pq-item').length === 4);
+assert(!(await page.locator('#pendingQueue').innerText()).includes('Queue next'), 'removed queue item disappears immediately');
 await page.click('#sendBtn');
 await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.startsWith('Stopped'));
 await page.waitForFunction(() => document.getElementById('pendingQueue')?.hidden === true);
@@ -397,6 +410,41 @@ assert(await page.locator('.send-btn.stop').isVisible(), 'task stays running aft
 await page.waitForFunction(() => document.getElementById('pendingQueue')?.hidden === true);
 await page.click('#sendBtn');
 await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.startsWith('Stopped'));
+
+// Streaming auto-scroll respects history reading: follow only while pinned to the bottom
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.fill('#input', 'Scroll stream');
+await page.click('#sendBtn');
+await page.waitForFunction(() => {
+  const c = document.querySelector('.chat');
+  return c && c.scrollHeight > c.clientHeight + 300;
+});
+const pinnedGap = await page.evaluate(() => {
+  const c = document.querySelector('.chat');
+  return c.scrollHeight - c.scrollTop - c.clientHeight;
+});
+assert(pinnedGap < 48, 'streaming stays pinned to latest output while at the bottom');
+await page.evaluate(() => {
+  document.querySelector('.chat').scrollTop = 0;
+});
+await page.waitForTimeout(700);
+const scrolledTop = await page.evaluate(() => document.querySelector('.chat').scrollTop);
+assert(scrolledTop <= 2, `streaming does not yank the reader back to the bottom while viewing history (scrollTop=${scrolledTop})`);
+await page.evaluate(() => {
+  const c = document.querySelector('.chat');
+  c.scrollTop = c.scrollHeight;
+});
+await page.waitForTimeout(500);
+const resumedGap = await page.evaluate(() => {
+  const c = document.querySelector('.chat');
+  return c.scrollHeight - c.scrollTop - c.clientHeight;
+});
+assert(resumedGap < 48, 'streaming resumes following after scrolling back to the bottom');
+if (await page.locator('.send-btn.stop').isVisible()) {
+  await page.click('#sendBtn');
+  await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.startsWith('Stopped'));
+}
 
 // /clear clears the active conversation context and stays cleared after switching dialogs
 await page.keyboard.press('Meta+n');
@@ -670,11 +718,7 @@ await notifyPage.waitForFunction(() => document.getElementById('artifactsCount')
 await notifyPage.waitForSelector('#artNudge:not([hidden])');
 const nudgeText = await notifyPage.locator('#artNudge .an-text').innerText();
 assert(nudgeText.includes('Generated 2 files') && nudgeText.includes('quarterly-report.md'), 'artifact nudge summarizes the new files');
-await notifyPage.evaluate(() => { window.__tauriCalls = []; });
-await notifyPage.click('#artNudge .an-open');
-await notifyPage.waitForFunction(() => window.__tauriCalls.some((c) => c.cmd === 'open_artifact'));
-let openCall = await notifyPage.evaluate(() => window.__tauriCalls.find((c) => c.cmd === 'open_artifact'));
-assert(openCall.args.path.includes('quarterly-report.md'), 'nudge Open opens the latest artifact');
+assert((await notifyPage.locator('#artNudge .an-open').count()) === 0, 'artifact nudge has no prominent Open button');
 // Completion toast carries a View artifacts action that opens the session directory
 await notifyPage.waitForSelector('.toast.done .toast-action');
 assert((await notifyPage.locator('.toast-action').last().innerText()).includes('View artifacts (2)'), 'done toast shows artifact action');
@@ -690,7 +734,7 @@ assert((await notifyPage.locator('.msg.agent .artifact-card').count()) === 0, 'a
 await notifyPage.evaluate(() => { window.__tauriCalls = []; });
 await notifyPage.click('#artifactsPop .artifact-card');
 await notifyPage.waitForFunction(() => window.__tauriCalls.some((c) => c.cmd === 'open_artifact'));
-openCall = await notifyPage.evaluate(() => window.__tauriCalls.find((c) => c.cmd === 'open_artifact'));
+const openCall = await notifyPage.evaluate(() => window.__tauriCalls.find((c) => c.cmd === 'open_artifact'));
 assert(openCall.args.path.includes('quarterly-report.md'), 'open artifact passes file path');
 await notifyPage.evaluate(() => { window.__tauriCalls = []; });
 await notifyPage.click('#artifactsPop .artifact-card .art-download');

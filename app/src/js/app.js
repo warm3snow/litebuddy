@@ -9,6 +9,8 @@ import {
   resolveApprovalCard,
   renderWelcome,
   scrollBottom,
+  followBottom,
+  initChatScroll,
   nowHM,
   esc,
   SPARK,
@@ -26,6 +28,7 @@ import { parseSlashCommand, runSlashCommand, showHelp, SLASH_COMMAND_NAMES } fro
 
 const $ = (s, r = document) => r.querySelector(s);
 const chat = $('#chat');
+initChatScroll(chat);
 const panel = $('#panel');
 const stage = $('#stage');
 const store = createStore();
@@ -49,7 +52,10 @@ let clearPending = false;
 const liveAgents = new Map();
 const sessionArtifacts = new Map();
 const sessionQueues = new Map();
+let queueExpanded = true;
 const QUEUE_MAX = 5;
+const QUEUE_ICON_STEER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>';
+const QUEUE_ICON_SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 
 function providerReady(p) {
   return Boolean(p && p.installed && p.loggedIn !== false);
@@ -415,12 +421,20 @@ function renderPendingQueue() {
   if (!el) return;
   const items = queueFor(activeSessionId);
   el.hidden = items.length === 0;
-  el.innerHTML = items
-    .map(
-      (q) =>
-        `<div class="pq-item ${esc(q.mode)}"><span class="pq-mode">${q.mode === 'steer' ? 'Steer' : 'Queue'}</span><span class="pq-text">${esc(q.text || (q.attachments?.length ? q.attachments.map((a) => a.name).join(', ') : ''))}</span></div>`
-    )
+  if (!items.length) {
+    el.innerHTML = '';
+    return;
+  }
+  const collapsed = !queueExpanded;
+  const title = collapsed ? `${items.length} queued` : 'Queued';
+  const rows = items
+    .map((q) => {
+      const steer = q.mode === 'steer';
+      const text = q.text || (q.attachments?.length ? q.attachments.map((a) => a.name).join(', ') : '');
+      return `<li class="pq-item ${steer ? 'steer' : 'queue'}" title="${esc(text)}"><span class="pq-ico" aria-hidden="true">${steer ? QUEUE_ICON_STEER : QUEUE_ICON_SEND}</span><p class="pq-text">${esc(text)}</p><button class="pq-del" type="button" data-id="${esc(q.id)}" title="Remove queued message" aria-label="Remove queued message">×</button></li>`;
+    })
     .join('');
+  el.innerHTML = `<div class="pq-head"><button class="pq-toggle" type="button" aria-expanded="${!collapsed}" aria-controls="pendingQueueList" title="${collapsed ? 'Show queued messages' : 'Hide queued messages'}"><span class="pq-title">${title}</span><svg class="pq-chevron${collapsed ? '' : ' up'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div><ul class="pq-list" id="pendingQueueList"${collapsed ? ' hidden' : ''}>${rows}</ul>`;
 }
 
 function setSessionArtifacts(sessionId, items) {
@@ -461,6 +475,11 @@ function renderArtifactsUI() {
   }
   const listEl = $('#artifactsList');
   if (listEl) renderArtifactList(listEl, list, artifactHandlers);
+  const popCount = $('#artifactsPopCount');
+  if (popCount) {
+    popCount.hidden = list.length === 0;
+    popCount.textContent = list.length ? `${list.length} file${list.length === 1 ? '' : 's'}` : '';
+  }
   const emptyEl = $('#artifactsEmpty');
   if (emptyEl) emptyEl.hidden = list.length > 0;
 }
@@ -493,15 +512,11 @@ function showArtNudge(items) {
   const name = latest.name || String(latest.path).split('/').pop();
   const total = sessionArtifactsFor(activeSessionId).length;
   const label = `Generated ${fresh.length} file${fresh.length === 1 ? '' : 's'}`;
-  el.innerHTML = `<span class="an-text"><b>${esc(label)}</b> · ${esc(name)}</span>
-    <button class="pbtn primary an-open" type="button">Open</button>
-    <button class="pbtn an-all" type="button">View all (${total})</button>
+  el.innerHTML = `<span class="an-dot" aria-hidden="true"></span>
+    <span class="an-text"><b>${esc(label)}</b> · ${esc(name)}</span>
+    <button class="an-all" type="button">View all (${total})</button>
     <button class="an-close" type="button" title="Dismiss" aria-label="Dismiss">×</button>`;
   el.hidden = false;
-  el.querySelector('.an-open')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openArtifact(latest);
-  });
   el.querySelector('.an-all')?.addEventListener('click', (e) => {
     e.stopPropagation();
     setArtifactsOpen(true);
@@ -557,6 +572,7 @@ function startNewChat() {
   clearPending = false;
   removeInterruptedBanner();
   renderWelcome(chat);
+  scrollBottom(chat, false);
   renderSessions();
   renderArtifactsUI();
   renderPendingQueue();
@@ -683,7 +699,7 @@ function renderHistory(sessionId, messages, notice = '') {
     banner.innerHTML = `<span>上次运行被应用重启中断</span><button type="button" class="interrupted-continue">继续任务</button>`;
     banner.querySelector('button')?.addEventListener('click', continueInterruptedRun);
     chat.append(banner);
-    scrollBottom(chat);
+    followBottom(chat);
   }
 }
 
@@ -830,7 +846,7 @@ function sendMessage(text, attachments, mode) {
   const provider = currentProviderId();
   const model = currentModelId(provider);
   currentAgent = createAgentMessage(chat, { model: modelLabel(provider), liveControl });
-  scrollBottom(chat);
+  scrollBottom(chat, false);
   if (activeSessionId) {
     liveAgents.set(activeSessionId, currentAgent);
     markSessionRunning(activeSessionId, true);
@@ -854,7 +870,7 @@ function handleApprovalRequest(msg) {
     if (!currentAgent) ensureActiveAgent(msg.provider);
     currentAgent?.addApprovalCard(card);
   }
-  scrollBottom(chat);
+  followBottom(chat);
 }
 
 function handleApprovalResolved(msg) {
@@ -1025,7 +1041,7 @@ function wireTransport() {
         liveAgents.set(msg.sessionId, agent);
         agent.addSteerMessage(msg.text, msg.attachments || []);
       }
-      scrollBottom(chat);
+      followBottom(chat);
       return;
     }
     if (chat.querySelector('.empty-state')) chat.innerHTML = '';
@@ -1033,7 +1049,7 @@ function wireTransport() {
     appendUser(chat, msg.text, msg.attachments || [], { onRewind: () => requestRewind(userIndex, msg.text) });
     currentAgent = null;
     liveAgents.delete(msg.sessionId);
-    scrollBottom(chat);
+    followBottom(chat);
   });
 
   transport.on('memory.state', (msg) => {
@@ -1070,7 +1086,7 @@ function wireTransport() {
     removeInterruptedBanner();
     ensureActiveAgent(model);
     syncComposerBusy();
-    scrollBottom(chat);
+    followBottom(chat);
     if (stopRequested) {
       stopRequested = false;
       transport.send({ type: 'run.cancel', sessionId: msg.sessionId });
@@ -1080,7 +1096,7 @@ function wireTransport() {
   const withAgent = (handler) => (msg) => {
     const active = msg.sessionId === activeSessionId;
     handler(getLiveAgent(msg.sessionId), msg);
-    if (active) scrollBottom(chat);
+    if (active) followBottom(chat);
   };
   transport.on('step.start', withAgent((agent, msg) => agent.startStep(msg)));
   transport.on('step.update', withAgent((agent, msg) => agent.updateStep(msg)));
@@ -1129,7 +1145,7 @@ function wireTransport() {
     }
     stopRequested = false;
     syncComposerBusy();
-    scrollBottom(chat);
+    followBottom(chat);
   });
 }
 
@@ -1199,6 +1215,23 @@ function wireInteractions() {
     });
   }
 
+  $('#pendingQueue')?.addEventListener('click', (e) => {
+    const del = e.target.closest('.pq-del');
+    if (del) {
+      if (!activeSessionId) return;
+      const id = del.dataset.id;
+      sessionQueues.set(
+        activeSessionId,
+        queueFor(activeSessionId).filter((q) => q.id !== id)
+      );
+      renderPendingQueue();
+      transport.send({ type: 'session.queue.remove', sessionId: activeSessionId, id });
+      return;
+    }
+    if (!e.target.closest('.pq-toggle')) return;
+    queueExpanded = !queueExpanded;
+    renderPendingQueue();
+  });
   $('#newChat').addEventListener('click', startNewChat);
   $('#expandBtn').addEventListener('click', toggleExpand);
   document.addEventListener('click', (e) => {

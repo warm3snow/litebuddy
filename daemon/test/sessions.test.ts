@@ -377,6 +377,35 @@ setTimeout(() => {
     expect((manager.queueMsg(sid) as Extract<ServerMsg, { type: 'session.queue' }>).items).toEqual([]);
   });
 
+  test('removes a queued message without delivering it', async () => {
+    const script = `
+const out = (o) => console.log(JSON.stringify(o));
+setTimeout(() => {
+  out({ type: 'system', subtype: 'init', session_id: 'native-q2' });
+  out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'DONE' }] } });
+  out({ type: 'result', subtype: 'success', is_error: false, result: 'DONE' });
+}, 200);
+`;
+    const { manager, msgs, store } = setup(script);
+    const first = manager.send({ text: 'slow', provider: 'fake' });
+    await waitFor(() => store.list().length === 1 && manager.isRunning(store.list()[0].id));
+    const sid = store.list()[0].id;
+    await manager.send({ sessionId: sid, text: 'keep me', mode: 'queue' });
+    await manager.send({ sessionId: sid, text: 'remove me', mode: 'queue' });
+    const queued = (manager.queueMsg(sid) as Extract<ServerMsg, { type: 'session.queue' }>).items;
+    const removeId = queued.find((item) => item.text === 'remove me')?.id ?? '';
+    expect(removeId).toBeTruthy();
+    expect(manager.removeQueued(sid, removeId)).toBe(true);
+    expect(manager.removeQueued(sid, removeId)).toBe(false);
+    expect((manager.queueMsg(sid) as Extract<ServerMsg, { type: 'session.queue' }>).items.map((item) => item.text)).toEqual(['keep me']);
+
+    await first;
+    await waitFor(() => !manager.isRunning(sid) && store.messages(sid).length === 4, 8000);
+    expect(store.messages(sid).filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['slow', 'keep me']);
+    expect(msgs.some((m) => m.type === 'queue.delivered' && m.text === 'remove me')).toBe(false);
+    expect((manager.queueMsg(sid) as Extract<ServerMsg, { type: 'session.queue' }>).items).toEqual([]);
+  });
+
   test('cancel clears pending queued messages and does not auto-run them', async () => {
     const { manager, msgs, store } = setup('setTimeout(() => {}, 10000);');
     const pending = manager.send({ text: 'slow', provider: 'fake' });

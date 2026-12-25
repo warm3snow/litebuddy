@@ -2,7 +2,7 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/warm3snow/litebuddy?color=ff7a45)](https://github.com/warm3snow/litebuddy/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/warm3snow/litebuddy?color=7ddc9a)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v015)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v016)
 [![Agents](https://img.shields.io/badge/agents-25-orange)](#supported-agents)
 
 **litebuddy is an open-source, local-first desktop AI agent for macOS, Linux and Windows.** Press `⌥⇧Space`, type what you want, and litebuddy gets it done across your apps, browser, and files — without leaving your workflow.
@@ -64,16 +64,16 @@ litebuddy auto-detects local agent CLIs, lists installed/ready agents first in t
 
 ACP agents inherit litebuddy's browser/computer/file tools through MCP, ask for confirmation through `session/request_permission`, and keep the same conversation when you switch agent or model. See the [agent guide](docs/agents.md) for setup, permission flow, troubleshooting, and how to add another ACP spec.
 
-## Install (v0.1.5)
+## Install (v0.1.6)
 
 Pick the package for your system from [Releases](https://github.com/warm3snow/litebuddy/releases/latest):
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple Silicon / arm64) | `litebuddy-0.1.5-macos-arm64.dmg` |
-| macOS (Intel / x86_64) | `litebuddy-0.1.5-macos-x64.dmg` |
-| Linux (x86_64) | `litebuddy-0.1.5-linux-x64.deb` or `litebuddy-0.1.5-linux-x64.AppImage` |
-| Windows (x86_64) | `litebuddy-0.1.5-windows-x64-setup.exe` |
+| macOS (Apple Silicon / arm64) | `litebuddy-0.1.6-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litebuddy-0.1.6-macos-x64.dmg` |
+| Linux (x86_64) | `litebuddy-0.1.6-linux-x64.deb` or `litebuddy-0.1.6-linux-x64.AppImage` |
+| Windows (x86_64) | `litebuddy-0.1.6-windows-x64-setup.exe` |
 
 1. Install the package (on macOS, drag litebuddy into Applications; ad-hoc signed, so right-click → Open the first time if Gatekeeper asks).
 2. On macOS, grant **Accessibility**, **Screen Recording**, and **Notifications** in System Settings → Privacy & Security.

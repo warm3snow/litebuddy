@@ -96,12 +96,50 @@ export function createTraceBlock(trace) {
   return run;
 }
 
+const scrollStates = new WeakMap();
+const SCROLL_FOLLOW_THRESHOLD = 48;
+
+export function initChatScroll(chat) {
+  if (!chat || scrollStates.has(chat)) return;
+  const state = { pinned: true, lastTop: chat.scrollTop };
+  scrollStates.set(chat, state);
+  chat.addEventListener(
+    'scroll',
+    () => {
+      state.pinned = chat.scrollHeight - chat.scrollTop - chat.clientHeight <= SCROLL_FOLLOW_THRESHOLD;
+      state.lastTop = chat.scrollTop;
+    },
+    { passive: true }
+  );
+}
+
 export function scrollBottom(chat, smooth = true) {
+  const state = scrollStates.get(chat);
+  if (state) state.pinned = true;
   try {
     chat.scrollTo({ top: chat.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
   } catch {
     chat.scrollTop = chat.scrollHeight;
   }
+  if (state) state.lastTop = chat.scrollTop;
+}
+
+/** Keep the view pinned to the latest output only while the user is already at the bottom. */
+export function followBottom(chat) {
+  const state = scrollStates.get(chat);
+  if (!state || !state.pinned) return;
+  // Detect a user scroll (including the frame before its async scroll event) by comparing
+  // the current position with the last position we left the viewport at.
+  if (Math.abs(chat.scrollTop - state.lastTop) > 1) {
+    const gap = chat.scrollHeight - chat.scrollTop - chat.clientHeight;
+    if (gap > SCROLL_FOLLOW_THRESHOLD) {
+      state.pinned = false;
+      state.lastTop = chat.scrollTop;
+      return;
+    }
+  }
+  chat.scrollTop = chat.scrollHeight;
+  state.lastTop = chat.scrollTop;
 }
 
 function attIcon(a) {
@@ -185,7 +223,7 @@ export function appendCommandCard(chat, spec = {}) {
     });
   }
   chat.append(card);
-  scrollBottom(chat);
+  scrollBottom(chat, false);
   return card;
 }
 
@@ -194,7 +232,7 @@ export function appendSystem(chat, text, isError = false) {
   node.className = 'sys-msg' + (isError ? ' error' : '');
   node.textContent = text;
   chat.append(node);
-  scrollBottom(chat);
+  followBottom(chat);
   return node;
 }
 
@@ -460,6 +498,7 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
     streamTimer = null;
     if (!streamEl) return;
     streamEl.innerHTML = mdToHtml(streamRaw);
+    followBottom(chat);
   }
 
   function ensureAnswer() {
@@ -539,6 +578,7 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
       lastHtml = html || '';
       const a = ensureAnswer();
       a.innerHTML = lastHtml;
+      followBottom(chat);
     },
     addSteerMessage(text, atts = []) {
       endThinking();
@@ -563,7 +603,7 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
     },
     addApprovalCard(card) {
       approvalSlot.append(card);
-      scrollBottom(chat);
+      followBottom(chat);
     },
     setLiveFrame(frame) {
       let live = answerSlot.querySelector('.live');
@@ -608,7 +648,7 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
       live.querySelector('.live-tag').textContent =
         frame.kind === 'screen' ? 'screen · live' : interactive ? 'browser · login' : 'browser · live';
       applyLiveFrame(live, frame.dataUrl);
-      if (!interactive || created || toggled) scrollBottom(chat);
+      if (!interactive || created || toggled) followBottom(chat);
     },
     finish({ ok, durationMs, error, steps }) {
       endThinking();
@@ -734,20 +774,31 @@ export function renderArtifactList(container, items, handlers = {}) {
   box.className = 'artifacts';
   for (const a of list) {
     const kind = a.kind || 'other';
-    const label = ART_LABELS[kind] || ART_LABELS.other;
     const size = fmtSize(a.size);
     const when = fmtWhen(a.mtimeMs);
     const name = a.name || String(a.path).split('/').pop();
+    const ext = String(name).includes('.') ? String(name).split('.').pop().toUpperCase() : '';
+    const badge = /^[A-Z0-9]{1,4}$/.test(ext)
+      ? ext
+      : kind === 'other'
+        ? 'FILE'
+        : kind === 'slide'
+          ? 'PPT'
+          : kind === 'sheet'
+            ? 'XLS'
+            : kind === 'archive'
+              ? 'ZIP'
+              : kind.toUpperCase().slice(0, 4);
     const card = document.createElement('div');
     card.className = 'artifact-card';
     card.dataset.path = a.path;
     card.setAttribute('role', 'button');
     card.tabIndex = 0;
     card.title = `Open ${name}`;
-    card.innerHTML = `<span class="art-badge kind-${esc(kind)}">${esc(kind === 'other' ? 'FILE' : kind === 'slide' ? 'PPT' : kind === 'sheet' ? 'XLS' : kind === 'archive' ? 'ZIP' : kind.toUpperCase().slice(0, 4))}</span>
+    card.innerHTML = `<span class="art-badge kind-${esc(kind)}">${esc(badge)}</span>
       <div class="art-main">
         <div class="art-name">${esc(name)}</div>
-        <div class="art-meta">${esc([label, size, when].filter(Boolean).join(' · '))}</div>
+        <div class="art-meta">${esc([size, when].filter(Boolean).join(' · '))}</div>
       </div>
       <button class="art-download" type="button" title="Download ${esc(name)}" aria-label="Download ${esc(name)}">${DOWNLOAD_ICON}</button>`;
     const open = () => handlers.open?.(a);

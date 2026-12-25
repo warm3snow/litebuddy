@@ -51,14 +51,13 @@
           <svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
         </div>
         <span class="brand" data-tauri-drag-region>LiteBuddy</span>
-        <span class="brand-sub" data-tauri-drag-region>v0.1.5</span>
+        <span class="brand-sub" data-tauri-drag-region>v0.1.6</span>
         <div class="top-spacer" data-tauri-drag-region></div>
         <button class="chip" id="providerChip" type="button" title="Select Agent · click to switch">
           <span class="live-dot" id="providerDot"></span><span id="providerChipLabel">codebuddy</span>
         </button>
-        <button class="chip art-chip" id="artifactsBtn" type="button" title="Session artifacts (⌥⇧A)" aria-haspopup="true">
+        <button class="chip art-chip" id="artifactsBtn" type="button" title="Session files (⌥⇧A)" aria-label="Session files (⌥⇧A)" aria-haspopup="true">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-          <span class="art-label">Files</span>
           <span class="art-count" id="artifactsCount" hidden></span>
         </button>
         <button class="icon-btn mem-btn" id="memoryBtn" type="button" title="Long-term memory" aria-haspopup="true">
@@ -122,14 +121,14 @@
 
         <div class="provider-pop" id="providerPop" role="menu" aria-label="Agent"></div>
 
-        <div class="memory-pop artifacts-pop" id="artifactsPop" role="dialog" aria-label="Session artifacts">
+        <div class="memory-pop artifacts-pop" id="artifactsPop" role="dialog" aria-label="Session files">
           <div class="mp-head">
-            <span class="mp-title">Session artifacts</span>
+            <span class="mp-title">Files</span>
+            <span class="art-pop-count" id="artifactsPopCount" hidden></span>
             <button class="mp-close" id="artifactsClose" type="button" title="Close">×</button>
           </div>
-          <div class="mp-hint">Files created or modified in this session. Each file is listed once with its latest version.</div>
           <div id="artifactsList"></div>
-          <div class="mp-empty" id="artifactsEmpty">No artifacts in this session yet.</div>
+          <div class="mp-empty" id="artifactsEmpty">No files in this session yet.</div>
         </div>
 
         <div class="memory-pop" id="memoryPop" role="dialog" aria-label="Long-term memory">

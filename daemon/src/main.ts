@@ -251,6 +251,9 @@ server = startServer({
         }
         break;
       }
+      case 'session.queue.remove':
+        sessions.removeQueued(msg.sessionId, msg.id);
+        break;
       case 'session.clear': {
         const s = store.get(msg.sessionId);
         if (!s) {
