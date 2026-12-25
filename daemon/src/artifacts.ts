@@ -122,6 +122,44 @@ interface CollectArtifactsOptions {
   limit?: number;
 }
 
+/** Snapshot existing files under the session outputs directory (real path -> mtime:size) before a run. */
+export function snapshotOutputFiles(dir?: string): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!dir || !existsSync(dir)) return out;
+  const files: Array<{ path: string; mtime: number }> = [];
+  collectFiles(dir, files);
+  for (const f of files) {
+    try {
+      const real = realpathSync(f.path);
+      const st = statSync(real);
+      out.set(real, `${st.mtimeMs}:${st.size}`);
+    } catch {
+      /* ignore inaccessible files */
+    }
+  }
+  return out;
+}
+
+interface CollectTurnArtifactsOptions extends CollectArtifactsOptions {
+  before: Map<string, string>;
+}
+
+/** Artifacts created or modified during the current run (not left over from earlier turns). */
+export function collectTurnArtifacts(opts: CollectTurnArtifactsOptions): Artifact[] {
+  const all = collectArtifacts(opts);
+  const items: Artifact[] = [];
+  for (const a of all) {
+    try {
+      const st = statSync(a.path);
+      if (opts.before.get(a.path) === `${st.mtimeMs}:${st.size}`) continue;
+      items.push(a);
+    } catch {
+      /* file vanished; skip */
+    }
+  }
+  return items;
+}
+
 /**
  * Collect artifacts for this conversation:
  * 1) files under the session outputs directory (recursive, newest first);

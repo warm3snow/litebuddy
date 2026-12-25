@@ -14,10 +14,10 @@ import { DreamRunner, memoryStateFor } from './dream';
 import { loadConfig, saveConfig } from './config';
 import { appendAudit } from './store';
 import { writeMcpConfig } from './mcp-config';
-import { writeGeminiSessionConfig, writeSessionHookConfig } from './hook-configs';
+import { writeGeminiSessionConfig, writePiSessionConfig, writeSessionHookConfig } from './hook-configs';
 import { appendTraceSignal } from './trace';
 import { BrowserSession, buildBrowserTools } from './tools/browser';
-import type { Artifact, ClientMsg, ProviderDetect, ServerMsg, SessionSummary } from './protocol';
+import type { Artifact, ClientMsg, ProviderDetect, RunTrace, ServerMsg, SessionSummary } from './protocol';
 
 function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -112,6 +112,13 @@ const sessions = new SessionManager({
       }
     }
     if (provider === 'codex') return '';
+    if (provider === 'pi') {
+      try {
+        return writePiSessionConfig({ sessionId, daemonUrl: hookUrl, token }).extensionPath;
+      } catch {
+        return '';
+      }
+    }
     const p = getProvider(provider);
     if (!p || p.transport === 'acp') return '';
     try {
@@ -157,14 +164,33 @@ function sessionSummaries(): SessionSummary[] {
 }
 
 function sessionHistoryMsg(sessionId: string): ServerMsg {
-  const msgs = store.messages(sessionId).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt, ...(m.trace ? { trace: m.trace } : {}) }));
-  let artifacts: Artifact[] = [];
-  try {
-    artifacts = collectArtifacts({ sessionId, texts: msgs.map((m) => m.content) });
-  } catch {
-    artifacts = [];
+  const msgs: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace; artifacts?: Artifact[] }> = store
+    .messages(sessionId)
+    .map((m) => ({
+      role: m.role,
+      content: m.content,
+      createdAt: m.createdAt,
+      ...(m.trace ? { trace: m.trace } : {}),
+      ...(m.artifacts && m.artifacts.length ? { artifacts: m.artifacts } : {}),
+    }));
+  // Legacy sessions (stored before per-message artifacts): attach collected outputs to the last assistant message once.
+  if (!msgs.some((m) => m.artifacts?.length)) {
+    try {
+      const legacy = collectArtifacts({ sessionId, texts: msgs.map((m) => m.content) });
+      if (legacy.length) {
+        for (let i = msgs.length - 1; i >= 0; i--) {
+          if (msgs[i].role === 'assistant') {
+            msgs[i].artifacts = legacy;
+            store.setLastAssistantArtifacts(sessionId, legacy);
+            break;
+          }
+        }
+      }
+    } catch {
+      /* ignore collection failure */
+    }
   }
-  return { type: 'session.messages', sessionId, messages: msgs, artifacts };
+  return { type: 'session.messages', sessionId, messages: msgs };
 }
 
 server = startServer({
@@ -233,6 +259,21 @@ server = startServer({
         } else {
           if (loadConfig().trace) appendTraceSignal({ kind: 'rewind', sessionId: s.id, beforeUserIndex: msg.beforeUserIndex });
           server?.send(ws, sessionHistoryMsg(s.id));
+        }
+        break;
+      }
+      case 'session.clear': {
+        const s = store.get(msg.sessionId);
+        if (!s) {
+          server?.send(ws, { type: 'error', code: 'session_not_found', message: 'Session not found' });
+        } else if (sessions.isRunning(s.id)) {
+          server?.send(ws, { type: 'error', code: 'clear_busy', message: 'Stop the running task before clearing.' });
+        } else {
+          sessions.cancel(s.id);
+          store.clear(s.id);
+          server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: false, runState: 'idle' });
+          server?.send(ws, sessionHistoryMsg(s.id));
+          broadcast({ type: 'sessions.state', sessions: sessionSummaries() });
         }
         break;
       }

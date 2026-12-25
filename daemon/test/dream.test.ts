@@ -122,16 +122,15 @@ describe('Dream', () => {
     expect(p.memory.list()).toHaveLength(1);
     expect(readFileSync(p.logFile, 'utf8')).toContain('skipped full 1');
 
-    // Same approval topic must appear twice to be distilled
-    p.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: 'User allowed terminal command: ls' });
-    p.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: 'User allowed terminal command: pwd' });
+    // Approval records never enter long-term memory, even when the same topic repeats
     const p2 = tempPaths();
     p2.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: 'User allowed terminal command: ls' });
     p2.decisions.append({ source: 'approval', topic: 'approval-bash', category: 'decision', decision: 'User allowed terminal command: pwd' });
     const repeated = runDream({ memory: p2.memory, decisions: p2.decisions, stateFile: p2.stateFile, logFile: p2.logFile, now: new Date(2026, 11, 24, 3, 0, 0) });
-    expect(repeated.summary.skippedOneOff).toBe(0);
-    expect(repeated.summary.added).toBe(1);
-    expect(p2.memory.list()[0].text).toContain('pwd');
+    expect(repeated.summary).toMatchObject({ topics: 0, added: 0, updated: 0, skippedOneOff: 1 });
+    expect(p2.memory.list()).toHaveLength(0);
+    expect(readFileSync(p2.memoryFile, 'utf8')).not.toContain('pwd');
+    expect(readFileSync(p2.memoryFile, 'utf8')).toContain('One line per fact, newest first.');
   });
 
   test('DreamRunner catches up on decisions before 03:00 on startup', () => {

@@ -4,7 +4,7 @@ const COMMANDS = {
   trace: { usage: '/trace [on|off]', desc: 'Record run trajectories for model post-training (default off)' },
   stop: { usage: '/stop', desc: 'Stop the currently running task' },
   undo: { usage: '/undo', desc: 'Rewind the conversation to before the last message' },
-  clear: { usage: '/clear', desc: 'Clear the conversation and start a new chat' },
+  clear: { usage: '/clear', desc: 'Clear the conversation context' },
 };
 
 export const SLASH_COMMANDS = Object.entries(COMMANDS).map(([name, c]) => ({ name, ...c }));
@@ -93,8 +93,7 @@ export function runSlashCommand(cmd, ctx) {
       return true;
     }
     case 'clear': {
-      ctx.startNewChat();
-      ctx.appendSystem('Chat cleared. Started a new chat.');
+      ctx.clearConversation();
       return true;
     }
     case 'model': {

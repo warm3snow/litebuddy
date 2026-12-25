@@ -6,7 +6,7 @@ export function createStore() {
     selectedModels: {},
     providers: [],
     config: { appearance: 'system', defaultProvider: 'codebuddy' },
-    memory: { soul: '', entries: [], lastDream: null, pendingDecisions: 0 },
+    memory: { soul: '', lastDream: null, pendingDecisions: 0 },
     running: false,
   };
   return { state };

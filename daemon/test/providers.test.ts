@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { claudeProvider } from '../src/providers/claude';
 import { codexProvider } from '../src/providers/codex';
 import { geminiProvider } from '../src/providers/gemini';
+import { piProvider } from '../src/providers/pi';
 import { getProvider, listProviders } from '../src/providers/registry';
 import { writeMcpConfig } from '../src/mcp-config';
-import { writeGeminiSessionConfig } from '../src/hook-configs';
+import { writeGeminiSessionConfig, writePiSessionConfig } from '../src/hook-configs';
 import type { AgentProvider, TurnContext } from '../src/providers/types';
 
 const FIXTURES = join(import.meta.dir, '..', 'fixtures');
@@ -68,11 +69,14 @@ describe('provider registry', () => {
         'omp',
         'muse',
         'mimo',
+        'pi',
       ])
     );
     expect(getProvider('claude')).toBe(claudeProvider);
     expect(getProvider('codex')).toBe(codexProvider);
     expect(getProvider('gemini')).toBe(geminiProvider);
+    expect(getProvider('pi')).toBe(piProvider);
+    expect(piProvider.transport).toBeUndefined();
     expect(getProvider('opencode')?.transport).toBe('acp');
   });
 });
@@ -219,6 +223,69 @@ describe('gemini provider', () => {
     expect(geminiProvider.toolKind('web_fetch')).toBe('web');
     expect(geminiProvider.toolKind('mcp__litebuddy__browser_open')).toBe('browser');
     expect(geminiProvider.encodeHookDecision('deny', 'Nope')).toEqual({ decision: 'deny', reason: 'Nope' });
+  });
+});
+
+describe('pi provider', () => {
+  test('buildTurn uses json mode, session-id, extension, system prompt and model', () => {
+    const first = piProvider.buildTurn(
+      ctx({ settingsPath: '/tmp/lb/pi-sid/extension.ts', model: 'deepseek/deepseek-flash', extraArgs: ['--thinking', 'high'] })
+    );
+    expect(first.cmd[0]).toMatch(/pi$/);
+    expect(first.cmd).toEqual(expect.arrayContaining(['--mode', 'json', '--session-id', 'sid-1', '--extension', '/tmp/lb/pi-sid/extension.ts']));
+    expect(first.cmd).toEqual(expect.arrayContaining(['--append-system-prompt', 'sys', '--model', 'deepseek/deepseek-flash', '--thinking', 'high']));
+    expect(first.cmd.at(-2)).toBe('--');
+    expect(first.cmd.at(-1)).toContain('hello');
+    const second = piProvider.buildTurn(ctx({ round: 1, sessionId: 'native-pi-1' }));
+    expect(second.cmd).toEqual(expect.arrayContaining(['--session-id', 'native-pi-1']));
+    expect(piProvider.resumeArg('native-pi-1')).toEqual(['--session-id', 'native-pi-1']);
+  });
+
+  test('parses fixture: session init, thinking, text deltas, tool step and run end', () => {
+    const ev = parseFile(piProvider, 'pi/basic-tool.jsonl');
+    expect(piProvider.sessionIdOf(ev)).toBe('pi-session-1');
+    expect(ev.some((e) => e.type === 'thinking.start')).toBe(true);
+    expect(ev.some((e) => e.type === 'thinking.delta' && e.text === 'need to read')).toBe(true);
+    expect(ev.some((e) => e.type === 'thinking.end')).toBe(true);
+    expect(ev.some((e) => e.type === 'text.delta' && e.text === 'Let me read the file.')).toBe(true);
+    const start = ev.find((e) => e.type === 'step.start');
+    expect(start).toMatchObject({ code: 'fs', meta: 'read' });
+    const upd = ev.find((e) => e.type === 'step.update');
+    expect(upd).toMatchObject({ status: 'done', meta: 'file body' });
+    if (start?.type === 'step.start' && upd?.type === 'step.update') expect(upd.id).toBe(start.id);
+    expect(ev.some((e) => e.type === 'text.done' && e.html.includes('LITEBUDDY_FIXTURE_OK'))).toBe(true);
+    expect(ev.at(-1)).toMatchObject({ type: 'run.end', ok: true });
+  });
+
+  test('maps tool kinds and failed message events', () => {
+    expect(piProvider.toolKind('bash')).toBe('shell');
+    expect(piProvider.toolKind('write')).toBe('fsWrite');
+    expect(piProvider.toolKind('edit')).toBe('fsWrite');
+    expect(piProvider.toolKind('find')).toBe('fsRead');
+    expect(piProvider.toolKind('mcp__litebuddy__browser_open')).toBe('browser');
+    expect(piProvider.encodeHookDecision('deny', 'Nope')).toEqual({ block: true, reason: 'Nope' });
+    const err = piProvider.parseLine(
+      JSON.stringify({ type: 'message_end', message: { role: 'assistant', content: [], stopReason: 'error', errorMessage: 'bad key' } })
+    );
+    expect(err).toEqual([{ type: 'run.end', ok: false, error: 'bad key' }]);
+    const failedTool = piProvider.parseLine(
+      JSON.stringify({ type: 'tool_execution_end', toolCallId: 'c1', toolName: 'bash', result: { content: [{ type: 'text', text: 'boom' }] }, isError: true })
+    );
+    expect(failedTool[0]).toMatchObject({ type: 'step.update', id: 'c1', status: 'error' });
+  });
+});
+
+describe('writePiSessionConfig', () => {
+  test('generates an extension that registers the litebuddy MCP server and authorizes tool calls', () => {
+    const home = mkdtempSync(join(tmpdir(), 'lb-pi-'));
+    process.env.LITEBUDDY_HOME = home;
+    const res = writePiSessionConfig({ sessionId: 'sess-pi', daemonUrl: 'http://127.0.0.1:7777', token: 'tok' });
+    expect(res.extensionPath).toContain('pi-sess-pi.ts');
+    const src = readFileSync(res.extensionPath, 'utf8');
+    expect(src).toContain("pi.registerMcpServer('litebuddy'");
+    expect(src).toContain('http://127.0.0.1:7777/mcp/authorize');
+    expect(src).toContain('LITEBUDDY_PROVIDER');
+    expect(src).toContain("provider: 'pi'");
   });
 });
 

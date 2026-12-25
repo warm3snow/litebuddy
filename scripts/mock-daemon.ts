@@ -29,8 +29,7 @@ let config: Config = {
   sessionsHotkey: 'Alt+Shift+L',
 };
 const sessions: SessionSummary[] = [];
-const sessionMessages = new Map<string, Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }>>();
-const sessionArtifacts = new Map<string, Artifact[]>();
+const sessionMessages = new Map<string, Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace; artifacts?: Artifact[] }>>();
 function messagesFor(sid: string) {
   let list = sessionMessages.get(sid);
   if (!list) {
@@ -80,16 +79,30 @@ const srv = startServer({
         const i = sessions.findIndex((s) => s.id === msg.id);
         if (i >= 0) sessions.splice(i, 1);
         sessionMessages.delete(msg.id);
-        sessionArtifacts.delete(msg.id);
         srv.broadcast({ type: 'sessions.state', sessions });
         break;
       }
       case 'session.delete_all':
         sessions.length = 0;
         sessionMessages.clear();
-        sessionArtifacts.clear();
         srv.broadcast({ type: 'sessions.state', sessions });
         break;
+      case 'session.clear': {
+        const s = sessions.find((x) => x.id === msg.sessionId);
+        if (!s) {
+          srv.send(ws, { type: 'error', code: 'session_not_found', message: 'Session not found' });
+          break;
+        }
+        if (s.running) {
+          srv.send(ws, { type: 'error', code: 'clear_busy', message: 'Stop the running task before clearing.' });
+          break;
+        }
+        sessionMessages.set(s.id, []);
+        srv.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: false, runState: 'idle' });
+        srv.send(ws, { type: 'session.messages', sessionId: s.id, messages: [] });
+        srv.broadcast({ type: 'sessions.state', sessions });
+        break;
+      }
       case 'session.resume': {
         const s = sessions.find((x) => x.id === msg.id);
         if (!s) {
@@ -100,7 +113,6 @@ const srv = startServer({
             type: 'session.messages',
             sessionId: s.id,
             messages: messagesFor(s.id),
-            artifacts: sessionArtifacts.get(s.id) || [],
           });
         }
         break;
@@ -147,8 +159,7 @@ const srv = startServer({
           break;
         }
         list.splice(cut);
-        sessionArtifacts.delete(msg.sessionId);
-        srv.send(ws, { type: 'session.messages', sessionId: msg.sessionId, messages: list, artifacts: [] });
+        srv.send(ws, { type: 'session.messages', sessionId: msg.sessionId, messages: list });
         break;
       }
       case 'run.cancel': {
@@ -160,7 +171,7 @@ const srv = startServer({
           s.running = false;
           messagesFor(s.id).push({ role: 'assistant', content: 'Cancelled', createdAt: Date.now() });
         }
-        srv.broadcast({ type: 'step.update', id: `slow-${msg.sessionId}`, status: 'error', meta: 'Cancelled' });
+        srv.broadcast({ type: 'step.update', sessionId: msg.sessionId, id: `slow-${msg.sessionId}`, status: 'error', meta: 'Cancelled' });
         srv.broadcast({ type: 'run.end', sessionId: msg.sessionId, ok: false, durationMs: 300, steps: 1, error: 'Cancelled' });
         if (s) {
           srv.broadcast({ type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: false, runState: 'idle' });
@@ -192,11 +203,18 @@ const srv = startServer({
   },
 });
 
-function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assistantContent = '', trace?: RunTrace) {
-  const artifacts = sessionArtifacts.get(sid) || [];
-  if (artifacts.length) srv.broadcast({ type: 'artifacts', sessionId: sid, items: artifacts });
+function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assistantContent = '', trace?: RunTrace, turnArtifacts: Artifact[] = []) {
+  if (turnArtifacts.length) srv.broadcast({ type: 'artifacts', sessionId: sid, items: turnArtifacts });
   srv.broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: trace?.durationMs ?? 1200, steps });
-  if (assistantContent) messagesFor(sid).push({ role: 'assistant', content: assistantContent, createdAt: Date.now(), ...(trace ? { trace } : {}) });
+  if (assistantContent) {
+    messagesFor(sid).push({
+      role: 'assistant',
+      content: assistantContent,
+      createdAt: Date.now(),
+      ...(trace ? { trace } : {}),
+      ...(turnArtifacts.length ? { artifacts: turnArtifacts } : {}),
+    });
+  }
   const s = sessions.find((x) => x.id === sid);
   srv.broadcast({ type: 'notify', kind: 'done', sessionId: sid, taskTitle: s?.title || '', title: 'Task complete', body: `Completed ${steps} steps` });
   if (s) s.running = false;
@@ -204,37 +222,38 @@ function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assista
 }
 
 async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.send' }>) {
-  const sid = msg.sessionId ?? `s-${Date.now()}`;
+  const sid = msg.sessionId ?? `s-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   if (!msg.sessionId) {
     sessions.unshift({ id: sid, provider: msg.provider ?? 'codebuddy', title: msg.text.slice(0, 24) || 'New chat', running: true, createdAt: Date.now() });
   }
   const provider = msg.provider ?? sessions.find((s) => s.id === sid)?.provider ?? 'codebuddy';
   messagesFor(sid).push({ role: 'user', content: msg.text, createdAt: Date.now() });
+  let turnArtifacts: Artifact[] = [];
   if (/generate.*(file|report)|artifact/i.test(msg.text)) {
     const home = process.env.HOME || '/Users/demo';
-    sessionArtifacts.set(sid, [
+    turnArtifacts = [
       { path: `${home}/.litebuddy/outputs/${sid}/quarterly-report.md`, name: 'quarterly-report.md', kind: 'doc', size: 2048 },
       { path: `${home}/.litebuddy/outputs/${sid}/chart.png`, name: 'chart.png', kind: 'image', size: 4096 },
-    ]);
+    ];
   }
   srv.broadcast({ type: 'run.start', sessionId: sid, provider });
 
   if (/slow task/i.test(msg.text)) {
     const control = { cancelled: false };
     runningChats.set(sid, control);
-    srv.broadcast({ type: 'step.start', id: `slow-${sid}`, code: 'think', title: 'Working on slow task', meta: 'slow', detail: 'Long running step' });
+    srv.broadcast({ type: 'step.start', sessionId: sid, id: `slow-${sid}`, code: 'think', title: 'Working on slow task', meta: 'slow', detail: 'Long running step' });
     const until = Date.now() + 15000;
     while (!control.cancelled && Date.now() < until) await sleep(20);
     runningChats.delete(sid);
     if (control.cancelled) return;
-    srv.broadcast({ type: 'step.update', id: `slow-${sid}`, status: 'done', meta: 'Done' });
-    srv.broadcast({ type: 'text.done', html: '<p>Slow task finished.</p>' });
+    srv.broadcast({ type: 'step.update', sessionId: sid, id: `slow-${sid}`, status: 'done', meta: 'Done' });
+    srv.broadcast({ type: 'text.done', sessionId: sid, html: '<p>Slow task finished.</p>' });
     finish(ws, sid, 1, true, '<p>Slow task finished.</p>');
     return;
   }
 
   if (/dream|distill/i.test(msg.text)) {
-    srv.broadcast({ type: 'step.start', id: `dream-${sid}`, code: 'think', title: 'Dream memory consolidation', meta: 'dream', detail: `Processing ${pendingDecisions.length} decisions` });
+    srv.broadcast({ type: 'step.start', sessionId: sid, id: `dream-${sid}`, code: 'think', title: 'Dream memory consolidation', meta: 'dream', detail: `Processing ${pendingDecisions.length} decisions` });
     await sleep(100);
     let added = 0;
     const seenTopics = new Set<string>();
@@ -258,28 +277,28 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
       skippedOneOff: 0,
     };
     srv.broadcast(memoryState());
-    srv.broadcast({ type: 'step.update', id: `dream-${sid}`, status: 'done', meta: `Added ${added}` });
-    srv.broadcast({ type: 'text.done', html: `<p>Dream complete: added ${added} memories.</p>` });
+    srv.broadcast({ type: 'step.update', sessionId: sid, id: `dream-${sid}`, status: 'done', meta: `Added ${added}` });
+    srv.broadcast({ type: 'text.done', sessionId: sid, html: `<p>Dream complete: added ${added} memories.</p>` });
     finish(ws, sid, 1, true, `<p>Dream complete: added ${added} memories.</p>`);
     return;
   }
 
   if (/decide|decision|remember|paragraph/i.test(msg.text)) {
     const fact = msg.text.replace(/[,.]?\s*(final decision|decided)\.?.*$/i, '').trim() || msg.text;
-    srv.broadcast({ type: 'step.start', id: `m1-${sid}`, code: 'think', title: 'Record user decision', meta: 'decision_record', detail: fact });
+    srv.broadcast({ type: 'step.start', sessionId: sid, id: `m1-${sid}`, code: 'think', title: 'Record user decision', meta: 'decision_record', detail: fact });
     await sleep(100);
     pendingDecisions.push({ topic: `decision-${pendingDecisions.length + 1}`, category: 'preference', decision: fact });
     srv.broadcast(memoryState());
-    srv.broadcast({ type: 'step.update', id: `m1-${sid}`, status: 'done', meta: 'Written to decision log' });
-    srv.broadcast({ type: 'text.done', html: `<p>Recorded this decision: <strong>${fact}</strong>. Tonight's 03:00 Dream will distill it into long-term memory.</p>` });
+    srv.broadcast({ type: 'step.update', sessionId: sid, id: `m1-${sid}`, status: 'done', meta: 'Written to decision log' });
+    srv.broadcast({ type: 'text.done', sessionId: sid, html: `<p>Recorded this decision: <strong>${fact}</strong>. Tonight's 03:00 Dream will distill it into long-term memory.</p>` });
     finish(ws, sid, 1, true, `<p>Recorded this decision: <strong>${fact}</strong>. Tonight's 03:00 Dream will distill it into long-term memory.</p>`);
     return;
   }
 
   if (/delete/i.test(msg.text)) {
-    srv.broadcast({ type: 'step.start', id: `s1-${sid}`, code: 'sh', title: 'Run command', meta: 'Bash', detail: 'rm -rf ~/Downloads/old.dmg' });
+    srv.broadcast({ type: 'step.start', sessionId: sid, id: `s1-${sid}`, code: 'sh', title: 'Run command', meta: 'Bash', detail: 'rm -rf ~/Downloads/old.dmg' });
     await sleep(120);
-    srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'waiting', meta: 'Waiting for confirmation' });
+    srv.broadcast({ type: 'step.update', sessionId: sid, id: `s1-${sid}`, status: 'waiting', meta: 'Waiting for confirmation' });
     const id = `ap-${Date.now()}`;
     const request = {
       type: 'approval.request' as const,
@@ -305,25 +324,25 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     const action = await new Promise<'allow' | 'deny'>((resolve) => pending.set(id, resolve));
     srv.broadcast({ type: 'approval.resolved', id, action });
     if (action === 'allow') {
-      srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'done', meta: 'Executed · freed 412 MB' });
-      srv.broadcast({ type: 'text.done', html: '<p>Deleted the old installer in <strong>~/Downloads</strong>, freeing 412 MB.</p>' });
+      srv.broadcast({ type: 'step.update', sessionId: sid, id: `s1-${sid}`, status: 'done', meta: 'Executed · freed 412 MB' });
+      srv.broadcast({ type: 'text.done', sessionId: sid, html: '<p>Deleted the old installer in <strong>~/Downloads</strong>, freeing 412 MB.</p>' });
       finish(ws, sid, 1, true, '<p>Deleted the old installer in <strong>~/Downloads</strong>, freeing 412 MB.</p>');
     } else {
-      srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'denied', meta: 'Denied · not executed' });
-      srv.broadcast({ type: 'text.done', html: '<p>Okay, skipped deleting the old installer; no files were removed.</p>' });
+      srv.broadcast({ type: 'step.update', sessionId: sid, id: `s1-${sid}`, status: 'denied', meta: 'Denied · not executed' });
+      srv.broadcast({ type: 'text.done', sessionId: sid, html: '<p>Okay, skipped deleting the old installer; no files were removed.</p>' });
       finish(ws, sid, 1, true, '<p>Okay, skipped deleting the old installer; no files were removed.</p>');
     }
     return;
   }
 
-  srv.broadcast({ type: 'thinking.start' });
-  srv.broadcast({ type: 'thinking.delta', text: 'Open Notes, then create a todo for today.' });
+  srv.broadcast({ type: 'thinking.start', sessionId: sid });
+  srv.broadcast({ type: 'thinking.delta', sessionId: sid, text: 'Open Notes, then create a todo for today.' });
   await sleep(80);
-  srv.broadcast({ type: 'thinking.end' });
-  srv.broadcast({ type: 'step.start', id: `s1-${sid}`, code: 'fs', title: 'Read file', meta: 'Read', detail: '/tmp/x' });
+  srv.broadcast({ type: 'thinking.end', sessionId: sid });
+  srv.broadcast({ type: 'step.start', sessionId: sid, id: `s1-${sid}`, code: 'fs', title: 'Read file', meta: 'Read', detail: '/tmp/x' });
   await sleep(120);
-  srv.broadcast({ type: 'step.update', id: `s1-${sid}`, status: 'done', meta: 'ok' });
-  srv.broadcast({ type: 'step.start', id: `s2-${sid}`, code: 'cpu', title: 'Open Notes and create a todo', meta: 'computer_use' });
+  srv.broadcast({ type: 'step.update', sessionId: sid, id: `s1-${sid}`, status: 'done', meta: 'ok' });
+  srv.broadcast({ type: 'step.start', sessionId: sid, id: `s2-${sid}`, code: 'cpu', title: 'Open Notes and create a todo', meta: 'computer_use' });
   await sleep(120);
   srv.broadcast({
     type: 'live.frame',
@@ -331,9 +350,9 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     caption: 'notes.app/today-todo',
   });
-  srv.broadcast({ type: 'step.update', id: `s2-${sid}`, status: 'done', meta: 'Done' });
+  srv.broadcast({ type: 'step.update', sessionId: sid, id: `s2-${sid}`, status: 'done', meta: 'Done' });
   await sleep(100);
-  srv.broadcast({ type: 'text.done', html: '<p>Done as requested.</p><ul><li>1 todo added to Notes</li></ul>' });
+  srv.broadcast({ type: 'text.done', sessionId: sid, html: '<p>Done as requested.</p><ul><li>1 todo added to Notes</li></ul>' });
   const trace: RunTrace = {
     durationMs: 1200,
     ok: true,
@@ -343,7 +362,7 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
       { kind: 'tool', id: `s2-${sid}`, code: 'cpu', title: 'Open Notes and create a todo', meta: 'Done', detail: '', status: 'done', durationMs: 120 },
     ],
   };
-  finish(ws, sid, 2, true, '<p>Done as requested.</p><ul><li>1 todo added to Notes</li></ul>', trace);
+  finish(ws, sid, 2, true, '<p>Done as requested.</p><ul><li>1 todo added to Notes</li></ul>', trace, turnArtifacts);
 }
 
 process.stdout.write(`MOCK_WS=${srv.url}?token=${token}\n`);

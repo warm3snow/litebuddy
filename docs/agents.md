@@ -7,7 +7,7 @@ There are two integration paths:
 - **Native streaming providers** — built-in JSON/stream parsers with hooks, MCP config, and resume support.
 - **ACP agents** — one generic [Agent Client Protocol](https://agentclientprotocol.com/) bridge. The agent runs in its own ACP stdio mode, litebuddy speaks JSON-RPC to it, and tool permission requests are routed back through litebuddy's policy and confirmation UI.
 
-**24 agents are preconfigured.** litebuddy auto-detects installed CLIs, lists ready agents first in the top-bar picker, and lets you switch agent or model without starting a new chat. When you switch agents mid-conversation, the existing session is kept and its history is replayed to the new agent.
+**25 agents are preconfigured.** litebuddy auto-detects installed CLIs, lists ready agents first in the top-bar picker, and lets you switch agent or model without starting a new chat. When you switch agents mid-conversation, the existing session is kept and its history is replayed to the new agent.
 
 ![Agent picker](../site/screenshots/agents.png)
 
@@ -19,6 +19,7 @@ There are two integration paths:
 | [Claude Code](https://docs.anthropic.com/claude/docs/claude-code) | `claude` | Native stream-json, partial messages, hooks, resume |
 | [Codex](https://github.com/openai/codex) | `codex` | `codex exec --json`, MCP overrides, resume |
 | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | `gemini` | `stream-json`, managed settings, hooks, resume |
+| [Pi](https://pi.dev) | `pi` | `--mode json`, generated extension for MCP tools and policy approvals, resume |
 
 ## ACP agents
 

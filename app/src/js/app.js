@@ -40,9 +40,11 @@ let mode = 'panel';
 const pendingApprovals = new Map();
 const pendingApprovalReqs = new Map();
 let pendingNavApprovalId = null;
+let pendingNewSession = false;
 let stopRequested = false;
 let rewindPending = false;
 let rewindPendingText = null;
+let clearPending = false;
 
 function providerReady(p) {
   return Boolean(p && p.installed && p.loggedIn !== false);
@@ -275,6 +277,64 @@ function modelLabel(providerId) {
   return model ? `${providerId} · ${model}` : `${providerId} · default`;
 }
 
+function findSession(id) {
+  return (store.state.sessions || []).find((s) => s.id === id) || null;
+}
+
+function activeSessionRunning() {
+  if (!activeSessionId) return pendingNewSession;
+  return Boolean(findSession(activeSessionId)?.running);
+}
+
+function syncComposerBusy() {
+  composer.setBusy(activeSessionRunning());
+}
+
+function markSessionRunning(id, running, info = {}) {
+  let s = findSession(id);
+  if (!s) {
+    s = {
+      id,
+      provider: info.provider || currentProviderId(),
+      title: info.title || '',
+      running: Boolean(running),
+      runState: running ? 'running' : 'idle',
+      createdAt: Date.now(),
+    };
+    store.state.sessions.unshift(s);
+  } else {
+    s.running = Boolean(running);
+    if (running) s.runState = 'running';
+  }
+  if (id === activeSessionId) syncComposerBusy();
+}
+
+function activeProviderLabel() {
+  const s = findSession(activeSessionId);
+  return modelLabel(s?.provider || currentProviderId());
+}
+
+function ensureActiveAgent(model = '') {
+  if (!currentAgent) {
+    currentAgent = createAgentMessage(chat, { model: model || activeProviderLabel(), artifactHandlers, liveControl });
+  } else if (model) {
+    currentAgent.setModel(model);
+  }
+  return currentAgent;
+}
+
+function adoptPendingSession(id) {
+  if (activeSessionId || !pendingNewSession) return false;
+  pendingNewSession = false;
+  activeSessionId = id;
+  store.state.activeSessionId = id;
+  rewindPending = false;
+  rewindPendingText = null;
+  renderSessions();
+  syncComposerBusy();
+  return true;
+}
+
 async function openArtifact(a) {
   const tauri = window.__TAURI__;
   if (!tauri?.core?.invoke) return;
@@ -311,12 +371,15 @@ const liveControl = {
 function startNewChat() {
   activeSessionId = null;
   store.state.activeSessionId = null;
+  pendingNewSession = false;
   currentAgent = null;
   rewindPending = false;
   rewindPendingText = null;
+  clearPending = false;
   removeInterruptedBanner();
   renderWelcome(chat);
   renderSessions();
+  syncComposerBusy();
   composer.clear();
   composer.focus();
 }
@@ -329,26 +392,29 @@ function openSessionById(id, force = false) {
   }
   activeSessionId = id;
   store.state.activeSessionId = id;
+  pendingNewSession = false;
   currentAgent = null;
   rewindPending = false;
   rewindPendingText = null;
+  clearPending = false;
   renderSessions();
+  syncComposerBusy();
   chat.innerHTML = '<div class="sys-msg">Loading session…</div>';
   transport.send({ type: 'session.resume', id });
 }
 
 function stopActiveRun() {
-  if (!store.state.running) return;
   if (!activeSessionId) {
-    stopRequested = true;
+    if (pendingNewSession) stopRequested = true;
     return;
   }
+  if (!activeSessionRunning()) return;
   transport.send({ type: 'run.cancel', sessionId: activeSessionId });
 }
 
 function requestRewind(userIndex, text = '') {
   if (!activeSessionId) return;
-  if (store.state.running) {
+  if (activeSessionRunning()) {
     appendSystem(chat, 'Stop the running task before rewinding.', true);
     return;
   }
@@ -367,16 +433,17 @@ function removeInterruptedBanner() {
 }
 
 function continueInterruptedRun() {
-  if (!activeSessionId || store.state.running) return;
-  store.state.running = true;
+  if (!activeSessionId || activeSessionRunning()) return;
+  markSessionRunning(activeSessionId, true);
   composer.setBusy(true);
   transport.send({ type: 'session.continue', sessionId: activeSessionId });
 }
 
-function renderHistory(sessionId, messages, artifacts = []) {
+function renderHistory(sessionId, messages, notice = '') {
   if (activeSessionId !== sessionId) return;
+  currentAgent = null;
   chat.innerHTML = '';
-  if (!messages.length) appendSystem(chat, 'This session has no messages yet.');
+  if (!messages.length) appendSystem(chat, notice || 'This session has no messages yet.');
   let userIndex = 0;
   for (const m of messages) {
     if (m.role === 'user') {
@@ -390,19 +457,20 @@ function renderHistory(sessionId, messages, artifacts = []) {
           <div class="agent-head"><span class="agent-name">LiteBuddy</span></div>
           <div class="answer"></div>
         </div>`;
+      const body = wrap.querySelector('.msg-body');
       const ans = wrap.querySelector('.answer');
       const traceEl = createTraceBlock(m.trace);
-      if (traceEl) wrap.querySelector('.msg-body').insertBefore(traceEl, ans);
+      if (traceEl) body.insertBefore(traceEl, ans);
       const content = String(m.content || '');
       ans.innerHTML = /^\s*</.test(content) ? content : `<p>${esc(content)}</p>`;
       chat.append(wrap);
+      if (Array.isArray(m.artifacts) && m.artifacts.length) {
+        const artSlot = document.createElement('div');
+        artSlot.className = 'artifacts-slot';
+        body.append(artSlot);
+        renderArtifactList(artSlot, m.artifacts, artifactHandlers);
+      }
     }
-  }
-  if (Array.isArray(artifacts) && artifacts.length) {
-    const artSlot = document.createElement('div');
-    artSlot.className = 'artifacts-slot';
-    chat.append(artSlot);
-    renderArtifactList(artSlot, artifacts, artifactHandlers);
   }
   // Reattach still-pending approval cards for this session (visible after switching or notification click)
   let slot = null;
@@ -489,7 +557,7 @@ function renderSessions() {
 }
 
 function undoLastTurn() {
-  if (store.state.running) {
+  if (activeSessionRunning()) {
     appendSystem(chat, 'Stop the running task before rewinding.', true);
     return;
   }
@@ -507,6 +575,23 @@ function undoLastTurn() {
   requestRewind(userMsgs.length - 1, text);
 }
 
+function clearConversationContext() {
+  if (!activeSessionId) {
+    startNewChat();
+    appendSystem(chat, 'Context cleared.');
+    return;
+  }
+  if (activeSessionRunning()) {
+    appendSystem(chat, 'Stop the running task before clearing.', true);
+    return;
+  }
+  clearPending = true;
+  rewindPending = false;
+  rewindPendingText = null;
+  composer.clear();
+  transport.send({ type: 'session.clear', sessionId: activeSessionId });
+}
+
 function commandCtx() {
   return {
     appendSystem: (text, isError = false) => appendSystem(chat, text, isError),
@@ -516,8 +601,9 @@ function commandCtx() {
     currentModelId,
     selectModel: applyModelSelection,
     startNewChat,
+    clearConversation: clearConversationContext,
     stopTask: stopActiveRun,
-    isRunning: () => store.state.running,
+    isRunning: activeSessionRunning,
     undoLastTurn,
     traceEnabled: () => Boolean(store.state.config?.trace),
     setTraceEnabled: (on) => transport.send({ type: 'config.set', patch: { trace: Boolean(on) } }),
@@ -538,6 +624,7 @@ function showCommandHelp() {
 
 function sendMessage(text, attachments) {
   if (!attachments?.length && handleSlashCommand(text)) return;
+  if (activeSessionId && activeSessionRunning()) return;
   if (chat.querySelector('.empty-state')) chat.innerHTML = '';
   const userIndex = chat.querySelectorAll('.msg.user').length;
   appendUser(chat, text, attachments, { onRewind: () => requestRewind(userIndex, text) });
@@ -545,7 +632,8 @@ function sendMessage(text, attachments) {
   const model = currentModelId(provider);
   currentAgent = createAgentMessage(chat, { model: modelLabel(provider), artifactHandlers, liveControl });
   scrollBottom(chat);
-  store.state.running = true;
+  if (activeSessionId) markSessionRunning(activeSessionId, true);
+  else pendingNewSession = true;
   composer.setBusy(true);
   const payload = { type: 'chat.send', text, provider };
   if (attachments && attachments.length) payload.attachments = attachments;
@@ -559,9 +647,10 @@ function handleApprovalRequest(msg) {
   pendingApprovalReqs.set(msg.id, msg);
   const card = createApprovalCard(msg, (id, action) => transport.send({ type: 'approval.respond', id, action }));
   pendingApprovals.set(msg.id, card);
-  if (!activeSessionId || !msg.sessionId || msg.sessionId === activeSessionId) {
-    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: msg.provider, artifactHandlers, liveControl });
-    currentAgent.addApprovalCard(card);
+  const belongsToActive = msg.sessionId ? msg.sessionId === activeSessionId || (!activeSessionId && pendingNewSession) : Boolean(activeSessionId);
+  if (belongsToActive) {
+    if (!currentAgent) ensureActiveAgent(msg.provider);
+    currentAgent?.addApprovalCard(card);
   }
   scrollBottom(chat);
 }
@@ -664,15 +753,22 @@ function wireTransport() {
     if (activeSessionId && !store.state.sessions.some((s) => s.id === activeSessionId)) {
       activeSessionId = null;
       store.state.activeSessionId = null;
+      pendingNewSession = false;
       currentAgent = null;
+      clearPending = false;
       renderWelcome(chat);
     }
     renderSessions();
+    syncComposerBusy();
   });
 
   transport.on('session.messages', (msg) => {
     if (msg.sessionId !== activeSessionId) return;
-    renderHistory(msg.sessionId, msg.messages ?? [], msg.artifacts ?? []);
+    const cleared = clearPending;
+    clearPending = false;
+    renderHistory(msg.sessionId, msg.messages ?? [], cleared ? 'Context cleared.' : '');
+    syncComposerBusy();
+    if (cleared) composer.focus();
     if (rewindPending) {
       rewindPending = false;
       const restored = rewindPendingText;
@@ -684,15 +780,13 @@ function wireTransport() {
 
   transport.on('artifacts', (msg) => {
     if (msg.sessionId !== activeSessionId) return;
-    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(currentProviderId()), artifactHandlers, liveControl });
-    currentAgent.setArtifacts(msg.items ?? []);
+    ensureActiveAgent().setArtifacts(msg.items ?? []);
     scrollBottom(chat);
   });
 
   transport.on('memory.state', (msg) => {
     store.state.memory = {
       soul: msg.soul ?? '',
-      entries: msg.entries ?? [],
       lastDream: msg.lastDream ?? null,
       pendingDecisions: msg.pendingDecisions ?? 0,
     };
@@ -706,17 +800,19 @@ function wireTransport() {
     const item = { id: msg.sessionId, provider: msg.provider, title: msg.title, running: msg.running, runState: msg.runState || 'idle', createdAt: prev ? prev.createdAt : Date.now() };
     if (i >= 0) list[i] = { ...prev, ...item };
     else list.unshift(item);
-    if (msg.running) activeSessionId = msg.sessionId;
+    if (!activeSessionId && pendingNewSession && msg.running) adoptPendingSession(msg.sessionId);
+    if (msg.sessionId === activeSessionId) syncComposerBusy();
     renderSessions();
   });
 
   transport.on('run.start', (msg) => {
-    activeSessionId = msg.sessionId;
-    store.state.running = true;
-    composer.setBusy(true);
+    if (!activeSessionId && pendingNewSession) adoptPendingSession(msg.sessionId);
+    markSessionRunning(msg.sessionId, true, { provider: msg.provider });
+    renderSessions();
+    if (msg.sessionId !== activeSessionId) return;
     removeInterruptedBanner();
-    if (!currentAgent) currentAgent = createAgentMessage(chat, { model: modelLabel(msg.provider), artifactHandlers, liveControl });
-    else currentAgent.setModel(modelLabel(msg.provider));
+    ensureActiveAgent(modelLabel(msg.provider));
+    syncComposerBusy();
     scrollBottom(chat);
     if (stopRequested) {
       stopRequested = false;
@@ -725,35 +821,43 @@ function wireTransport() {
   });
 
   transport.on('step.start', (msg) => {
-    currentAgent?.startStep(msg);
+    if (msg.sessionId !== activeSessionId) return;
+    ensureActiveAgent().startStep(msg);
     scrollBottom(chat);
   });
   transport.on('step.update', (msg) => {
-    currentAgent?.updateStep(msg);
+    if (msg.sessionId !== activeSessionId) return;
+    ensureActiveAgent().updateStep(msg);
     scrollBottom(chat);
   });
   transport.on('step.end', (msg) => {
-    currentAgent?.updateStep({ ...msg, meta: msg.meta });
+    if (msg.sessionId !== activeSessionId) return;
+    ensureActiveAgent().updateStep({ ...msg, meta: msg.meta });
     scrollBottom(chat);
   });
-  transport.on('thinking.start', () => {
-    currentAgent?.startThinking();
+  transport.on('thinking.start', (msg) => {
+    if (msg.sessionId !== activeSessionId) return;
+    ensureActiveAgent().startThinking();
     scrollBottom(chat);
   });
   transport.on('thinking.delta', (msg) => {
-    currentAgent?.appendThinking(msg.text ?? '');
+    if (msg.sessionId !== activeSessionId) return;
+    ensureActiveAgent().appendThinking(msg.text ?? '');
     scrollBottom(chat);
   });
-  transport.on('thinking.end', () => {
-    currentAgent?.endThinking();
+  transport.on('thinking.end', (msg) => {
+    if (msg.sessionId !== activeSessionId) return;
+    ensureActiveAgent().endThinking();
     scrollBottom(chat);
   });
   transport.on('text.delta', (msg) => {
-    currentAgent?.appendText(msg.text ?? '');
+    if (msg.sessionId !== activeSessionId) return;
+    ensureActiveAgent().appendText(msg.text ?? '');
     scrollBottom(chat);
   });
   transport.on('text.done', (msg) => {
-    currentAgent?.setHtml(msg.html ?? '');
+    if (msg.sessionId !== activeSessionId) return;
+    ensureActiveAgent().setHtml(msg.html ?? '');
     scrollBottom(chat);
   });
   transport.on('live.frame', (msg) => {
@@ -767,19 +871,28 @@ function wireTransport() {
     if (msg.code === 'memory_failed') memoryUI.showError(msg.message || 'Memory operation failed');
     if (msg.code === 'busy' || msg.code === 'invalid_state') {
       stopRequested = false;
-      store.state.running = false;
-      composer.setBusy(false);
+      if (pendingNewSession) {
+        pendingNewSession = false;
+        syncComposerBusy();
+      }
+      if (activeSessionId) markSessionRunning(activeSessionId, false);
     }
     if (msg.code === 'rewind_failed' || msg.code === 'rewind_busy' || msg.code === 'session_not_found') {
       rewindPending = false;
       rewindPendingText = null;
+      clearPending = false;
+    }
+    if (msg.code === 'clear_busy' || msg.code === 'clear_failed') {
+      clearPending = false;
     }
   });
   transport.on('run.end', (msg) => {
+    markSessionRunning(msg.sessionId, false);
+    renderSessions();
+    if (msg.sessionId !== activeSessionId) return;
     currentAgent?.finish({ ok: msg.ok, durationMs: msg.durationMs, error: msg.error, steps: msg.steps });
     stopRequested = false;
-    store.state.running = false;
-    composer.setBusy(false);
+    syncComposerBusy();
     scrollBottom(chat);
   });
 }

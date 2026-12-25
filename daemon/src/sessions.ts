@@ -1,8 +1,8 @@
 import type { AgentProvider } from './providers/types';
 import { augmentedEnv } from './bin-path';
 import { buildSystemPrompt, detectResponseLanguage } from './system-prompt';
-import { collectArtifacts } from './artifacts';
-import type { Attachment, AuditEntry, RunTrace, ServerMsg, TraceStep } from './protocol';
+import { collectTurnArtifacts, snapshotOutputFiles } from './artifacts';
+import type { Artifact, Attachment, AuditEntry, RunTrace, ServerMsg, TraceStep } from './protocol';
 import type { ApprovalQueue } from './approvals';
 import type { Notifier } from './notify';
 import type { SessionRow, SessionStore } from './session-store';
@@ -251,7 +251,9 @@ export class SessionManager {
     // A rewound session keeps its retained messages in our DB but needs a fresh provider-native session,
     // so start a new CLI session and replay the retained transcript as context.
     const replayed = round === 0 && priorMessages.length > 0;
-    const cliSessionId = session.nativeSessionId || (replayed ? crypto.randomUUID() : sid);
+    // Cleared conversations have no retained history but still need a new provider-native session
+    // so the provider does not resume the discarded transcript.
+    const cliSessionId = session.nativeSessionId || (replayed || session.fresh ? crypto.randomUUID() : sid);
     const runText = replayed ? withConversationHistory(priorMessages, text) : text;
 
     this.opts.store.setRunState(sid, 'running');
@@ -271,6 +273,18 @@ export class SessionManager {
     let resultOk: boolean | null = null;
     let resultError: string | undefined;
     let aborted = false;
+    let abortProc: (() => void) | null = null;
+    // Guard the session as running synchronously so concurrent sends can't double-start it.
+    this.running.set(sid, {
+      abort: () => {
+        aborted = true;
+        try {
+          abortProc?.();
+        } catch {
+          /* already exited */
+        }
+      },
+    });
     let traceRun: TraceRun | null = null;
     const traceSteps: TraceStep[] = [];
     const toolTrace = new Map<string, TraceStep>();
@@ -293,6 +307,7 @@ export class SessionManager {
     try {
       const outputsDir = this.opts.workspace.outputsDir(sid);
       const uploadsDir = this.opts.workspace.uploadsDir(sid);
+      const outputsBefore = snapshotOutputFiles(outputsDir);
       const basePrompt = buildSystemPrompt(this.opts.memoryContext?.(), session.language ?? undefined);
       const systemPrompt = [
         basePrompt,
@@ -322,17 +337,8 @@ export class SessionManager {
         stderr: 'pipe',
       });
 
-      const abortEntry: RunningEntry = {
-        abort: () => {
-          aborted = true;
-          try {
-            proc.kill();
-          } catch {
-            /* already exited */
-          }
-        },
-      };
-      this.running.set(sid, abortEntry);
+      abortProc = () => proc.kill();
+      if (aborted) abortProc();
 
       try {
         if (this.opts.traceEnabled?.()) {
@@ -390,7 +396,7 @@ export class SessionManager {
             traceSteps.push(step);
             toolTrace.set(ev.id, step);
             toolStarted.set(ev.id, Date.now());
-            broadcast({ type: 'step.start', id: ev.id, code: ev.code, title: ev.title, meta: ev.meta, detail: ev.detail });
+            broadcast({ type: 'step.start', sessionId: sid, id: ev.id, code: ev.code, title: ev.title, meta: ev.meta, detail: ev.detail });
           } else if (ev.type === 'step.update') {
             const step = toolTrace.get(ev.id);
             if (step) {
@@ -400,26 +406,26 @@ export class SessionManager {
                 step.durationMs = Math.max(0, Date.now() - (toolStarted.get(ev.id) ?? Date.now()));
               }
             }
-            broadcast({ type: 'step.update', id: ev.id, status: ev.status, meta: ev.meta });
+            broadcast({ type: 'step.update', sessionId: sid, id: ev.id, status: ev.status, meta: ev.meta });
           } else if (ev.type === 'thinking.start') {
             finishThinking();
             thinkingStep = { kind: 'thinking', id: `think-${traceSteps.length + 1}`, text: '', status: 'running' };
             thinkingStart = Date.now();
             traceSteps.push(thinkingStep);
-            broadcast({ type: 'thinking.start' });
+            broadcast({ type: 'thinking.start', sessionId: sid });
           } else if (ev.type === 'thinking.delta') {
             if (thinkingStep) {
               thinkingStep.text = ((thinkingStep.text ?? '') + ev.text).slice(0, 16000);
             }
-            broadcast({ type: 'thinking.delta', text: ev.text });
+            broadcast({ type: 'thinking.delta', sessionId: sid, text: ev.text });
           } else if (ev.type === 'thinking.end') {
             finishThinking();
-            broadcast({ type: 'thinking.end' });
+            broadcast({ type: 'thinking.end', sessionId: sid });
           } else if (ev.type === 'text.delta') {
-            broadcast({ type: 'text.delta', text: ev.text });
+            broadcast({ type: 'text.delta', sessionId: sid, text: ev.text });
           } else if (ev.type === 'text.done') {
             lastHtml = ev.html;
-            broadcast({ type: 'text.done', html: ev.html });
+            broadcast({ type: 'text.done', sessionId: sid, html: ev.html });
           } else if (ev.type === 'run.end') {
             resultOk = ev.ok;
             resultError = ev.error;
@@ -439,14 +445,16 @@ export class SessionManager {
         : resultError || (ok ? undefined : exitCode !== 0 ? stderrTail.trim() || `Process exited with code ${exitCode}` : 'Run failed');
 
       const sessionExists = Boolean(this.opts.store.get(sid));
+      let turnArtifacts: Artifact[] = [];
       if (sessionExists) {
         try {
-          const artifacts = collectArtifacts({
+          turnArtifacts = collectTurnArtifacts({
             sessionId: sid,
             outputsDir: this.opts.workspace.outputsDir(sid),
+            before: outputsBefore,
             texts: [lastHtml, error || ''],
           });
-          if (artifacts.length) broadcast({ type: 'artifacts', sessionId: sid, items: artifacts });
+          if (turnArtifacts.length) broadcast({ type: 'artifacts', sessionId: sid, items: turnArtifacts });
         } catch {
           /* Artifact collection failure must not break run completion */
         }
@@ -456,7 +464,7 @@ export class SessionManager {
       finishThinking();
       broadcast({ type: 'run.end', sessionId: sid, ok, durationMs, steps: stepCount, error });
       if (sessionExists) {
-        this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '', collectTrace(durationMs, ok));
+        this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '', collectTrace(durationMs, ok), turnArtifacts);
         broadcast({
           type: 'session.state',
           sessionId: sid,

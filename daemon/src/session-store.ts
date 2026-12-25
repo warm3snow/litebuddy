@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite';
 import { dirname } from 'node:path';
 import { rmSync } from 'node:fs';
 import { ensureDir, paths } from './paths';
-import type { RunTrace } from './protocol';
+import type { Artifact, RunTrace } from './protocol';
 
 export type RunState = 'idle' | 'running' | 'interrupted';
 
@@ -12,6 +12,7 @@ export interface SessionRow {
   title: string;
   nativeSessionId: string | null;
   language: string | null;
+  fresh: boolean;
   createdAt: number;
   runState: RunState;
 }
@@ -23,6 +24,7 @@ interface MessageRow {
   content: string;
   createdAt: number;
   trace?: RunTrace;
+  artifacts?: Artifact[];
 }
 
 export class SessionStore {
@@ -39,6 +41,7 @@ export class SessionStore {
         title TEXT NOT NULL,
         native_session_id TEXT,
         language TEXT,
+        fresh INTEGER NOT NULL DEFAULT 0,
         run_state TEXT NOT NULL DEFAULT 'idle',
         created_at INTEGER NOT NULL
       );
@@ -48,6 +51,7 @@ export class SessionStore {
         role TEXT NOT NULL,
         content TEXT NOT NULL,
         trace TEXT,
+        artifacts TEXT,
         created_at INTEGER NOT NULL
       );
     `);
@@ -57,7 +61,17 @@ export class SessionStore {
       /* column already exists on new databases */
     }
     try {
+      this.db.exec('ALTER TABLE messages ADD COLUMN artifacts TEXT');
+    } catch {
+      /* column already exists on new databases */
+    }
+    try {
       this.db.exec('ALTER TABLE sessions ADD COLUMN language TEXT');
+    } catch {
+      /* column already exists on new databases */
+    }
+    try {
+      this.db.exec('ALTER TABLE sessions ADD COLUMN fresh INTEGER NOT NULL DEFAULT 0');
     } catch {
       /* column already exists on new databases */
     }
@@ -86,26 +100,28 @@ export class SessionStore {
       title,
       nativeSessionId: null,
       language: null,
+      fresh: false,
       createdAt: Date.now(),
       runState: 'idle',
     };
     this.db
-      .query('INSERT INTO sessions (id, provider, title, native_session_id, language, run_state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(row.id, row.provider, row.title, row.nativeSessionId, row.language, row.runState, row.createdAt);
+      .query('INSERT INTO sessions (id, provider, title, native_session_id, language, fresh, run_state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(row.id, row.provider, row.title, row.nativeSessionId, row.language, 0, row.runState, row.createdAt);
     return row;
   }
 
   get(id: string): SessionRow | null {
     const row = this.db
-      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, language, run_state AS runState, created_at AS createdAt FROM sessions WHERE id = ?')
-      .get(id) as SessionRow | null;
-    return row ?? null;
+      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, language, fresh, run_state AS runState, created_at AS createdAt FROM sessions WHERE id = ?')
+      .get(id) as (Omit<SessionRow, 'fresh'> & { fresh: number }) | null;
+    return row ? { ...row, fresh: Boolean(row.fresh) } : null;
   }
 
   list(): SessionRow[] {
-    return this.db
-      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, language, run_state AS runState, created_at AS createdAt FROM sessions ORDER BY created_at DESC')
-      .all() as SessionRow[];
+    const rows = this.db
+      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, language, fresh, run_state AS runState, created_at AS createdAt FROM sessions ORDER BY created_at DESC')
+      .all() as Array<Omit<SessionRow, 'fresh'> & { fresh: number }>;
+    return rows.map((row) => ({ ...row, fresh: Boolean(row.fresh) }));
   }
 
   setLanguage(id: string, language: string | null): void {
@@ -113,7 +129,7 @@ export class SessionStore {
   }
 
   setNativeSessionId(id: string, nativeId: string): void {
-    this.db.query('UPDATE sessions SET native_session_id = ? WHERE id = ?').run(nativeId, id);
+    this.db.query('UPDATE sessions SET native_session_id = ?, fresh = 0 WHERE id = ?').run(nativeId, id);
   }
 
   /** Switch the session's agent; the provider-native session id no longer applies. */
@@ -142,25 +158,68 @@ export class SessionStore {
     return interrupted;
   }
 
-  addMessage(sessionId: string, role: 'user' | 'assistant', content: string, trace?: RunTrace): void {
+  addMessage(sessionId: string, role: 'user' | 'assistant', content: string, trace?: RunTrace, artifacts?: Artifact[]): void {
     if (!this.get(sessionId)) return;
     this.db
-      .query('INSERT INTO messages (session_id, role, content, trace, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(sessionId, role, content, trace ? JSON.stringify(trace) : null, Date.now());
+      .query('INSERT INTO messages (session_id, role, content, trace, artifacts, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(
+        sessionId,
+        role,
+        content,
+        trace ? JSON.stringify(trace) : null,
+        artifacts && artifacts.length ? JSON.stringify(artifacts) : null,
+        Date.now()
+      );
   }
 
   messages(sessionId: string): MessageRow[] {
     const rows = this.db
-      .query('SELECT id, session_id AS sessionId, role, content, trace, created_at AS createdAt FROM messages WHERE session_id = ? ORDER BY id ASC')
-      .all(sessionId) as Array<Omit<MessageRow, 'trace'> & { trace: string | null }>;
-    return rows.map(({ trace, ...row }) => {
-      if (!trace) return row;
-      try {
-        return { ...row, trace: JSON.parse(trace) as RunTrace };
-      } catch {
-        return row;
+      .query('SELECT id, session_id AS sessionId, role, content, trace, artifacts, created_at AS createdAt FROM messages WHERE session_id = ? ORDER BY id ASC')
+      .all(sessionId) as Array<Omit<MessageRow, 'trace' | 'artifacts'> & { trace: string | null; artifacts: string | null }>;
+    return rows.map(({ trace, artifacts, ...row }) => {
+      const out: MessageRow = { ...row };
+      if (trace) {
+        try {
+          out.trace = JSON.parse(trace) as RunTrace;
+        } catch {
+          /* ignore malformed trace */
+        }
       }
+      if (artifacts) {
+        try {
+          const parsed = JSON.parse(artifacts) as Artifact[];
+          if (Array.isArray(parsed) && parsed.length) out.artifacts = parsed;
+        } catch {
+          /* ignore malformed artifacts */
+        }
+      }
+      return out;
     });
+  }
+
+  /** Backfill artifacts on the last assistant message (legacy sessions stored before per-message artifacts). */
+  setLastAssistantArtifacts(sessionId: string, artifacts: Artifact[]): void {
+    if (!artifacts.length) return;
+    const row = this.db
+      .query("SELECT id FROM messages WHERE session_id = ? AND role = 'assistant' ORDER BY id DESC LIMIT 1")
+      .get(sessionId) as { id: number } | null;
+    if (!row) return;
+    this.db.query('UPDATE messages SET artifacts = ? WHERE id = ?').run(JSON.stringify(artifacts), row.id);
+  }
+
+  /**
+   * Clear the conversation context: drop all messages and detach the provider-native session.
+   * `fresh` forces the next send to start a new provider-native session even with no retried history.
+   */
+  clear(sessionId: string): boolean {
+    if (!this.get(sessionId)) return false;
+    this.db.transaction(() => {
+      this.db.query('DELETE FROM messages WHERE session_id = ?').run(sessionId);
+      this.db
+        .query("UPDATE sessions SET native_session_id = NULL, language = NULL, fresh = 1, run_state = 'idle' WHERE id = ?")
+        .run(sessionId);
+    })();
+    return true;
   }
 
   /** Remove the given user message and everything after it, and detach the provider-native session. */
@@ -174,7 +233,9 @@ export class SessionStore {
     this.db.transaction(() => {
       this.db.query('DELETE FROM messages WHERE session_id = ? AND id >= ?').run(sessionId, targetId);
       this.db.query('UPDATE sessions SET native_session_id = NULL WHERE id = ?').run(sessionId);
-      if (beforeUserIndex === 0) this.db.query('UPDATE sessions SET language = NULL WHERE id = ?').run(sessionId);
+      if (beforeUserIndex === 0) {
+        this.db.query('UPDATE sessions SET language = NULL, fresh = 1 WHERE id = ?').run(sessionId);
+      }
     })();
     return true;
   }

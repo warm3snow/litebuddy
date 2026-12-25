@@ -89,3 +89,60 @@ export function writeGeminiSessionConfig(opts: GeminiSessionConfigOptions): { di
   writeJsonAtomic(settingsPath, settings);
   return { dir, settingsPath };
 }
+
+interface PiSessionConfigOptions {
+  sessionId: string;
+  daemonUrl: string;
+  token: string;
+}
+
+/**
+ * Pi reads MCP servers from mcp.json and has no --mcp-config flag, and non-TUI modes have no
+ * interactive permission UI. Generate a self-contained extension that registers litebuddy's
+ * MCP server and routes every non-MCP tool call through /mcp/authorize.
+ */
+export function writePiSessionConfig(opts: PiSessionConfigOptions): { extensionPath: string } {
+  const { command, args } = mcpServerCommand();
+  const extensionPath = join(paths.hooksDir(), `pi-${safeSessionId(opts.sessionId)}.ts`);
+  const serverConfig = {
+    command,
+    args,
+    exposure: 'direct',
+    env: {
+      LITEBUDDY_DAEMON_URL: opts.daemonUrl,
+      LITEBUDDY_TOKEN: opts.token,
+      LITEBUDDY_PROVIDER: 'pi',
+      LITEBUDDY_SESSION_ID: opts.sessionId,
+    },
+  };
+  const script = `// litebuddy Pi extension (auto-generated)
+const AUTH_URL = ${JSON.stringify(`${opts.daemonUrl}/mcp/authorize`)};
+const TOKEN = ${JSON.stringify(opts.token)};
+const SESSION_ID = ${JSON.stringify(opts.sessionId)};
+const MCP_SERVER = ${JSON.stringify(serverConfig)};
+
+export default function (pi) {
+  pi.registerMcpServer('litebuddy', MCP_SERVER);
+  pi.on('tool_call', async (event) => {
+    const name = String(event?.toolName ?? '');
+    if (!name || name.startsWith('mcp__litebuddy__')) return undefined;
+    const input = event?.input && typeof event.input === 'object' ? event.input : {};
+    try {
+      const res = await fetch(AUTH_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-lb-token': TOKEN },
+        body: JSON.stringify({ provider: 'pi', sessionId: SESSION_ID, tool: name, input }),
+      });
+      if (!res.ok) return { block: true, reason: 'litebuddy authorization failed (HTTP ' + res.status + ')' };
+      const data = await res.json().catch(() => ({}));
+      if (data && data.allow === true) return undefined;
+      return { block: true, reason: (data && data.reason) || 'Denied by litebuddy policy' };
+    } catch {
+      return { block: true, reason: 'litebuddy authorization unreachable' };
+    }
+  });
+}
+`;
+  writeFileSync(extensionPath, script, { mode: 0o600 });
+  return { extensionPath };
+}

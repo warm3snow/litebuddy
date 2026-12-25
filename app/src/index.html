@@ -58,7 +58,6 @@
         </button>
         <button class="icon-btn mem-btn" id="memoryBtn" type="button" title="Long-term memory" aria-haspopup="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0-1 5.8V15a4 4 0 0 0 5 3.9V21h2v-2.1A4 4 0 0 0 19 15v-1.2A3 3 0 0 0 18 8V7a4 4 0 0 0-4-4z"/><path d="M12 7v10M9 10h3M12 14h3"/></svg>
-          <span class="mem-count" id="memoryCount" hidden>0</span>
         </button>
         <button class="icon-btn" id="hotkeyBtn" type="button" title="Global shortcuts" aria-haspopup="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
@@ -119,10 +118,9 @@
             <span class="mp-title">Long-term memory</span>
             <button class="mp-close" id="memoryClose" type="button" title="Close">×</button>
           </div>
-          <div class="mp-hint">Memory is not added manually here: it comes from decisions you make in chat, distilled by Dream at 03:00 every night. View or forget existing entries here.</div>
+          <div class="mp-hint">Working principles (SOUL.md) shape every session. Long-term memory (MEMORY.md) stays in the background: decisions from chat are distilled by Dream at 03:00 every night.</div>
           <div class="mp-status" id="memoryStatus"></div>
           <div class="mp-err" id="memoryError" hidden></div>
-          <div class="mp-list" id="memoryList"></div>
           <details class="mp-soul" id="memorySoulBox">
             <summary>Working principles (SOUL.md)</summary>
             <textarea id="memorySoul" rows="7" spellcheck="false"></textarea>

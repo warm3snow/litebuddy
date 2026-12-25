@@ -3,11 +3,11 @@
 [![GitHub release](https://img.shields.io/github/v/release/warm3snow/litebuddy?color=ff7a45)](https://github.com/warm3snow/litebuddy/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/warm3snow/litebuddy?color=7ddc9a)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v013)
-[![Agents](https://img.shields.io/badge/agents-24-orange)](#supported-agents)
+[![Agents](https://img.shields.io/badge/agents-25-orange)](#supported-agents)
 
 **litebuddy is an open-source, local-first desktop AI agent for macOS, Linux and Windows.** Press `⌥⇧Space`, type what you want, and litebuddy gets it done across your apps, browser, and files — without leaving your workflow.
 
-It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No registration, no subscription, no cloud VM, no vendor agent SDK.** Bring your existing agent CLI login — CodeBuddy, Claude Code, Codex, Gemini, OpenCode, GitHub Copilot CLI, Cursor, Grok, Kimi, Qwen, Droid, Goose, and more (24 agents preconfigured) — and litebuddy drives it directly on your own machine. MIT licensed, fully auditable.
+It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No registration, no subscription, no cloud VM, no vendor agent SDK.** Bring your existing agent CLI login — CodeBuddy, Claude Code, Codex, Gemini, OpenCode, GitHub Copilot CLI, Cursor, Grok, Kimi, Qwen, Droid, Goose, and more (25 agents preconfigured) — and litebuddy drives it directly on your own machine. MIT licensed, fully auditable.
 
 [Website](https://warm3snow.github.io/litebuddy/) · [Download](https://github.com/warm3snow/litebuddy/releases/latest) · [Releases](https://github.com/warm3snow/litebuddy/releases) · [Agent guide](docs/agents.md) · [X / Twitter](https://x.com/warm2snow)
 
@@ -24,11 +24,11 @@ It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No 
 - **Light & quiet** — one small Tauri 2 + Rust shell with a local Bun daemon. No Electron workspace, no background cloud computer, no resource-hungry IDE sitting open all day.
 - **No sign-up, no credits** — nothing to register, no monthly plan, no token wallet. Reuse the agent CLI you already signed in to, with your own model and your own quota.
 - **Purely local by default** — all state, attachments, generated files, memory, and audit logs live in `~/.litebuddy`. Your tasks are not shipped to a vendor-hosted VM; the only network calls are the ones your chosen agent CLI makes.
-- **24 agents, one picker** — native streaming for CodeBuddy, Claude Code, Codex, and Gemini CLI, plus an ACP bridge for OpenCode, GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes, Antigravity, Kiro, Devin, DeepSeek Harness, Qoder, OMP, Muse Code, and MiMo Code. Switch agent or model mid-chat without losing the session.
+- **25 agents, one picker** — native streaming for CodeBuddy, Claude Code, Codex, Gemini CLI, and Pi, plus an ACP bridge for OpenCode, GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes, Antigravity, Kiro, Devin, DeepSeek Harness, Qoder, OMP, Muse Code, and MiMo Code. Switch agent or model mid-chat without losing the session.
 - **One hotkey, any task** — `⌥⇧Space` opens a Spotlight-style input; `⏎` expands the full panel. Screenshot (`⌥⇧S`), attach files (`⌥⇧F`), new chat (`⌥⇧N`), session list (`⌥⇧L`).
 - **Computer + browser + filesystem** — reads the macOS accessibility tree, clicks and types in native apps, drives a real Playwright browser with a local profile, reads/writes files, and turns generated files into clickable artifact cards.
 - **Implicit safety, no permission UI** — routine actions run automatically, hard rules are silently denied, and high-risk actions ask for confirmation in an in-chat card. Every decision is logged to `~/.litebuddy/audit.jsonl`.
-- **Long-term memory** — decisions you make in chat are logged, then distilled nightly at 03:00 into `~/.litebuddy/MEMORY.md` and injected into future sessions.
+- **Long-term memory** — decisions you make in chat are logged, then distilled nightly at 03:00 into `~/.litebuddy/MEMORY.md` (one fact per line, newest first) and injected into future sessions.
 - **Feels native** — System / Light / Dark appearance, system notifications with click-to-session, rebindable global shortcuts.
 
 ## How it compares
@@ -41,7 +41,7 @@ Personal desktop agents are taking two very different shapes: full cloud workben
 | Where it runs | **On your machine** (`~/.litebuddy`) | Desktop app + Tencent cloud services | Dedicated cloud Linux VM per user |
 | Cost | **Free, MIT open source** | Free tier + subscription / credits | Free tier + paid subscription |
 | Shape | **Menu-bar floating panel + compact launcher** | Full office workbench (experts, skills, app store) | Chat companion with feeds & goals |
-| Agent engine | **Your local CLI logins** — 24 agents (CodeBuddy, Claude Code, Codex, Gemini, OpenCode, Copilot, Cursor, ...) | Tencent-hosted models + ecosystem agents | Meta's proprietary Muse Spark |
+| Agent engine | **Your local CLI logins** — 25 agents (CodeBuddy, Claude Code, Codex, Gemini, Pi, OpenCode, Copilot, Cursor, ...) | Tencent-hosted models + ecosystem agents | Meta's proprietary Muse Spark |
 | Data & privacy | **Stays local**, no cloud VM or vendor account; auditable source | Cloud services + Tencent ecosystem integrations | Cloud VM + Meta account & connectors |
 | Native desktop control | ✓ macOS Accessibility tree, input, screenshots | ✓ Computer use on Windows / macOS | Cloud VM browser only |
 | Browser use | ✓ Built-in Playwright, local persistent profile | ✓ Cloud / browser tools | ✓ Cloud VM browser |
@@ -58,7 +58,7 @@ litebuddy auto-detects local agent CLIs, lists installed/ready agents first in t
 
 | Integration | Agents |
 | --- | --- |
-| Native streaming | CodeBuddy (`codebuddy`/`cbc`), Claude Code (`claude`), Codex (`codex`), Gemini CLI (`gemini`) |
+| Native streaming | CodeBuddy (`codebuddy`/`cbc`), Claude Code (`claude`), Codex (`codex`), Gemini CLI (`gemini`), Pi (`pi`) |
 | ACP bridge | OpenCode (`opencode`), GitHub Copilot CLI (`copilot`), Cursor CLI (`cursor-agent`), Grok (`grok`), Kimi Code (`kimi`), Qwen Code (`qwen`), Droid (`droid`), Goose (`goose`), Cline (`cline`), Kilo Code (`kilo`), Auggie (`auggie`), Hermes Agent (`hermes`), Antigravity (`agy`), Kiro CLI (`kiro-cli`), Devin (`devin`), DeepSeek Harness (`dsh`), Qoder CLI (`qodercli`), OMP (`omp`), Muse Code (`muse`), MiMo Code (`mimo`) |
 
 ACP agents inherit litebuddy's browser/computer/file tools through MCP, ask for confirmation through `session/request_permission`, and keep the same conversation when you switch agent or model. See the [agent guide](docs/agents.md) for setup, permission flow, troubleshooting, and how to add another ACP spec.
@@ -116,7 +116,7 @@ No. litebuddy has no sign-up and does not provision a vendor-hosted cloud comput
 
 ### Which AI agents does litebuddy support?
 
-litebuddy preconfigures 24 agents. Four use native streaming integrations: CodeBuddy, Claude Code, Codex and Gemini CLI. Twenty more run through an Agent Client Protocol bridge, including OpenCode, GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes Agent, Antigravity, Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code and MiMo Code.
+litebuddy preconfigures 25 agents. Five use native streaming integrations: CodeBuddy, Claude Code, Codex, Gemini CLI and Pi. Twenty more run through an Agent Client Protocol bridge, including OpenCode, GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes Agent, Antigravity, Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code and MiMo Code.
 
 ### Which platforms does litebuddy run on?
 

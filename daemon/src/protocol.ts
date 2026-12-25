@@ -14,6 +14,7 @@ export interface MemoryEntry {
   category: MemoryCategory;
   text: string;
   date: string;
+  topic?: string;
 }
 
 export interface DreamSummary {
@@ -154,6 +155,7 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session.resume'), id: z.string() }),
   z.object({ type: z.literal('session.continue'), sessionId: z.string().min(1) }),
   z.object({ type: z.literal('session.rewind'), sessionId: z.string().min(1), beforeUserIndex: z.number().int().min(0) }),
+  z.object({ type: z.literal('session.clear'), sessionId: z.string().min(1) }),
   z.object({ type: z.literal('session.delete'), id: z.string() }),
   z.object({ type: z.literal('session.delete_all') }),
   z.object({
@@ -217,21 +219,21 @@ export type ServerMsg =
   | { type: 'session.state'; sessionId: string; provider: ProviderId; title: string; running: boolean; runState: RunState }
   | { type: 'run.start'; sessionId: string; provider: ProviderId }
   | { type: 'run.end'; sessionId: string; ok: boolean; durationMs: number; steps: number; error?: string }
-  | { type: 'step.start'; id: string; code: StepCode; title: string; meta: string; detail?: string }
-  | { type: 'step.update'; id: string; status: StepStatus; meta?: string }
-  | { type: 'step.end'; id: string; status: StepStatus; meta?: string }
-  | { type: 'thinking.start' }
-  | { type: 'thinking.delta'; text: string }
-  | { type: 'thinking.end' }
-  | { type: 'text.delta'; text: string }
-  | { type: 'text.done'; html: string }
+  | { type: 'step.start'; sessionId: string; id: string; code: StepCode; title: string; meta: string; detail?: string }
+  | { type: 'step.update'; sessionId: string; id: string; status: StepStatus; meta?: string }
+  | { type: 'step.end'; sessionId: string; id: string; status: StepStatus; meta?: string }
+  | { type: 'thinking.start'; sessionId: string }
+  | { type: 'thinking.delta'; sessionId: string; text: string }
+  | { type: 'thinking.end'; sessionId: string }
+  | { type: 'text.delta'; sessionId: string; text: string }
+  | { type: 'text.done'; sessionId: string; html: string }
   | { type: 'approval.request'; id: string; sessionId: string; provider: ProviderId; kind?: 'risk' | 'memory'; tool: string; title: string; target: string; detail?: string; createdAt: number }
   | { type: 'approval.resolved'; id: string; action: 'allow' | 'deny' | 'timeout' | 'cancelled' }
   | { type: 'notify'; kind: 'done' | 'approval' | 'error'; sessionId?: string; approvalId?: string; approvalKind?: 'risk' | 'memory'; taskTitle?: string; title: string; body: string }
   | { type: 'live.frame'; kind: 'browser' | 'screen'; dataUrl: string; caption: string; interactive?: boolean }
   | { type: 'providers.state'; providers: ProviderDetect[] }
   | { type: 'sessions.state'; sessions: SessionSummary[] }
-  | { type: 'session.messages'; sessionId: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }>; artifacts?: Artifact[] }
+  | { type: 'session.messages'; sessionId: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace; artifacts?: Artifact[] }>; artifacts?: Artifact[] }
   | { type: 'artifacts'; sessionId: string; items: Artifact[] }
   | { type: 'memory.state'; soul: string; entries: MemoryEntry[]; lastDream?: DreamSummary | null; pendingDecisions?: number }
   | { type: 'config.state'; config: Config };

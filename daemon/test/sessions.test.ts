@@ -211,6 +211,27 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' })
     expect(turns[2].text).toContain('third question');
   });
 
+  test('clear drops history, detaches the native session and starts a fresh provider session on next send', async () => {
+    const { manager, store, turns } = setup();
+    const sid = await manager.send({ text: 'old question', provider: 'fake' });
+    await manager.send({ text: 'old follow-up', sessionId: sid });
+    expect(store.get(sid)?.nativeSessionId).toBe('native-1');
+    expect(store.messages(sid)).toHaveLength(4);
+
+    expect(store.clear('missing')).toBe(false);
+    expect(store.clear(sid)).toBe(true);
+    expect(store.messages(sid)).toEqual([]);
+    expect(store.get(sid)).toMatchObject({ nativeSessionId: null, language: null, fresh: true, runState: 'idle' });
+
+    await manager.send({ text: 'fresh question', sessionId: sid });
+    expect(turns).toHaveLength(3);
+    expect(turns[2].round).toBe(0);
+    expect(turns[2].sessionId).not.toBe(sid);
+    expect(turns[2].text).toBe('fresh question');
+    expect(store.messages(sid).map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(store.get(sid)?.fresh).toBe(false);
+  });
+
   test('rewind to the first user message clears the whole conversation', async () => {
     const { manager, store } = setup();
     const sid = await manager.send({ text: 'only question', provider: 'fake' });
@@ -249,18 +270,69 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' })
     expect(msgs.some((m) => m.type === 'error' && m.code === 'provider_unavailable')).toBe(true);
   });
 
-  test('collects session outputs artifacts after a run and broadcasts artifacts', async () => {
-    const { manager, store, workspace, msgs } = setup();
+  test('attaches only artifacts created during each turn to that turn (not earlier outputs)', async () => {
+    const script = `
+const fs = require('node:fs');
+const path = require('node:path');
+const base = path.join(process.env.LITEBUDDY_HOME, 'outputs');
+const dir = path.join(base, fs.readdirSync(base)[0]);
+const existing = fs.readdirSync(dir);
+fs.writeFileSync(path.join(dir, existing.length ? 'new.md' : 'old.md'), 'hello');
+const out = (o) => console.log(JSON.stringify(o));
+out({ type: 'system', subtype: 'init', session_id: 'native-art' });
+out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'DONE' }] } });
+out({ type: 'result', subtype: 'success', is_error: false, result: 'DONE' });
+`;
+    const { manager, store, msgs } = setup(script);
     const sid = await manager.send({ text: 'one', provider: 'fake' });
-    writeFileSync(join(workspace.outputsDir(sid), 'report.md'), 'hello');
+    const first = msgs.filter((m) => m.type === 'artifacts').at(-1);
+    expect(first).toMatchObject({ type: 'artifacts', sessionId: sid, items: [{ name: 'old.md', kind: 'doc', size: 5 }] });
+
     await manager.send({ text: 'two', sessionId: sid });
-    expect(store.get(sid)).toBeTruthy();
-    const art = msgs.filter((m) => m.type === 'artifacts').pop();
-    expect(art).toMatchObject({
-      type: 'artifacts',
-      sessionId: sid,
-      items: [{ name: 'report.md', kind: 'doc', size: 5 }],
-    });
+    const second = msgs.filter((m) => m.type === 'artifacts').at(-1);
+    // old.md existed before the second run, so only new.md belongs to the new turn
+    expect(second).toMatchObject({ type: 'artifacts', sessionId: sid, items: [{ name: 'new.md', kind: 'doc', size: 5 }] });
+
+    const assistantMsgs = store.messages(sid).filter((m) => m.role === 'assistant');
+    expect(assistantMsgs).toHaveLength(2);
+    expect(assistantMsgs[0].artifacts?.map((a) => a.name)).toEqual(['old.md']);
+    expect(assistantMsgs[1].artifacts?.map((a) => a.name)).toEqual(['new.md']);
+  });
+
+  test('runs multiple sessions in parallel and tags every run event with its sessionId', async () => {
+    const script = `
+const fs = require('node:fs');
+const path = require('node:path');
+const dir = process.env.LITEBUDDY_HOME;
+fs.writeFileSync(path.join(dir, 'started-' + process.pid), '');
+const until = Date.now() + 3000;
+while (Date.now() < until && fs.readdirSync(dir).filter((f) => f.startsWith('started-')).length < 2) {}
+const out = (o) => console.log(JSON.stringify(o));
+out({ type: 'system', subtype: 'init', session_id: 'native-' + process.pid });
+out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: '/tmp/x' } }] } });
+out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok', is_error: false }] } });
+out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'DONE' }] } });
+out({ type: 'result', subtype: 'success', is_error: false, result: 'DONE' });
+`;
+    const { manager, store, msgs } = setup(script);
+    const [s1, s2] = await Promise.all([manager.send({ text: 'one', provider: 'fake' }), manager.send({ text: 'two', provider: 'fake' })]);
+    expect(s1).not.toBe(s2);
+    expect(store.messages(s1).map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(store.messages(s2).map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(manager.isRunning(s1)).toBe(false);
+    expect(manager.isRunning(s2)).toBe(false);
+    const sids = new Set([s1, s2]);
+    for (const type of ['run.start', 'step.start', 'step.update', 'text.done', 'run.end'] as const) {
+      const events = msgs.filter((m) => m.type === type);
+      expect(events.length).toBeGreaterThan(0);
+      for (const ev of events) expect(sids.has((ev as { sessionId: string }).sessionId)).toBe(true);
+    }
+    for (const sid of sids) {
+      const starts = msgs.filter((m) => m.type === 'run.start' && m.sessionId === sid);
+      const ends = msgs.filter((m) => m.type === 'run.end' && m.sessionId === sid);
+      expect(starts).toHaveLength(1);
+      expect(ends).toMatchObject([{ ok: true }]);
+    }
   });
 
   test('continue resumes the native session without appending a user message', async () => {
@@ -312,7 +384,8 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' })
     expect(turns[0].systemPrompt).toContain('03:00');
     expect(turns[0].systemPrompt).toContain('You are litebuddy');
     expect(turns[0].systemPrompt).toContain('Run e2e before every release');
-    expect(turns[0].systemPrompt).toContain('Working principles (SOUL.md)');
+    expect(turns[0].systemPrompt).toContain('## SOUL.md');
+    expect(turns[0].systemPrompt).toContain('## MEMORY.md');
   });
 
   test('locks the response language from the first user message and keeps it on later rounds', async () => {

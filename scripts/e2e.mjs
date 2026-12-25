@@ -230,7 +230,7 @@ await page.waitForFunction(() => document.getElementById('providerChipLabel')?.t
 await page.fill('#input', '/clear');
 await page.click('#sendBtn');
 await page.waitForSelector('.empty-state');
-await page.waitForFunction(() => document.querySelector('.sys-msg')?.textContent?.includes('Chat cleared'));
+await page.waitForFunction(() => document.querySelector('.sys-msg')?.textContent?.includes('Context cleared'));
 assert((await page.locator('.msg.user').count()) === 0, 'clear resets conversation');
 
 // Slash command autocomplete: typing / opens suggestions, arrows navigate, Tab completes
@@ -273,6 +273,31 @@ await page.keyboard.press('Enter');
 await page.waitForFunction(() => Array.from(document.querySelectorAll('.sys-msg')).some((el) => el.textContent?.includes('No task is running')));
 await page.fill('#input', '');
 
+// Parallel tasks: a running session does not block a new conversation
+await page.click('#expandBtn');
+await page.waitForFunction(() => document.body.dataset.mode === 'expanded');
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.fill('#input', 'Parallel slow task');
+await page.click('#sendBtn');
+await page.waitForSelector('.send-btn.stop');
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+assert(!(await page.locator('#sendBtn').evaluate((el) => el.classList.contains('stop'))), 'new chat composer is idle while another session runs');
+await page.fill('#input', 'Parallel hello');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.includes('Done'), null, { timeout: 5000 });
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.session .s-meta')).some((el) => el.textContent?.includes('running')));
+await page.locator('.session').filter({ hasText: 'Parallel slow task' }).first().click();
+await page.waitForSelector('.send-btn.stop');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.startsWith('Stopped'));
+await page.locator('.session').filter({ hasText: 'Parallel hello' }).first().click();
+await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.includes('Done'));
+assert(!(await page.locator('#sendBtn').evaluate((el) => el.classList.contains('stop'))), 'idle session composer is not busy after parallel runs');
+await page.click('#expandBtn');
+await page.waitForFunction(() => document.body.dataset.mode === 'panel');
+
 // /undo command rewinds the most recent turn
 await page.keyboard.press('Meta+n');
 await page.waitForSelector('.empty-state');
@@ -290,6 +315,27 @@ await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.i
 const undoText = await page.locator('.chat').innerText();
 assert(undoText.includes('Undo keep') && !undoText.includes('Undo drop'), '/undo removes the last turn');
 assert((await page.inputValue('#input')) === 'Undo drop', '/undo restores the last user message into the composer');
+
+// /clear clears the active conversation context and stays cleared after switching dialogs
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.fill('#input', 'Clear context keep');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelectorAll('.answer').length === 1 && document.querySelector('.answer')?.textContent?.includes('Done as requested'));
+await page.waitForFunction(() => document.querySelectorAll('.run-head .run-status').length === 1 && document.querySelector('.run-head .run-status')?.textContent?.startsWith('Done'));
+await page.fill('#input', '/clear');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('Context cleared'));
+assert((await page.locator('.msg.user').count()) === 0, '/clear empties the active conversation');
+await page.click('#expandBtn');
+await page.waitForFunction(() => document.body.dataset.mode === 'expanded');
+await page.locator('.session').filter({ hasText: 'Undo keep' }).first().click();
+await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('Undo keep'));
+await page.locator('.session').filter({ hasText: 'Clear context keep' }).first().click();
+await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('This session has no messages yet'));
+assert(!(await page.locator('.chat').innerText()).includes('Clear context keep'), 'cleared messages stay gone after switching dialogs');
+await page.click('#expandBtn');
+await page.waitForFunction(() => document.body.dataset.mode === 'panel');
 
 // Cmd+/ shows commands and shortcut reference
 await page.keyboard.press('Meta+n');
@@ -319,11 +365,13 @@ assert(rewoundText.includes('Rewind keep'), 'earlier messages remain after rewin
 assert(!rewoundText.includes('Rewind drop'), 'later messages removed after rewind');
 assert((await page.inputValue('#input')) === 'Rewind drop', 'rewind restores the removed message into the composer');
 
-// Long-term memory: no manual add in panel; chat decision -> 03:00 Dream distillation -> view/delete in panel
+// Long-term memory stays in the background: panel only edits SOUL.md and shows Dream status
 await page.click('#memoryBtn');
 await page.waitForSelector('#memoryPop.open');
 assert((await page.locator('#memoryText').count()) === 0, 'memory panel has no manual add input');
 assert((await page.locator('.mp-add').count()) === 0, 'memory panel has no manual add form');
+assert((await page.locator('#memoryList').count()) === 0, 'MEMORY.md is not displayed in the panel');
+assert((await page.locator('#memoryDecisions, #memoryDecisionsBox').count()) === 0, 'no DECISIONS.md editor in the panel');
 assert((await page.locator('#memoryStatus').innerText()).includes('03:00'), 'memory status explains nightly dream');
 await page.screenshot({ path: '/tmp/lb-e2e-memory.png' });
 await page.click('#memoryClose');
@@ -343,13 +391,11 @@ await page.click('#memoryClose');
 await page.fill('#input', 'dream distill memory');
 await page.click('#sendBtn');
 await page.waitForFunction(() => Array.from(document.querySelectorAll('.answer')).some((el) => el.textContent?.includes('Dream complete')));
-await page.waitForFunction(() => document.getElementById('memoryCount')?.textContent === '1');
+await page.waitForFunction(() => document.getElementById('memoryStatus')?.textContent?.includes('Added 1'));
 await page.click('#memoryBtn');
-await page.waitForSelector('.mp-item:has-text("Use paragraph-style text")');
 assert((await page.locator('#memoryStatus').innerText()).includes('Added 1'), 'dream summary shown in memory panel');
+assert((await page.locator('.mp-item').count()) === 0, 'MEMORY.md entries are not listed in the panel');
 await page.screenshot({ path: '/tmp/lb-e2e-memory.png' });
-await page.click('.mp-item:has-text("Use paragraph-style text") .mp-del');
-await page.waitForFunction(() => document.getElementById('memoryCount')?.textContent === '0');
 await page.click('#memoryClose');
 
 // Session deletion: single delete and clear all
@@ -557,6 +603,12 @@ await notifyPage.waitForSelector('.empty-state');
 await notifyPage.evaluate((sid) => window.__fireEvent('notification-clicked', { kind: 'done', sessionId: sid }), reportSid);
 await notifyPage.waitForSelector('.artifact-card');
 assert((await notifyPage.locator('.artifact-card').count()) === 2, 'artifacts restored when reopening session');
+// A follow-up turn does not inherit artifacts from the previous turn
+await notifyPage.fill('#input', 'Follow up');
+await notifyPage.click('#sendBtn');
+assert((await notifyPage.locator('.artifact-card').count()) === 2, 'follow-up starts without carrying earlier artifacts');
+await notifyPage.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.includes('Done'));
+assert((await notifyPage.locator('.artifact-card').count()) === 2, 'follow-up turn does not duplicate earlier artifacts');
 await notifyCtx.close();
 
 // Dark OS context resolves to dark by default

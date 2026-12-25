@@ -516,8 +516,6 @@ body{overflow:hidden}
 .launcher-btn:active{transform:scale(.96)}
 
 /* ===== long-term memory popover ===== */
-.mem-btn{position:relative}
-.mem-count{position:absolute;top:-1px;right:-1px;min-width:13px;height:13px;border-radius:7px;background:var(--accent);color:#1a0f08;font:600 8.5px/13px var(--mono);text-align:center;padding:0 3px;pointer-events:none}
 .memory-pop{position:absolute;top:calc(100% + 8px);right:52px;z-index:24;width:min(420px,calc(100vw - 24px));max-height:min(540px,calc(100vh - 84px));display:none;flex-direction:column;gap:8px;padding:10px;border-radius:14px;border:1px solid var(--line);background:rgba(28,26,24,.98);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:0 18px 50px -12px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.06)}
 .memory-pop.open{display:flex;animation:rise .16s ease both}
 .mp-head{display:flex;align-items:center;gap:8px}

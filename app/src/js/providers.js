@@ -78,16 +78,17 @@ export function initProviders({ onSelect, onSelectModel, getModel }) {
       renderModels();
       return;
     }
-    if (!providers.length) {
-      pop.innerHTML = '<div class="ap-label">Agent</div><div class="sys-msg" style="margin:4px 6px">Detecting available Agents…</div>';
+    const installed = providers.filter((p) => p.installed);
+    if (!installed.length) {
+      pop.innerHTML = '<div class="ap-label">Agent</div><div class="sys-msg" style="margin:4px 6px">No installed Agents detected.</div>';
       return;
     }
     pop.innerHTML =
       '<div class="ap-label">Agent · auto-detected</div>' +
-      sortProviders(providers)
+      sortProviders(installed)
         .map((p) => {
           const ready = isReady(p);
-          const status = !p.installed ? 'Not installed' : p.loggedIn === false ? 'Not logged in' : 'Ready';
+          const status = p.loggedIn === false ? 'Not logged in' : 'Ready';
           const meta = [p.version, status].filter(Boolean).join(' · ');
           return `<button class="pv-item ${p.id === selected ? 'on' : ''}" type="button" data-id="${esc(p.id)}" role="menuitemradio">
             <span class="pv-dot ${ready ? '' : 'off'}"></span>

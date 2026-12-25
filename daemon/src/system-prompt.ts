@@ -33,8 +33,8 @@ export function detectResponseLanguage(text: string): string {
 
 const MEMORY_SYSTEM_GUIDE = [
   '## Long-term memory and decision recording (required)',
-  '- The <long-term-memory> block above contains settled long-term information (SOUL working principles + MEMORY facts). Consult it before answering; if it conflicts with the current user instruction, follow the current instruction and record the new decision with decision_record once the user makes it.',
-  '- Memory is not added manually or written directly in conversation: it comes from decisions you guide the user to make, consolidated into MEMORY.md by Dream at 03:00 local time every day.',
+  '- The <long-term-memory> block above contains settled long-term information (SOUL.md working principles + MEMORY.md facts). Consult it before answering; if it conflicts with the current user instruction, follow the current instruction and record the new decision with decision_record once the user makes it.',
+  '- Memory is not added manually or written directly in conversation: it comes from decisions you guide the user to make, consolidated into MEMORY.md (one line per fact, newest first) by Dream at 03:00 local time every day.',
   '- When a decision point arises in conversation (choosing between options, format/naming/workflow, whether to adopt a rule, confirming or rejecting a suggestion, etc.): present concise options and trade-offs and let the user decide; once the user makes a clear decision, call decision_record with:',
   '  - topic: a stable short key (e.g. report-format, package-manager, commit-style); keep the same topic over time so new decisions update old memory;',
   '  - category: profile / preference / decision / workflow;',

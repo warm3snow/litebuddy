@@ -70,7 +70,7 @@ function logLine(ch: DreamChange): string {
 /**
  * Dream: merge undigested user decisions into MEMORY.md.
  * - Latest decision per topic wins and updates the old entry (stable id, no stacking);
- * - Duplicate text is merged; one-off high-risk approvals stay out of long-term memory;
+ * - Duplicate text is merged; high-risk approval records stay out of long-term memory;
  * - When capacity is full, skip and log; never delete existing user memory.
  */
 export function runDream(opts: DreamOptions): DreamResult {
@@ -104,7 +104,7 @@ export function runDream(opts: DreamOptions): DreamResult {
   for (const [topic, list] of groups) {
     const sorted = [...list].sort((a, b) => a.ts - b.ts);
     const latest = sorted[sorted.length - 1];
-    if (sorted.every((r) => r.source === 'approval') && sorted.length < 2) {
+    if (sorted.every((r) => r.source === 'approval')) {
       summary.skippedOneOff++;
       changes.push({ action: 'skipped-one-off', topic, category: latest.category, text: latest.decision });
       continue;
