@@ -11,13 +11,11 @@ It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No 
 
 [Website](https://warm3snow.github.io/litebuddy/) · [Download](https://github.com/warm3snow/litebuddy/releases/latest) · [Releases](https://github.com/warm3snow/litebuddy/releases) · [Changelog](CHANGELOG.md) · [Agent guide](docs/agents.md) · [X / Twitter](https://x.com/warm2snow)
 
-## Screenshots
-
-| Main panel | Agent picker |
-| --- | --- |
-| ![Chat with trace, artifacts and completion toast](site/screenshots/main.png) | ![Auto-detected agent picker](site/screenshots/agents.png) |
-| **High-risk confirmation** | **Long-term memory** |
-| ![High-risk action confirmation card](site/screenshots/approval.png) | ![Memory panel after nightly Dream](site/screenshots/memory.png) |
+<p align="center">
+  <a href="https://warm3snow.github.io/litebuddy/">
+    <img src="site/screenshots/hero.png" alt="litebuddy desktop panel showing a task trace, high-risk confirmation, generated artifact, and launcher" width="680">
+  </a>
+</p>
 
 ## Why litebuddy
 
