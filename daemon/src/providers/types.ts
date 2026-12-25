@@ -31,6 +31,10 @@ interface BuiltTurn {
   cmd: string[];
   env?: Record<string, string>;
   stdin?: string;
+  /** Keep stdin open during the run so live steer messages can be written to the process. */
+  keepStdinOpen?: boolean;
+  /** Provider-native session id to persist when the process does not emit session.init. */
+  sessionId?: string;
 }
 
 interface HookSpec {
@@ -49,6 +53,10 @@ export interface AgentProvider {
   detect(): Promise<ProviderDetect>;
   buildTurn(t: TurnContext): BuiltTurn;
   parseLine(line: string): AgentEvent[];
+  /** Whether the running turn process accepts live steering input. */
+  supportsLiveSteer?: boolean;
+  /** Encode a steer message for the running process stdin. */
+  encodeLiveSteer?(text: string, attachments?: Attachment[]): string;
   resumeArg(sessionId: string): string[];
   sessionIdOf(events: AgentEvent[]): string | null;
   toolKind(tool: string): ToolKind;

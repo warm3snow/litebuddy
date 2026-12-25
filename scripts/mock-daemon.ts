@@ -1,5 +1,5 @@
 import { startServer, type ClientSocket } from '../daemon/src/server';
-import type { Artifact, ClientMsg, Config, DreamSummary, MemoryCategory, MemoryEntry, ProviderDetect, RunTrace, SessionSummary } from '../daemon/src/protocol';
+import { MAX_SESSION_QUEUE, type Artifact, type Attachment, type ClientMsg, type Config, type DreamSummary, type MemoryCategory, type MemoryEntry, type ProviderDetect, type QueueItem, type QueueMode, type RunTrace, type SessionSummary } from '../daemon/src/protocol';
 
 const token = 'mocktoken';
 const providers: ProviderDetect[] = [
@@ -27,9 +27,23 @@ let config: Config = {
   fileHotkey: 'Alt+Shift+F',
   newChatHotkey: 'Alt+Shift+N',
   sessionsHotkey: 'Alt+Shift+L',
+  artifactsHotkey: 'Alt+Shift+A',
 };
 const sessions: SessionSummary[] = [];
-const sessionMessages = new Map<string, Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace; artifacts?: Artifact[] }>>();
+const sessionMessages = new Map<string, Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }>>();
+const sessionArtifacts = new Map<string, Artifact[]>();
+function mergeSessionArtifacts(sid: string, items: Artifact[]) {
+  if (!items.length) return;
+  const seen = new Set<string>();
+  const incoming: Artifact[] = [];
+  for (const a of items) {
+    if (!a || !a.path || seen.has(a.path)) continue;
+    seen.add(a.path);
+    incoming.push(a);
+  }
+  const existing = sessionArtifacts.get(sid) || [];
+  sessionArtifacts.set(sid, [...incoming, ...existing.filter((a) => !seen.has(a.path))]);
+}
 function messagesFor(sid: string) {
   let list = sessionMessages.get(sid);
   if (!list) {
@@ -43,8 +57,74 @@ let memoryEntries: MemoryEntry[] = [];
 let pendingDecisions: Array<{ topic: string; category: MemoryCategory; decision: string }> = [];
 let lastDream: DreamSummary | null = null;
 const pending = new Map<string, (action: 'allow' | 'deny') => void>();
-const runningChats = new Map<string, { cancelled: boolean }>();
+const runningChats = new Map<string, { cancelled: boolean; acceptSteer?: (item: MockQueued) => void }>();
+interface MockQueued {
+  id: string;
+  mode: QueueMode;
+  text: string;
+  createdAt: number;
+  attachments?: Attachment[];
+}
+const sessionQueues = new Map<string, MockQueued[]>();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function queueItems(sid: string): QueueItem[] {
+  return (sessionQueues.get(sid) ?? []).map((item) => ({
+    id: item.id,
+    mode: item.mode,
+    text: item.text,
+    createdAt: item.createdAt,
+    ...(item.attachments?.length ? { attachments: item.attachments.map((a) => ({ kind: a.kind, name: a.name })) } : {}),
+  }));
+}
+
+function queueState(sid: string) {
+  return { type: 'session.queue' as const, sessionId: sid, items: queueItems(sid), max: MAX_SESSION_QUEUE };
+}
+
+function broadcastQueue(sid: string) {
+  srv.broadcast(queueState(sid));
+}
+
+function clearQueue(sid: string) {
+  if (sessionQueues.delete(sid)) broadcastQueue(sid);
+}
+
+function removeQueued(sid: string, id: string): MockQueued | null {
+  const list = sessionQueues.get(sid);
+  if (!list) return null;
+  const idx = list.findIndex((x) => x.id === id);
+  if (idx < 0) return null;
+  const [item] = list.splice(idx, 1);
+  if (!list.length) sessionQueues.delete(sid);
+  else sessionQueues.set(sid, list);
+  broadcastQueue(sid);
+  return item;
+}
+
+function deliverQueueHead(ws: ClientSocket, sid: string): boolean {
+  const s = sessions.find((x) => x.id === sid);
+  if (!s || s.running) return false;
+  const list = sessionQueues.get(sid);
+  if (!list?.length) return false;
+  let idx = list.findIndex((item) => item.mode === 'steer');
+  if (idx < 0) idx = 0;
+  const [item] = list.splice(idx, 1);
+  if (!list.length) sessionQueues.delete(sid);
+  else sessionQueues.set(sid, list);
+  broadcastQueue(sid);
+  srv.broadcast({
+    type: 'queue.delivered',
+    sessionId: sid,
+    id: item.id,
+    mode: item.mode,
+    text: item.text,
+    ...(item.attachments?.length ? { attachments: item.attachments.map((a) => ({ kind: a.kind, name: a.name })) } : {}),
+    live: false,
+  });
+  void runChat(ws, { type: 'chat.send', sessionId: sid, text: item.text, attachments: item.attachments });
+  return true;
+}
 
 function memoryState() {
   return {
@@ -79,12 +159,18 @@ const srv = startServer({
         const i = sessions.findIndex((s) => s.id === msg.id);
         if (i >= 0) sessions.splice(i, 1);
         sessionMessages.delete(msg.id);
+        sessionArtifacts.delete(msg.id);
+        sessionQueues.delete(msg.id);
+        srv.broadcast(queueState(msg.id));
         srv.broadcast({ type: 'sessions.state', sessions });
         break;
       }
       case 'session.delete_all':
         sessions.length = 0;
         sessionMessages.clear();
+        sessionArtifacts.clear();
+        for (const id of [...sessionQueues.keys()]) srv.broadcast(queueState(id));
+        sessionQueues.clear();
         srv.broadcast({ type: 'sessions.state', sessions });
         break;
       case 'session.clear': {
@@ -98,8 +184,9 @@ const srv = startServer({
           break;
         }
         sessionMessages.set(s.id, []);
+        clearQueue(s.id);
         srv.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: false, runState: 'idle' });
-        srv.send(ws, { type: 'session.messages', sessionId: s.id, messages: [] });
+        srv.send(ws, { type: 'session.messages', sessionId: s.id, messages: [], artifacts: sessionArtifacts.get(s.id) ?? [] });
         srv.broadcast({ type: 'sessions.state', sessions });
         break;
       }
@@ -113,7 +200,9 @@ const srv = startServer({
             type: 'session.messages',
             sessionId: s.id,
             messages: messagesFor(s.id),
+            artifacts: sessionArtifacts.get(s.id) ?? [],
           });
+          srv.send(ws, queueState(s.id));
         }
         break;
       }
@@ -159,11 +248,12 @@ const srv = startServer({
           break;
         }
         list.splice(cut);
-        srv.send(ws, { type: 'session.messages', sessionId: msg.sessionId, messages: list });
+        srv.send(ws, { type: 'session.messages', sessionId: msg.sessionId, messages: list, artifacts: sessionArtifacts.get(msg.sessionId) ?? [] });
         break;
       }
       case 'run.cancel': {
         const control = runningChats.get(msg.sessionId);
+        clearQueue(msg.sessionId);
         if (!control) break;
         control.cancelled = true;
         const s = sessions.find((x) => x.id === msg.sessionId);
@@ -194,9 +284,40 @@ const srv = startServer({
         }
         break;
       }
-      case 'chat.send':
+      case 'chat.send': {
+        const target = msg.sessionId ? sessions.find((x) => x.id === msg.sessionId) : null;
+        if (target?.running) {
+          if (!msg.mode) {
+            srv.send(ws, { type: 'error', code: 'busy', message: 'This session is already running' });
+            break;
+          }
+          const list = sessionQueues.get(target.id) ?? [];
+          if (list.length >= MAX_SESSION_QUEUE) {
+            srv.send(ws, { type: 'error', code: 'queue_full', message: `Queue is full (max ${MAX_SESSION_QUEUE} pending messages)` });
+            break;
+          }
+          const item: MockQueued = {
+            id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            mode: msg.mode,
+            text: msg.text,
+            createdAt: Date.now(),
+            attachments: msg.attachments,
+          };
+          list.push(item);
+          sessionQueues.set(target.id, list);
+          broadcastQueue(target.id);
+          if (msg.mode === 'steer') {
+            const control = runningChats.get(target.id);
+            if (control?.acceptSteer) {
+              const removed = removeQueued(target.id, item.id);
+              if (removed) control.acceptSteer(removed);
+            }
+          }
+          break;
+        }
         void runChat(ws, msg);
         break;
+      }
       default:
         break;
     }
@@ -204,7 +325,10 @@ const srv = startServer({
 });
 
 function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assistantContent = '', trace?: RunTrace, turnArtifacts: Artifact[] = []) {
-  if (turnArtifacts.length) srv.broadcast({ type: 'artifacts', sessionId: sid, items: turnArtifacts });
+  if (turnArtifacts.length) {
+    mergeSessionArtifacts(sid, turnArtifacts);
+    srv.broadcast({ type: 'artifacts', sessionId: sid, items: turnArtifacts });
+  }
   srv.broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: trace?.durationMs ?? 1200, steps });
   if (assistantContent) {
     messagesFor(sid).push({
@@ -212,13 +336,13 @@ function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assista
       content: assistantContent,
       createdAt: Date.now(),
       ...(trace ? { trace } : {}),
-      ...(turnArtifacts.length ? { artifacts: turnArtifacts } : {}),
     });
   }
   const s = sessions.find((x) => x.id === sid);
-  srv.broadcast({ type: 'notify', kind: 'done', sessionId: sid, taskTitle: s?.title || '', title: 'Task complete', body: `Completed ${steps} steps` });
+  srv.broadcast({ type: 'notify', kind: 'done', sessionId: sid, taskTitle: s?.title || '', title: 'Task complete', body: `Completed ${steps} steps`, ...(turnArtifacts.length ? { artifactCount: turnArtifacts.length } : {}) });
   if (s) s.running = false;
   srv.send(ws, { type: 'sessions.state', sessions });
+  if (s) setTimeout(() => deliverQueueHead(ws, sid), 10);
 }
 
 async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.send' }>) {
@@ -236,6 +360,11 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
       { path: `${home}/.litebuddy/outputs/${sid}/chart.png`, name: 'chart.png', kind: 'image', size: 4096 },
     ];
   }
+  const sessionRow = sessions.find((x) => x.id === sid);
+  if (sessionRow) {
+    sessionRow.running = true;
+    srv.broadcast({ type: 'session.state', sessionId: sid, provider: sessionRow.provider, title: sessionRow.title, running: true, runState: 'running' });
+  }
   srv.broadcast({ type: 'run.start', sessionId: sid, provider });
 
   if (/slow task/i.test(msg.text)) {
@@ -249,6 +378,55 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     srv.broadcast({ type: 'step.update', sessionId: sid, id: `slow-${sid}`, status: 'done', meta: 'Done' });
     srv.broadcast({ type: 'text.done', sessionId: sid, html: '<p>Slow task finished.</p>' });
     finish(ws, sid, 1, true, '<p>Slow task finished.</p>');
+    return;
+  }
+
+  if (/queue task/i.test(msg.text)) {
+    srv.broadcast({ type: 'step.start', sessionId: sid, id: `qt-${sid}`, code: 'think', title: 'Queue task running', meta: 'queue' });
+    await sleep(800);
+    srv.broadcast({ type: 'step.update', sessionId: sid, id: `qt-${sid}`, status: 'done', meta: 'Done' });
+    srv.broadcast({ type: 'text.done', sessionId: sid, html: '<p>Queued task finished.</p>' });
+    finish(ws, sid, 1, true, '<p>Queued task finished.</p>');
+    return;
+  }
+
+  if (/streaming task/i.test(msg.text)) {
+    const control: { cancelled: boolean; acceptSteer?: (item: MockQueued) => void } = {
+      cancelled: false,
+      acceptSteer(item) {
+        srv.broadcast({
+          type: 'queue.delivered',
+          sessionId: sid,
+          id: item.id,
+          mode: item.mode,
+          text: item.text,
+          ...(item.attachments?.length ? { attachments: item.attachments.map((a) => ({ kind: a.kind, name: a.name })) } : {}),
+          live: true,
+        });
+      },
+    };
+    runningChats.set(sid, control);
+    srv.broadcast({ type: 'step.start', sessionId: sid, id: `stream-${sid}`, code: 'think', title: 'Streaming reply', meta: 'stream' });
+    srv.broadcast({ type: 'thinking.start', sessionId: sid });
+    srv.broadcast({ type: 'thinking.delta', sessionId: sid, text: 'Streaming across session switches.' });
+    await sleep(60);
+    if (control.cancelled) {
+      runningChats.delete(sid);
+      return;
+    }
+    srv.broadcast({ type: 'thinking.end', sessionId: sid });
+    for (const piece of ['Live ', 'stream ', 'keeps ', 'going ', 'across ', 'switches ', 'while ', 'hidden ', 'and ', 'visible']) {
+      srv.broadcast({ type: 'text.delta', sessionId: sid, text: piece });
+      await sleep(400);
+      if (control.cancelled) {
+        runningChats.delete(sid);
+        return;
+      }
+    }
+    runningChats.delete(sid);
+    srv.broadcast({ type: 'step.update', sessionId: sid, id: `stream-${sid}`, status: 'done', meta: 'Done' });
+    srv.broadcast({ type: 'text.done', sessionId: sid, html: '<p>Live stream keeps going across switches while hidden and visible</p>' });
+    finish(ws, sid, 1, true, '<p>Live stream keeps going across switches while hidden and visible</p>');
     return;
   }
 

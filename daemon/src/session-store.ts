@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite';
 import { dirname } from 'node:path';
 import { rmSync } from 'node:fs';
 import { ensureDir, paths } from './paths';
-import type { Artifact, RunTrace } from './protocol';
+import type { RunTrace } from './protocol';
 
 export type RunState = 'idle' | 'running' | 'interrupted';
 
@@ -24,7 +24,6 @@ interface MessageRow {
   content: string;
   createdAt: number;
   trace?: RunTrace;
-  artifacts?: Artifact[];
 }
 
 export class SessionStore {
@@ -51,17 +50,11 @@ export class SessionStore {
         role TEXT NOT NULL,
         content TEXT NOT NULL,
         trace TEXT,
-        artifacts TEXT,
         created_at INTEGER NOT NULL
       );
     `);
     try {
       this.db.exec('ALTER TABLE messages ADD COLUMN trace TEXT');
-    } catch {
-      /* column already exists on new databases */
-    }
-    try {
-      this.db.exec('ALTER TABLE messages ADD COLUMN artifacts TEXT');
     } catch {
       /* column already exists on new databases */
     }
@@ -158,25 +151,18 @@ export class SessionStore {
     return interrupted;
   }
 
-  addMessage(sessionId: string, role: 'user' | 'assistant', content: string, trace?: RunTrace, artifacts?: Artifact[]): void {
+  addMessage(sessionId: string, role: 'user' | 'assistant', content: string, trace?: RunTrace): void {
     if (!this.get(sessionId)) return;
     this.db
-      .query('INSERT INTO messages (session_id, role, content, trace, artifacts, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(
-        sessionId,
-        role,
-        content,
-        trace ? JSON.stringify(trace) : null,
-        artifacts && artifacts.length ? JSON.stringify(artifacts) : null,
-        Date.now()
-      );
+      .query('INSERT INTO messages (session_id, role, content, trace, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(sessionId, role, content, trace ? JSON.stringify(trace) : null, Date.now());
   }
 
   messages(sessionId: string): MessageRow[] {
     const rows = this.db
-      .query('SELECT id, session_id AS sessionId, role, content, trace, artifacts, created_at AS createdAt FROM messages WHERE session_id = ? ORDER BY id ASC')
-      .all(sessionId) as Array<Omit<MessageRow, 'trace' | 'artifacts'> & { trace: string | null; artifacts: string | null }>;
-    return rows.map(({ trace, artifacts, ...row }) => {
+      .query('SELECT id, session_id AS sessionId, role, content, trace, created_at AS createdAt FROM messages WHERE session_id = ? ORDER BY id ASC')
+      .all(sessionId) as Array<Omit<MessageRow, 'trace'> & { trace: string | null }>;
+    return rows.map(({ trace, ...row }) => {
       const out: MessageRow = { ...row };
       if (trace) {
         try {
@@ -185,26 +171,8 @@ export class SessionStore {
           /* ignore malformed trace */
         }
       }
-      if (artifacts) {
-        try {
-          const parsed = JSON.parse(artifacts) as Artifact[];
-          if (Array.isArray(parsed) && parsed.length) out.artifacts = parsed;
-        } catch {
-          /* ignore malformed artifacts */
-        }
-      }
       return out;
     });
-  }
-
-  /** Backfill artifacts on the last assistant message (legacy sessions stored before per-message artifacts). */
-  setLastAssistantArtifacts(sessionId: string, artifacts: Artifact[]): void {
-    if (!artifacts.length) return;
-    const row = this.db
-      .query("SELECT id FROM messages WHERE session_id = ? AND role = 'assistant' ORDER BY id DESC LIMIT 1")
-      .get(sessionId) as { id: number } | null;
-    if (!row) return;
-    this.db.query('UPDATE messages SET artifacts = ? WHERE id = ?').run(JSON.stringify(artifacts), row.id);
   }
 
   /**

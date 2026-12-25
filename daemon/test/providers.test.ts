@@ -227,23 +227,27 @@ describe('gemini provider', () => {
 });
 
 describe('pi provider', () => {
-  test('buildTurn uses json mode, session-id, extension, system prompt and model', () => {
+  test('buildTurn uses rpc mode, session-id, extension, system prompt and model', () => {
     const first = piProvider.buildTurn(
       ctx({ settingsPath: '/tmp/lb/pi-sid/extension.ts', model: 'deepseek/deepseek-flash', extraArgs: ['--thinking', 'high'] })
     );
     expect(first.cmd[0]).toMatch(/pi$/);
-    expect(first.cmd).toEqual(expect.arrayContaining(['--mode', 'json', '--session-id', 'sid-1', '--extension', '/tmp/lb/pi-sid/extension.ts']));
+    expect(first.cmd).toEqual(expect.arrayContaining(['--mode', 'rpc', '--session-id', 'sid-1', '--extension', '/tmp/lb/pi-sid/extension.ts']));
     expect(first.cmd).toEqual(expect.arrayContaining(['--append-system-prompt', 'sys', '--model', 'deepseek/deepseek-flash', '--thinking', 'high']));
-    expect(first.cmd.at(-2)).toBe('--');
-    expect(first.cmd.at(-1)).toContain('hello');
+    expect(first.keepStdinOpen).toBe(true);
+    expect(first.sessionId).toBe('sid-1');
+    expect(JSON.parse(String(first.stdin).trim())).toMatchObject({ type: 'prompt', message: 'hello' });
     const second = piProvider.buildTurn(ctx({ round: 1, sessionId: 'native-pi-1' }));
     expect(second.cmd).toEqual(expect.arrayContaining(['--session-id', 'native-pi-1']));
     expect(piProvider.resumeArg('native-pi-1')).toEqual(['--session-id', 'native-pi-1']);
+    expect(piProvider.supportsLiveSteer).toBe(true);
+    expect(JSON.parse(String(piProvider.encodeLiveSteer?.('adjust plan')))).toMatchObject({ type: 'steer', message: 'adjust plan' });
   });
 
-  test('parses fixture: session init, thinking, text deltas, tool step and run end', () => {
+  test('parses fixture: session init, user message, thinking, text deltas, tool step and run end', () => {
     const ev = parseFile(piProvider, 'pi/basic-tool.jsonl');
     expect(piProvider.sessionIdOf(ev)).toBe('pi-session-1');
+    expect(ev.some((e) => e.type === 'user.message' && e.text === 'read the file')).toBe(true);
     expect(ev.some((e) => e.type === 'thinking.start')).toBe(true);
     expect(ev.some((e) => e.type === 'thinking.delta' && e.text === 'need to read')).toBe(true);
     expect(ev.some((e) => e.type === 'thinking.end')).toBe(true);

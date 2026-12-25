@@ -116,6 +116,8 @@ const DEFAULT_NEW_CHAT_HOTKEY: &str = "Alt+Shift+N";
 const FALLBACK_NEW_CHAT_HOTKEYS: [&str; 2] = ["Ctrl+Alt+N", "Ctrl+Alt+Shift+N"];
 const DEFAULT_SESSIONS_HOTKEY: &str = "Alt+Shift+L";
 const FALLBACK_SESSIONS_HOTKEYS: [&str; 2] = ["Ctrl+Alt+L", "Ctrl+Alt+Shift+L"];
+const DEFAULT_ARTIFACTS_HOTKEY: &str = "Alt+Shift+A";
+const FALLBACK_ARTIFACTS_HOTKEYS: [&str; 2] = ["Ctrl+Alt+A", "Ctrl+Alt+Shift+A"];
 
 #[derive(Default)]
 struct DaemonInfo(Mutex<Option<String>>);
@@ -132,6 +134,7 @@ fn hotkey_action_label(action: &str) -> &str {
         "file" => "Add file",
         "newChat" => "New chat",
         "sessions" => "Session list",
+        "artifacts" => "Session artifacts",
         _ => "Toggle panel",
     }
 }
@@ -141,6 +144,35 @@ struct WindowMode(Mutex<String>);
 impl Default for WindowMode {
     fn default() -> Self {
         Self(Mutex::new("panel".to_string()))
+    }
+}
+
+#[derive(Default)]
+struct MaximizedState(Mutex<bool>);
+
+fn is_maximized_state(app: &AppHandle) -> bool {
+    app.state::<MaximizedState>().0.lock().map(|g| *g).unwrap_or(false)
+}
+
+fn set_maximized_state(app: &AppHandle, maximized: bool) {
+    if let Ok(mut guard) = app.state::<MaximizedState>().0.lock() {
+        *guard = maximized;
+    }
+}
+
+/// macOS: simple fullscreen covers the whole screen (menu bar/dock auto-hidden) without a new space
+fn set_window_fullscreen(win: &tauri::WebviewWindow, fullscreen: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        win.set_simple_fullscreen(fullscreen).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if fullscreen {
+            win.maximize().map_err(|e| e.to_string())
+        } else {
+            win.unmaximize().map_err(|e| e.to_string())
+        }
     }
 }
 
@@ -169,6 +201,15 @@ fn apply_window_mode(app: &AppHandle, mode: &str) -> Result<(), String> {
     };
     if let Ok(mut guard) = app.state::<WindowMode>().0.lock() {
         *guard = normalized.to_string();
+    }
+    if is_maximized_state(app) {
+        if normalized != "launcher" {
+            // Keep the fullscreen window; only the CSS layout changes between panel/expanded.
+            return Ok(());
+        }
+        set_window_fullscreen(&win, false)?;
+        set_maximized_state(app, false);
+        let _ = app.emit("window-maximized", false);
     }
     let _ = win.set_resizable(resizable);
     win.set_size(LogicalSize::new(w, h)).map_err(|e| e.to_string())?;
@@ -308,7 +349,7 @@ fn apply_hotkey(app: &AppHandle, action: &str, shortcut_str: &str) -> Result<(),
 }
 
 fn init_hotkeys(app: &AppHandle) -> Result<(), String> {
-    let specs: [(&str, Option<String>, &str, &[&str]); 5] = [
+    let specs: [(&str, Option<String>, &str, &[&str]); 6] = [
         ("toggle", read_config_hotkey("hotkey"), DEFAULT_HOTKEY, &FALLBACK_HOTKEYS),
         (
             "screenshot",
@@ -328,6 +369,12 @@ fn init_hotkeys(app: &AppHandle) -> Result<(), String> {
             read_config_hotkey("sessionsHotkey"),
             DEFAULT_SESSIONS_HOTKEY,
             &FALLBACK_SESSIONS_HOTKEYS,
+        ),
+        (
+            "artifacts",
+            read_config_hotkey("artifactsHotkey"),
+            DEFAULT_ARTIFACTS_HOTKEY,
+            &FALLBACK_ARTIFACTS_HOTKEYS,
         ),
     ];
     let mut failed: Vec<String> = Vec::new();
@@ -367,12 +414,13 @@ fn reset_hotkeys_internal(app: &AppHandle) -> Result<serde_json::Value, String> 
             }
         }
     }
-    let specs: [(&str, &str, &[&str]); 5] = [
+    let specs: [(&str, &str, &[&str]); 6] = [
         ("toggle", DEFAULT_HOTKEY, &FALLBACK_HOTKEYS),
         ("screenshot", DEFAULT_SCREENSHOT_HOTKEY, &FALLBACK_SCREENSHOT_HOTKEYS),
         ("file", DEFAULT_FILE_HOTKEY, &FALLBACK_FILE_HOTKEYS),
         ("newChat", DEFAULT_NEW_CHAT_HOTKEY, &FALLBACK_NEW_CHAT_HOTKEYS),
         ("sessions", DEFAULT_SESSIONS_HOTKEY, &FALLBACK_SESSIONS_HOTKEYS),
+        ("artifacts", DEFAULT_ARTIFACTS_HOTKEY, &FALLBACK_ARTIFACTS_HOTKEYS),
     ];
     for (action, default, fallbacks) in specs {
         let mut candidates: Vec<String> = Vec::new();
@@ -510,17 +558,11 @@ fn minimize_window(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn toggle_maximize_window(app: AppHandle) -> Result<bool, String> {
-    if let Some(win) = app.get_webview_window("main") {
-        if win.is_maximized().unwrap_or(false) {
-            win.unmaximize().map_err(|e| e.to_string())?;
-            Ok(false)
-        } else {
-            win.maximize().map_err(|e| e.to_string())?;
-            Ok(true)
-        }
-    } else {
-        Err("Window not found".to_string())
-    }
+    let win = app.get_webview_window("main").ok_or_else(|| "Window not found".to_string())?;
+    let next = !is_maximized_state(&app);
+    set_window_fullscreen(&win, next)?;
+    set_maximized_state(&app, next);
+    Ok(next)
 }
 
 #[tauri::command]
@@ -774,6 +816,16 @@ fn main() {
                                 let _ = app.emit("shortcut:new-chat", ());
                             }
                             Some("sessions") => toggle_sessions_window(app),
+                            Some("artifacts") => {
+                                if let Some(win) = app.get_webview_window("main") {
+                                    if !win.is_visible().unwrap_or(false) {
+                                        show_window(app);
+                                    } else {
+                                        let _ = win.set_focus();
+                                    }
+                                }
+                                let _ = app.emit("shortcut:artifacts", ());
+                            }
                             Some("toggle") | None => toggle_launcher(app),
                             _ => {}
                         }
@@ -788,6 +840,7 @@ fn main() {
         .manage(DaemonChild::default())
         .manage(HotkeyState::default())
         .manage(WindowMode::default())
+        .manage(MaximizedState::default())
         .invoke_handler(tauri::generate_handler![
             daemon_info,
             capture_screen,

@@ -164,33 +164,21 @@ function sessionSummaries(): SessionSummary[] {
 }
 
 function sessionHistoryMsg(sessionId: string): ServerMsg {
-  const msgs: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace; artifacts?: Artifact[] }> = store
-    .messages(sessionId)
-    .map((m) => ({
-      role: m.role,
-      content: m.content,
-      createdAt: m.createdAt,
-      ...(m.trace ? { trace: m.trace } : {}),
-      ...(m.artifacts && m.artifacts.length ? { artifacts: m.artifacts } : {}),
-    }));
-  // Legacy sessions (stored before per-message artifacts): attach collected outputs to the last assistant message once.
-  if (!msgs.some((m) => m.artifacts?.length)) {
-    try {
-      const legacy = collectArtifacts({ sessionId, texts: msgs.map((m) => m.content) });
-      if (legacy.length) {
-        for (let i = msgs.length - 1; i >= 0; i--) {
-          if (msgs[i].role === 'assistant') {
-            msgs[i].artifacts = legacy;
-            store.setLastAssistantArtifacts(sessionId, legacy);
-            break;
-          }
-        }
-      }
-    } catch {
-      /* ignore collection failure */
-    }
+  const rows = store.messages(sessionId);
+  const msgs: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }> = rows.map((m) => ({
+    role: m.role,
+    content: m.content,
+    createdAt: m.createdAt,
+    ...(m.trace ? { trace: m.trace } : {}),
+  }));
+  // Session-level artifact directory: every file produced or mentioned in this session, once, newest first.
+  let artifacts: Artifact[] = [];
+  try {
+    artifacts = collectArtifacts({ sessionId, texts: rows.map((m) => m.content), limit: 100 });
+  } catch {
+    /* ignore collection failure */
   }
-  return { type: 'session.messages', sessionId, messages: msgs };
+  return { type: 'session.messages', sessionId, messages: msgs, artifacts };
 }
 
 server = startServer({
@@ -206,7 +194,7 @@ server = startServer({
     switch (msg.type) {
       case 'chat.send':
         sessions
-          .send({ sessionId: msg.sessionId, provider: msg.provider, model: msg.model, text: msg.text, attachments: msg.attachments })
+          .send({ sessionId: msg.sessionId, provider: msg.provider, model: msg.model, text: msg.text, attachments: msg.attachments, mode: msg.mode })
           .catch((err) => broadcast({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err) }));
         break;
       case 'run.cancel':
@@ -240,6 +228,7 @@ server = startServer({
         } else {
           server?.send(ws, { type: 'session.state', sessionId: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id), runState: s.runState });
           server?.send(ws, sessionHistoryMsg(s.id));
+          server?.send(ws, sessions.queueMsg(s.id));
         }
         break;
       }

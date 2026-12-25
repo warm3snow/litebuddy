@@ -7,6 +7,7 @@ const DEFAULT_SCREENSHOT_HOTKEY = 'Alt+Shift+S';
 const DEFAULT_FILE_HOTKEY = 'Alt+Shift+F';
 const DEFAULT_NEW_CHAT_HOTKEY = 'Alt+Shift+N';
 const DEFAULT_SESSIONS_HOTKEY = 'Alt+Shift+L';
+const DEFAULT_ARTIFACTS_HOTKEY = 'Alt+Shift+A';
 
 export const DEFAULT_CONFIG: Config = {
   appearance: 'system',
@@ -17,6 +18,7 @@ export const DEFAULT_CONFIG: Config = {
   fileHotkey: DEFAULT_FILE_HOTKEY,
   newChatHotkey: DEFAULT_NEW_CHAT_HOTKEY,
   sessionsHotkey: DEFAULT_SESSIONS_HOTKEY,
+  artifactsHotkey: DEFAULT_ARTIFACTS_HOTKEY,
 };
 
 const APPEARANCES: Appearance[] = ['system', 'light', 'dark'];
@@ -35,6 +37,8 @@ export function loadConfig(file: string = paths.configFile()): Config {
     typeof raw.newChatHotkey === 'string' && raw.newChatHotkey.trim() ? raw.newChatHotkey.trim() : DEFAULT_NEW_CHAT_HOTKEY;
   const sessionsHotkey =
     typeof raw.sessionsHotkey === 'string' && raw.sessionsHotkey.trim() ? raw.sessionsHotkey.trim() : DEFAULT_SESSIONS_HOTKEY;
+  const artifactsHotkey =
+    typeof raw.artifactsHotkey === 'string' && raw.artifactsHotkey.trim() ? raw.artifactsHotkey.trim() : DEFAULT_ARTIFACTS_HOTKEY;
   const cfg: Config = {
     ...DEFAULT_CONFIG,
     ...raw,
@@ -46,6 +50,7 @@ export function loadConfig(file: string = paths.configFile()): Config {
     fileHotkey,
     newChatHotkey,
     sessionsHotkey,
+    artifactsHotkey,
   };
   return cfg;
 }
@@ -72,6 +77,7 @@ export function saveConfig(patch: Partial<Config>, file: string = paths.configFi
   if (patch.fileHotkey && patch.fileHotkey.trim()) next.fileHotkey = patch.fileHotkey.trim();
   if (patch.newChatHotkey && patch.newChatHotkey.trim()) next.newChatHotkey = patch.newChatHotkey.trim();
   if (patch.sessionsHotkey && patch.sessionsHotkey.trim()) next.sessionsHotkey = patch.sessionsHotkey.trim();
+  if (patch.artifactsHotkey && patch.artifactsHotkey.trim()) next.artifactsHotkey = patch.artifactsHotkey.trim();
   writeJsonAtomic(file, next);
   return next;
 }

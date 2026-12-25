@@ -1,8 +1,9 @@
 import type { AgentProvider } from './providers/types';
+import { buildUserPrompt } from './attachments';
 import { augmentedEnv } from './bin-path';
 import { buildSystemPrompt, detectResponseLanguage } from './system-prompt';
 import { collectTurnArtifacts, snapshotOutputFiles } from './artifacts';
-import type { Artifact, Attachment, AuditEntry, RunTrace, ServerMsg, TraceStep } from './protocol';
+import { MAX_SESSION_QUEUE, type Artifact, type Attachment, type AuditEntry, type QueueItem, type QueueMode, type RunTrace, type ServerMsg, type TraceStep } from './protocol';
 import type { ApprovalQueue } from './approvals';
 import type { Notifier } from './notify';
 import type { SessionRow, SessionStore } from './session-store';
@@ -31,10 +32,22 @@ interface SendRequest {
   model?: string;
   text: string;
   attachments?: Attachment[];
+  mode?: QueueMode;
+}
+
+interface QueuedMessage {
+  id: string;
+  mode: QueueMode;
+  text: string;
+  attachments: Attachment[];
+  model?: string;
+  createdAt: number;
 }
 
 interface RunningEntry {
   abort: () => void;
+  sendLive?: (item: QueuedMessage) => boolean;
+  injected: Set<string>;
 }
 
 function titleFrom(text: string): string {
@@ -139,11 +152,30 @@ async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
 
 export class SessionManager {
   private readonly running = new Map<string, RunningEntry>();
+  private readonly queues = new Map<string, QueuedMessage[]>();
 
   constructor(private readonly opts: SessionManagerOptions) {}
 
   isRunning(sessionId: string): boolean {
     return this.running.has(sessionId);
+  }
+
+  queueMsg(sessionId: string): ServerMsg {
+    return { type: 'session.queue', sessionId, items: this.queueItems(sessionId), max: MAX_SESSION_QUEUE };
+  }
+
+  private queueItems(sessionId: string): QueueItem[] {
+    return (this.queues.get(sessionId) ?? []).map((item) => ({
+      id: item.id,
+      mode: item.mode,
+      text: item.text,
+      createdAt: item.createdAt,
+      ...(item.attachments.length ? { attachments: item.attachments.map((a) => ({ kind: a.kind, name: a.name })) } : {}),
+    }));
+  }
+
+  private broadcastQueue(sessionId: string): void {
+    this.opts.broadcast(this.queueMsg(sessionId));
   }
 
   list(): SessionRow[] {
@@ -154,6 +186,7 @@ export class SessionManager {
     const entry = this.running.get(sessionId);
     if (entry) entry.abort();
     this.opts.approvals.cancel(sessionId);
+    if (this.queues.delete(sessionId)) this.broadcastQueue(sessionId);
   }
 
   async send(req: SendRequest): Promise<string> {
@@ -176,6 +209,7 @@ export class SessionManager {
     const sid = session.id;
 
     if (this.running.has(sid)) {
+      if (req.mode) return this.enqueue(sid, req, req.mode);
       broadcast({ type: 'error', code: 'busy', message: 'This session is already running' });
       return sid;
     }
@@ -209,6 +243,87 @@ export class SessionManager {
 
     await this.execute(sid, session, provider, providerId, req.text, attachments, priorMessages, req.model);
     return sid;
+  }
+
+  private async enqueue(sid: string, req: SendRequest, mode: QueueMode): Promise<string> {
+    const { broadcast } = this.opts;
+    if ((this.queues.get(sid)?.length ?? 0) >= MAX_SESSION_QUEUE) {
+      broadcast({ type: 'error', code: 'queue_full', message: `Queue is full (max ${MAX_SESSION_QUEUE} pending messages)` });
+      return sid;
+    }
+    let attachments = req.attachments ?? [];
+    if (attachments.length) attachments = await this.opts.workspace.stageUploads(sid, attachments);
+    let queue = this.queues.get(sid) ?? [];
+    if (queue.length >= MAX_SESSION_QUEUE) {
+      broadcast({ type: 'error', code: 'queue_full', message: `Queue is full (max ${MAX_SESSION_QUEUE} pending messages)` });
+      return sid;
+    }
+    const item: QueuedMessage = {
+      id: crypto.randomUUID(),
+      mode,
+      text: req.text,
+      attachments,
+      model: req.model,
+      createdAt: Date.now(),
+    };
+    queue.push(item);
+    this.queues.set(sid, queue);
+    this.broadcastQueue(sid);
+    if (mode === 'steer') this.tryInjectSteer(sid, item);
+    return sid;
+  }
+
+  private tryInjectSteer(sid: string, item: QueuedMessage): void {
+    const entry = this.running.get(sid);
+    if (!entry?.sendLive || entry.injected.has(item.id)) return;
+    try {
+      if (entry.sendLive(item)) entry.injected.add(item.id);
+    } catch {
+      /* stay queued and deliver after the current run */
+    }
+  }
+
+  private drainNext(sid: string): void {
+    if (this.running.has(sid)) return;
+    const queue = this.queues.get(sid);
+    if (!queue?.length) return;
+    const session = this.opts.store.get(sid);
+    if (!session) {
+      this.queues.delete(sid);
+      this.broadcastQueue(sid);
+      return;
+    }
+    const provider = this.opts.providers.get(session.provider);
+    if (!provider) {
+      this.queues.delete(sid);
+      this.broadcastQueue(sid);
+      this.opts.broadcast({ type: 'error', code: 'provider_unavailable', message: `Provider not found: ${session.provider}` });
+      return;
+    }
+    let idx = queue.findIndex((item) => item.mode === 'steer');
+    if (idx < 0) idx = 0;
+    const [item] = queue.splice(idx, 1);
+    if (!queue.length) this.queues.delete(sid);
+    this.broadcastQueue(sid);
+    const priorMessages = this.opts.store.messages(sid);
+    if (!session.language) {
+      const firstUserMessage = priorMessages.find((m) => m.role === 'user')?.content ?? item.text;
+      session.language = detectResponseLanguage(firstUserMessage);
+      this.opts.store.setLanguage(sid, session.language);
+    }
+    this.opts.broadcast({
+      type: 'queue.delivered',
+      sessionId: sid,
+      id: item.id,
+      mode: item.mode,
+      text: item.text,
+      ...(item.attachments.length ? { attachments: item.attachments.map((a) => ({ kind: a.kind, name: a.name })) } : {}),
+      live: false,
+    });
+    this.opts.store.addMessage(sid, 'user', item.text);
+    void this.execute(sid, session, provider, session.provider, item.text, item.attachments, priorMessages, item.model).catch((err) => {
+      this.opts.broadcast({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err) });
+    });
   }
 
   async continue(sessionId: string): Promise<string> {
@@ -255,6 +370,7 @@ export class SessionManager {
     // so the provider does not resume the discarded transcript.
     const cliSessionId = session.nativeSessionId || (replayed || session.fresh ? crypto.randomUUID() : sid);
     const runText = replayed ? withConversationHistory(priorMessages, text) : text;
+    const initialPromptText = buildUserPrompt(runText, attachments).trim();
 
     this.opts.store.setRunState(sid, 'running');
     broadcast({
@@ -274,8 +390,10 @@ export class SessionManager {
     let resultError: string | undefined;
     let aborted = false;
     let abortProc: (() => void) | null = null;
+    let initialUserSeen = false;
+    const midSegments: Array<{ role: 'user' | 'assistant'; content: string }> = [];
     // Guard the session as running synchronously so concurrent sends can't double-start it.
-    this.running.set(sid, {
+    const entry: RunningEntry = {
       abort: () => {
         aborted = true;
         try {
@@ -284,7 +402,9 @@ export class SessionManager {
           /* already exited */
         }
       },
-    });
+      injected: new Set(),
+    };
+    this.running.set(sid, entry);
     let traceRun: TraceRun | null = null;
     const traceSteps: TraceStep[] = [];
     const toolTrace = new Map<string, TraceStep>();
@@ -311,7 +431,7 @@ export class SessionManager {
       const basePrompt = buildSystemPrompt(this.opts.memoryContext?.(), session.language ?? undefined);
       const systemPrompt = [
         basePrompt,
-        `Current session directories: workspace ${this.opts.workspace.workspaceDir()}; save generated artifacts to ${outputsDir}; user uploads are in ${uploadsDir}. Mention the file names when done; the UI will automatically show clickable open/download artifact cards.`,
+        `Current session directories: workspace ${this.opts.workspace.workspaceDir()}; save generated artifacts to ${outputsDir}; user uploads are in ${uploadsDir}. Mention the file names when done; new files automatically appear in the session Files directory.`,
       ].join('\n\n');
       const turn = provider.buildTurn({
         sessionId: cliSessionId,
@@ -340,6 +460,37 @@ export class SessionManager {
       abortProc = () => proc.kill();
       if (aborted) abortProc();
 
+      if (turn.sessionId && !session.nativeSessionId) {
+        session.nativeSessionId = turn.sessionId;
+        this.opts.store.setNativeSessionId(sid, turn.sessionId);
+      }
+
+      let stdinClosed = false;
+      const closeStdin = () => {
+        if (stdinClosed) return;
+        stdinClosed = true;
+        try {
+          void proc.stdin?.end();
+        } catch {
+          /* process may already be gone */
+        }
+      };
+
+      if (provider.supportsLiveSteer && provider.encodeLiveSteer && turn.keepStdinOpen) {
+        entry.sendLive = (item) => {
+          if (aborted || !proc.stdin) return false;
+          try {
+            proc.stdin.write(provider.encodeLiveSteer!(item.text, item.attachments));
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        for (const item of this.queues.get(sid) ?? []) {
+          if (item.mode === 'steer') this.tryInjectSteer(sid, item);
+        }
+      }
+
       try {
         if (this.opts.traceEnabled?.()) {
           traceRun = startTraceRun({
@@ -364,11 +515,11 @@ export class SessionManager {
         traceRun = null;
       }
 
-      // Write stdin and close it
+      // Write stdin; keep it open for providers that support live steer input
       try {
         if (proc.stdin) {
           if (turn.stdin) proc.stdin.write(turn.stdin);
-          await proc.stdin.end();
+          if (!turn.keepStdinOpen) await proc.stdin.end();
         }
       } catch {
         /* process may exit before reading stdin */
@@ -426,9 +577,38 @@ export class SessionManager {
           } else if (ev.type === 'text.done') {
             lastHtml = ev.html;
             broadcast({ type: 'text.done', sessionId: sid, html: ev.html });
+          } else if (ev.type === 'user.message') {
+            const queue = this.queues.get(sid);
+            const wanted = ev.text.trim();
+            const idx =
+              queue?.findIndex(
+                (q) =>
+                  q.mode === 'steer' &&
+                  (buildUserPrompt(q.text, q.attachments).trim() === wanted || q.text.trim() === wanted)
+              ) ?? -1;
+            if (queue && idx >= 0) {
+              const [item] = queue.splice(idx, 1);
+              if (!queue.length) this.queues.delete(sid);
+              this.broadcastQueue(sid);
+              if (lastHtml.trim()) midSegments.push({ role: 'assistant', content: lastHtml });
+              lastHtml = '';
+              midSegments.push({ role: 'user', content: item.text });
+              broadcast({
+                type: 'queue.delivered',
+                sessionId: sid,
+                id: item.id,
+                mode: item.mode,
+                text: item.text,
+                ...(item.attachments.length ? { attachments: item.attachments.map((a) => ({ kind: a.kind, name: a.name })) } : {}),
+                live: true,
+              });
+            } else if (!initialUserSeen && wanted === initialPromptText) {
+              initialUserSeen = true;
+            }
           } else if (ev.type === 'run.end') {
             resultOk = ev.ok;
             resultError = ev.error;
+            if (turn.keepStdinOpen) closeStdin();
           }
         }
       };
@@ -464,7 +644,8 @@ export class SessionManager {
       finishThinking();
       broadcast({ type: 'run.end', sessionId: sid, ok, durationMs, steps: stepCount, error });
       if (sessionExists) {
-        this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '', collectTrace(durationMs, ok), turnArtifacts);
+        for (const seg of midSegments) this.opts.store.addMessage(sid, seg.role, seg.content);
+        this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '', collectTrace(durationMs, ok));
         broadcast({
           type: 'session.state',
           sessionId: sid,
@@ -481,6 +662,7 @@ export class SessionManager {
             taskTitle: session.title,
             title: ok ? 'Task complete' : 'Task failed',
             body: ok ? `Completed ${stepCount} steps` : (error || 'Run failed').slice(0, 200),
+            ...(turnArtifacts.length ? { artifactCount: turnArtifacts.length } : {}),
           });
         }
       }
@@ -500,12 +682,14 @@ export class SessionManager {
           running: false,
           runState: 'idle',
         });
+        for (const seg of midSegments) this.opts.store.addMessage(sid, seg.role, seg.content);
         this.opts.store.addMessage(sid, 'assistant', message, collectTrace(durationMs, false));
         this.opts.notifier.notify({ kind: 'error', sessionId: sid, taskTitle: session.title, title: 'Task failed', body: message.slice(0, 200) });
       }
     } finally {
       this.running.delete(sid);
       this.opts.store.setRunState(sid, 'idle');
+      queueMicrotask(() => this.drainNext(sid));
     }
   }
 }

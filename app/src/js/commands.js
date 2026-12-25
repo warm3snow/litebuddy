@@ -18,6 +18,7 @@ const SHORTCUTS = [
   { code: '⌘W', desc: 'Hide window' },
   { code: 'Esc', desc: 'Close popover / command menu, or hide window' },
   { code: '⏎ / ⇧⏎', desc: 'Send / newline' },
+  { code: '⏎ / ⌥⏎', desc: 'While running: steer now / queue a follow-up (max 5)' },
   { code: '/', desc: 'Open slash command suggestions' },
 ];
 

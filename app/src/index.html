@@ -51,10 +51,15 @@
           <svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
         </div>
         <span class="brand" data-tauri-drag-region>LiteBuddy</span>
-        <span class="brand-sub" data-tauri-drag-region>v0.1.4</span>
+        <span class="brand-sub" data-tauri-drag-region>v0.1.5</span>
         <div class="top-spacer" data-tauri-drag-region></div>
         <button class="chip" id="providerChip" type="button" title="Select Agent · click to switch">
           <span class="live-dot" id="providerDot"></span><span id="providerChipLabel">codebuddy</span>
+        </button>
+        <button class="chip art-chip" id="artifactsBtn" type="button" title="Session artifacts (⌥⇧A)" aria-haspopup="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span class="art-label">Files</span>
+          <span class="art-count" id="artifactsCount" hidden></span>
         </button>
         <button class="icon-btn mem-btn" id="memoryBtn" type="button" title="Long-term memory" aria-haspopup="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0-1 5.8V15a4 4 0 0 0 5 3.9V21h2v-2.1A4 4 0 0 0 19 15v-1.2A3 3 0 0 0 18 8V7a4 4 0 0 0-4-4z"/><path d="M12 7v10M9 10h3M12 14h3"/></svg>
@@ -104,14 +109,28 @@
             <div class="hk-row-info"><span class="hk-row-name">Session list</span><span class="hk-row-key" id="hotkeySessionsLabel">⌥⇧L</span></div>
             <button class="ap-item hk-rec-btn" data-action="sessions" type="button">Record</button>
           </div>
+          <div class="hk-row">
+            <div class="hk-row-info"><span class="hk-row-name">Session artifacts</span><span class="hk-row-key" id="hotkeyArtifactsLabel">⌥⇧A</span></div>
+            <button class="ap-item hk-rec-btn" data-action="artifacts" type="button">Record</button>
+          </div>
           <button class="ap-item" id="hotkeyReset" type="button">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
             Restore defaults (all)
           </button>
-          <div class="hk-hint" id="hotkeyHint"><span>Click <b>Record</b>, then press the new shortcut. <b>Esc</b> cancels.</span><span>Defaults: ⌥⇧Space panel · ⌥⇧S screenshot · ⌥⇧F file · ⌥⇧N new chat · ⌥⇧L sessions.</span><span>In window: ⌘N new chat · ⌘L session list.</span></div>
+          <div class="hk-hint" id="hotkeyHint"><span>Click <b>Record</b>, then press the new shortcut. <b>Esc</b> cancels.</span><span>Defaults: ⌥⇧Space panel · ⌥⇧S screenshot · ⌥⇧F file · ⌥⇧N new chat · ⌥⇧L sessions · ⌥⇧A artifacts.</span><span>In window: ⌘N new chat · ⌘L session list.</span></div>
         </div>
 
         <div class="provider-pop" id="providerPop" role="menu" aria-label="Agent"></div>
+
+        <div class="memory-pop artifacts-pop" id="artifactsPop" role="dialog" aria-label="Session artifacts">
+          <div class="mp-head">
+            <span class="mp-title">Session artifacts</span>
+            <button class="mp-close" id="artifactsClose" type="button" title="Close">×</button>
+          </div>
+          <div class="mp-hint">Files created or modified in this session. Each file is listed once with its latest version.</div>
+          <div id="artifactsList"></div>
+          <div class="mp-empty" id="artifactsEmpty">No artifacts in this session yet.</div>
+        </div>
 
         <div class="memory-pop" id="memoryPop" role="dialog" aria-label="Long-term memory">
           <div class="mp-head">
@@ -150,6 +169,8 @@
 
           <footer class="composer">
             <div class="cmd-menu" id="cmdMenu" role="listbox" hidden></div>
+            <div class="art-nudge" id="artNudge" hidden></div>
+            <div class="pending-queue" id="pendingQueue" hidden></div>
             <div class="att-queue" id="attQueue"></div>
             <div class="input-wrap">
               <textarea id="input" rows="1" placeholder="Ask LiteBuddy to do something…"></textarea>
@@ -166,7 +187,7 @@
               </button>
             </div>
             <div class="composer-hint">
-              <span><kbd>⏎</kbd> send · <kbd>⇧⏎</kbd> newline · /help</span>
+              <span><kbd>⏎</kbd> send / steer · <kbd>⌥⏎</kbd> queue · <kbd>⇧⏎</kbd> newline · /help</span>
               <div class="social-links">
                 <a class="social-link" id="starLink" href="https://github.com/warm3snow/litebuddy" target="_blank" rel="noopener noreferrer" title="Star litebuddy on GitHub" aria-label="Star litebuddy on GitHub">
                   <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>

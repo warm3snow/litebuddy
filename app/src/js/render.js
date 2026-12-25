@@ -373,7 +373,7 @@ function wireLiveCard(live, liveControl) {
   });
 }
 
-export function createAgentMessage(chat, { model = '', artifactHandlers = {}, liveControl = {} } = {}) {
+export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) {
   const root = document.createElement('div');
   root.className = 'msg agent';
   root.innerHTML = `
@@ -395,7 +395,6 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {}, li
       </div>
       <div class="approval-slot"></div>
       <div class="answer-slot"></div>
-      <div class="artifacts-slot"></div>
     </div>`;
   chat.append(root);
 
@@ -404,7 +403,6 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {}, li
   const runHead = root.querySelector('.run-head');
   const approvalSlot = root.querySelector('.approval-slot');
   const answerSlot = root.querySelector('.answer-slot');
-  const artifactsSlot = root.querySelector('.artifacts-slot');
   const runIco = root.querySelector('.run-ico');
   const runStatus = root.querySelector('.run-status');
   const badge = root.querySelector('.agent-badge');
@@ -542,12 +540,30 @@ export function createAgentMessage(chat, { model = '', artifactHandlers = {}, li
       const a = ensureAnswer();
       a.innerHTML = lastHtml;
     },
+    addSteerMessage(text, atts = []) {
+      endThinking();
+      if (streamTimer) {
+        clearTimeout(streamTimer);
+        streamTimer = null;
+      }
+      if (streamEl) {
+        streamEl.innerHTML = mdToHtml(streamRaw);
+        streamEl = null;
+      }
+      streamRaw = '';
+      answerEl = null;
+      const wrap = document.createElement('div');
+      wrap.className = 'inline-steer';
+      const list = Array.isArray(atts) ? atts : [];
+      const attHtml = list.length
+        ? `<div class="att-row">${list.map((a) => `<span class="att">${attIcon(a)}<span>${esc(a.name)}</span></span>`).join('')}</div>`
+        : '';
+      wrap.innerHTML = `<div class="user-col">${attHtml}${text ? `<div class="bubble">${esc(text)}</div>` : ''}</div>`;
+      answerSlot.append(wrap);
+    },
     addApprovalCard(card) {
       approvalSlot.append(card);
       scrollBottom(chat);
-    },
-    setArtifacts(items) {
-      renderArtifactList(artifactsSlot, items, artifactHandlers);
     },
     setLiveFrame(frame) {
       let live = answerSlot.querySelector('.live');
@@ -694,6 +710,21 @@ function fmtSize(bytes) {
   return `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
 
+function fmtWhen(ms) {
+  const t = Number(ms);
+  if (!Number.isFinite(t) || t <= 0) return '';
+  const diff = Date.now() - t;
+  if (diff < 60_000) return 'just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}d ago`;
+  const d = new Date(t);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+const DOWNLOAD_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+
 export function renderArtifactList(container, items, handlers = {}) {
   const list = Array.isArray(items) ? items.filter((a) => a && a.path) : [];
   container.innerHTML = '';
@@ -705,25 +736,35 @@ export function renderArtifactList(container, items, handlers = {}) {
     const kind = a.kind || 'other';
     const label = ART_LABELS[kind] || ART_LABELS.other;
     const size = fmtSize(a.size);
+    const when = fmtWhen(a.mtimeMs);
+    const name = a.name || String(a.path).split('/').pop();
     const card = document.createElement('div');
     card.className = 'artifact-card';
     card.dataset.path = a.path;
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
+    card.title = `Open ${name}`;
     card.innerHTML = `<span class="art-badge kind-${esc(kind)}">${esc(kind === 'other' ? 'FILE' : kind === 'slide' ? 'PPT' : kind === 'sheet' ? 'XLS' : kind === 'archive' ? 'ZIP' : kind.toUpperCase().slice(0, 4))}</span>
       <div class="art-main">
-        <div class="art-name" title="${esc(a.path)}">${esc(a.name || String(a.path).split('/').pop())}</div>
-        <div class="art-meta">${esc([label, size].filter(Boolean).join(' · '))}</div>
+        <div class="art-name">${esc(name)}</div>
+        <div class="art-meta">${esc([label, size, when].filter(Boolean).join(' · '))}</div>
       </div>
-      <div class="art-actions">
-        <button class="pbtn primary art-open" type="button">Open</button>
-        <button class="pbtn art-download" type="button">Download</button>
-      </div>`;
+      <button class="art-download" type="button" title="Download ${esc(name)}" aria-label="Download ${esc(name)}">${DOWNLOAD_ICON}</button>`;
+    const open = () => handlers.open?.(a);
     card.addEventListener('click', (e) => {
       if (e.target.closest('.art-download')) {
+        e.stopPropagation();
         handlers.download?.(a);
         return;
       }
-      if (!e.target.closest('.art-open') && e.target.closest('.art-actions')) return;
-      handlers.open?.(a);
+      open();
+    });
+    card.addEventListener('keydown', (e) => {
+      if (e.target.closest('.art-download')) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        open();
+      }
     });
     box.append(card);
   }

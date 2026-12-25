@@ -44,7 +44,13 @@ function makeFakeProvider(turns: TurnContext[], script: string, id = 'fake'): Ag
 
 function setup(
   script = OK_SCRIPT,
-  opts: { timeoutMs?: number; memoryContext?: () => string; traceEnabled?: boolean; providerVersion?: (id: string) => string | undefined } = {}
+  opts: {
+    timeoutMs?: number;
+    memoryContext?: () => string;
+    traceEnabled?: boolean;
+    providerVersion?: (id: string) => string | undefined;
+    liveSteer?: boolean;
+  } = {}
 ) {
   const home = mkdtempSync(join(tmpdir(), 'lb-sess-'));
   process.env.LITEBUDDY_HOME = home;
@@ -56,7 +62,51 @@ function setup(
   workspace.ensure();
   const turns: TurnContext[] = [];
   const otherTurns: TurnContext[] = [];
-  const provider = makeFakeProvider(turns, script, 'fake');
+  const liveScript = `
+const readline = require('node:readline');
+const out = (o) => console.log(JSON.stringify(o));
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.type === 'prompt') {
+    out({ type: 'session', id: 'native-live' });
+    out({ type: 'user', text: msg.message });
+    out({ type: 'assistant', text: 'PART1' });
+  } else if (msg.type === 'steer') {
+    out({ type: 'user', text: msg.message });
+    out({ type: 'assistant', text: 'PART2' });
+    out({ type: 'result', ok: true });
+    setTimeout(() => process.exit(0), 20);
+  }
+});
+setTimeout(() => { out({ type: 'result', ok: true }); process.exit(0); }, 5000);
+`;
+  const baseProvider = makeFakeProvider(turns, script, 'fake');
+  const provider: AgentProvider = opts.liveSteer
+    ? {
+        ...baseProvider,
+        supportsLiveSteer: true,
+        encodeLiveSteer: (text: string) => JSON.stringify({ type: 'steer', message: text }) + '\n',
+        buildTurn(t) {
+          turns.push(t);
+          return {
+            cmd: [process.execPath, '-e', liveScript],
+            stdin: JSON.stringify({ type: 'prompt', message: t.text }) + '\n',
+            keepStdinOpen: true,
+            sessionId: 'native-live',
+          };
+        },
+        parseLine(line: string) {
+          const msg = JSON.parse(line) as { type?: string; id?: string; text?: string; ok?: boolean };
+          if (msg.type === 'session') return [{ type: 'session.init' as const, sessionId: String(msg.id ?? '') }];
+          if (msg.type === 'user') return [{ type: 'user.message' as const, text: String(msg.text ?? '') }];
+          if (msg.type === 'assistant') return [{ type: 'text.done' as const, html: `<p>${String(msg.text ?? '')}</p>` }];
+          if (msg.type === 'result') return [{ type: 'run.end' as const, ok: Boolean(msg.ok) }];
+          return [];
+        },
+      }
+    : baseProvider;
   const otherProviderScript = OK_SCRIPT.replace("session_id: 'native-1'", "session_id: 'native-2'");
   const otherProvider = makeFakeProvider(otherTurns, otherProviderScript, 'fake2');
   const manager = new SessionManager({
@@ -264,13 +314,112 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' })
     await p1;
   });
 
+  test('queues steer/queue messages while running, caps at 5, and delivers steer before queued follow-ups after the run', async () => {
+    const script = `
+const out = (o) => console.log(JSON.stringify(o));
+setTimeout(() => {
+  out({ type: 'system', subtype: 'init', session_id: 'native-q1' });
+  out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'DONE' }] } });
+  out({ type: 'result', subtype: 'success', is_error: false, result: 'DONE' });
+}, 200);
+`;
+    const { manager, msgs, store } = setup(script);
+    const first = manager.send({ text: 'slow', provider: 'fake' });
+    await waitFor(() => store.list().length === 1 && manager.isRunning(store.list()[0].id));
+    const sid = store.list()[0].id;
+
+    await manager.send({ sessionId: sid, text: 'follow one', mode: 'queue' });
+    await manager.send({ sessionId: sid, text: 'steer now', mode: 'steer' });
+    await manager.send({ sessionId: sid, text: 'follow two', mode: 'queue' });
+    await manager.send({ sessionId: sid, text: 'follow three', mode: 'queue' });
+    await manager.send({ sessionId: sid, text: 'follow four', mode: 'queue' });
+    expect(manager.queueMsg(sid)).toMatchObject({
+      type: 'session.queue',
+      max: 5,
+      items: [
+        { mode: 'queue', text: 'follow one' },
+        { mode: 'steer', text: 'steer now' },
+        { mode: 'queue', text: 'follow two' },
+        { mode: 'queue', text: 'follow three' },
+        { mode: 'queue', text: 'follow four' },
+      ],
+    });
+    expect(msgs.filter((m) => m.type === 'session.queue').length).toBeGreaterThanOrEqual(5);
+
+    await manager.send({ sessionId: sid, text: 'too many', mode: 'queue' });
+    expect(msgs.some((m) => m.type === 'error' && m.code === 'queue_full')).toBe(true);
+    expect((manager.queueMsg(sid) as Extract<ServerMsg, { type: 'session.queue' }>).items).toHaveLength(5);
+
+    await first;
+    await waitFor(() => !manager.isRunning(sid) && store.messages(sid).length === 12, 8000);
+    expect(store.messages(sid).map((m) => m.content)).toEqual([
+      'slow',
+      '<p>DONE</p>',
+      'steer now',
+      '<p>DONE</p>',
+      'follow one',
+      '<p>DONE</p>',
+      'follow two',
+      '<p>DONE</p>',
+      'follow three',
+      '<p>DONE</p>',
+      'follow four',
+      '<p>DONE</p>',
+    ]);
+    const delivered = msgs.filter((m) => m.type === 'queue.delivered');
+    expect(delivered.map((m) => (m as Extract<ServerMsg, { type: 'queue.delivered' }>).text)).toEqual([
+      'steer now',
+      'follow one',
+      'follow two',
+      'follow three',
+      'follow four',
+    ]);
+    expect((manager.queueMsg(sid) as Extract<ServerMsg, { type: 'session.queue' }>).items).toEqual([]);
+  });
+
+  test('cancel clears pending queued messages and does not auto-run them', async () => {
+    const { manager, msgs, store } = setup('setTimeout(() => {}, 10000);');
+    const pending = manager.send({ text: 'slow', provider: 'fake' });
+    await waitFor(() => store.list().length === 1 && manager.isRunning(store.list()[0].id));
+    const sid = store.list()[0].id;
+    await manager.send({ sessionId: sid, text: 'queued later', mode: 'queue' });
+    expect((manager.queueMsg(sid) as Extract<ServerMsg, { type: 'session.queue' }>).items).toHaveLength(1);
+    manager.cancel(sid);
+    await pending;
+    await Bun.sleep(20);
+    expect((manager.queueMsg(sid) as Extract<ServerMsg, { type: 'session.queue' }>).items).toEqual([]);
+    expect(store.messages(sid).map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(store.messages(sid).some((m) => m.content === 'queued later')).toBe(false);
+    expect(msgs.filter((m) => m.type === 'run.start')).toHaveLength(1);
+  });
+
+  test('live-capable providers can steer mid-run and persist the steered segments in order', async () => {
+    const { manager, msgs, store, turns } = setup(OK_SCRIPT, { liveSteer: true });
+    const first = manager.send({ text: 'start', provider: 'fake' });
+    const sid = store.list()[0].id;
+    await waitFor(() => msgs.some((m) => m.type === 'text.done'));
+    await manager.send({ sessionId: sid, text: 'turn left', mode: 'steer' });
+    await first;
+    await waitFor(() => !manager.isRunning(sid));
+    expect(turns).toHaveLength(1);
+    expect(store.get(sid)?.nativeSessionId).toBe('native-live');
+    expect(store.messages(sid).map((m) => [m.role, m.content])).toEqual([
+      ['user', 'start'],
+      ['assistant', '<p>PART1</p>'],
+      ['user', 'turn left'],
+      ['assistant', '<p>PART2</p>'],
+    ]);
+    expect(msgs.some((m) => m.type === 'queue.delivered' && m.live === true && m.text === 'turn left')).toBe(true);
+    expect((manager.queueMsg(sid) as Extract<ServerMsg, { type: 'session.queue' }>).items).toEqual([]);
+  });
+
   test('unknown provider broadcasts provider_unavailable', async () => {
     const { manager, msgs } = setup();
     await manager.send({ text: 'x', provider: 'missing' });
     expect(msgs.some((m) => m.type === 'error' && m.code === 'provider_unavailable')).toBe(true);
   });
 
-  test('attaches only artifacts created during each turn to that turn (not earlier outputs)', async () => {
+  test('reports only artifacts created or modified during each run (not earlier outputs)', async () => {
     const script = `
 const fs = require('node:fs');
 const path = require('node:path');
@@ -295,8 +444,7 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'DONE' });
 
     const assistantMsgs = store.messages(sid).filter((m) => m.role === 'assistant');
     expect(assistantMsgs).toHaveLength(2);
-    expect(assistantMsgs[0].artifacts?.map((a) => a.name)).toEqual(['old.md']);
-    expect(assistantMsgs[1].artifacts?.map((a) => a.name)).toEqual(['new.md']);
+    expect(assistantMsgs.every((m) => !('artifacts' in m))).toBe(true);
   });
 
   test('runs multiple sessions in parallel and tags every run event with its sessionId', async () => {

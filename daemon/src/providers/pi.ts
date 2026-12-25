@@ -6,7 +6,7 @@ import { augmentedEnv, findExecutable, readVersion } from '../bin-path';
 import { describeTool } from '../describe';
 import { textToHtml } from '../html';
 import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
-import type { AgentEvent, ProviderDetect, StepCode } from '../protocol';
+import type { AgentEvent, Attachment, ProviderDetect, StepCode } from '../protocol';
 import type { AgentProvider, TurnContext } from './types';
 
 function codeForKind(kind: ToolKind): StepCode {
@@ -90,6 +90,7 @@ function readModels(bin: string): string[] | undefined {
 class PiProvider implements AgentProvider {
   readonly id = 'pi';
   readonly displayName = 'Pi';
+  readonly supportsLiveSteer = true;
   readonly capabilities = {
     streaming: true,
     partialMessages: true,
@@ -124,14 +125,19 @@ class PiProvider implements AgentProvider {
     };
   }
 
-  buildTurn(t: TurnContext): { cmd: string[]; env?: Record<string, string> } {
-    const args = ['--mode', 'json', '--no-approve', '--session-id', piSessionId(t.sessionId)];
+  buildTurn(t: TurnContext): { cmd: string[]; env?: Record<string, string>; stdin?: string; keepStdinOpen?: boolean; sessionId?: string } {
+    const sessionId = piSessionId(t.sessionId);
+    const args = ['--mode', 'rpc', '--no-approve', '--session-id', sessionId];
     if (t.settingsPath) args.push('--extension', t.settingsPath);
     if (t.systemPrompt) args.push('--append-system-prompt', t.systemPrompt);
     if (t.model) args.push('--model', t.model);
     if (t.extraArgs?.length) args.push(...t.extraArgs);
-    args.push('--', buildUserPrompt(t.text, t.attachments));
-    return { cmd: [this.binPath(), ...args] };
+    const stdin = JSON.stringify({ type: 'prompt', id: 'prompt', message: buildUserPrompt(t.text, t.attachments) }) + '\n';
+    return { cmd: [this.binPath(), ...args], stdin, keepStdinOpen: true, sessionId };
+  }
+
+  encodeLiveSteer(text: string, attachments?: Attachment[]): string {
+    return JSON.stringify({ type: 'steer', message: buildUserPrompt(text, attachments ?? []) }) + '\n';
   }
 
   parseLine(line: string): AgentEvent[] {
@@ -145,8 +151,20 @@ class PiProvider implements AgentProvider {
     }
     const type = msg.type;
 
+    if (type === 'response' && msg.success === false && msg.command === 'prompt') {
+      const err = typeof msg.error === 'string' && msg.error ? msg.error : 'Pi command failed';
+      return [{ type: 'run.end', ok: false, error: err }];
+    }
+
     if (type === 'session' && typeof msg.id === 'string' && msg.id) {
       return [{ type: 'session.init', sessionId: msg.id }];
+    }
+
+    if (type === 'message_start') {
+      const message = msg.message as Record<string, unknown> | undefined;
+      if (!message || message.role !== 'user') return [];
+      const text = assistantText(message);
+      return text.trim() ? [{ type: 'user.message', text }] : [];
     }
 
     if (type === 'message_update') {

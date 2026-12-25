@@ -19,7 +19,7 @@ There are two integration paths:
 | [Claude Code](https://docs.anthropic.com/claude/docs/claude-code) | `claude` | Native stream-json, partial messages, hooks, resume |
 | [Codex](https://github.com/openai/codex) | `codex` | `codex exec --json`, MCP overrides, resume |
 | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | `gemini` | `stream-json`, managed settings, hooks, resume |
-| [Pi](https://pi.dev) | `pi` | `--mode json`, generated extension for MCP tools and policy approvals, resume |
+| [Pi](https://pi.dev) | `pi` | Native RPC (`--mode rpc`), live steer, generated extension for MCP tools and policy approvals, resume |
 
 ## ACP agents
 

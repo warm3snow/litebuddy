@@ -27,6 +27,9 @@ export function initComposer({ onSend, onShot, onPick, onStop }) {
 
   function updateSend() {
     sendBtn.classList.toggle('stop', busy);
+    input.placeholder = busy
+      ? 'Steer the task (⏎) or queue a follow-up (⌥⏎)…'
+      : 'Ask LiteBuddy to do something…';
     if (busy) {
       sendBtn.disabled = false;
       sendBtn.title = 'Stop task';
@@ -98,11 +101,11 @@ export function initComposer({ onSend, onShot, onPick, onStop }) {
     input.focus();
   }
 
-  function submit() {
+  function submit(mode) {
     const text = input.value.trim();
     if (!text && attachments.length === 0) return;
     const isSlash = /^\/[a-z][a-z-]*(?:\s|$)/i.test(text);
-    if (busy && !(isSlash && attachments.length === 0)) return;
+    const sendMode = busy && !isSlash ? mode || 'steer' : undefined;
     hideMenu();
     const atts = attachments.slice();
     attachments = [];
@@ -110,7 +113,14 @@ export function initComposer({ onSend, onShot, onPick, onStop }) {
     input.value = '';
     autoGrow();
     updateSend();
-    onSend(text, atts);
+    const result = onSend(text, atts, sendMode);
+    if (result === false) {
+      input.value = text;
+      attachments = atts;
+      renderQueue();
+      autoGrow();
+      updateSend();
+    }
   }
 
   input.addEventListener('input', () => {
@@ -155,6 +165,11 @@ export function initComposer({ onSend, onShot, onPick, onStop }) {
         hideMenu();
         return;
       }
+    }
+    if (e.key === 'Enter' && e.altKey && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      submit('queue');
+      return;
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RunState } from './session-store';
 
-export const VERSION = '0.1.4';
+export const VERSION = '0.1.5';
 
 export type ProviderId = string;
 export type StepCode = 'think' | 'fs' | 'web' | 'cpu' | 'brw' | 'shot' | 'sh';
@@ -54,12 +54,25 @@ export interface Artifact {
   name: string;
   kind: ArtifactKind;
   size?: number;
+  mtimeMs?: number;
 }
 
 export interface Attachment {
   kind: 'file' | 'image' | 'pdf' | 'shot';
   path: string;
   name: string;
+}
+
+export type QueueMode = 'steer' | 'queue';
+
+export const MAX_SESSION_QUEUE = 5;
+
+export interface QueueItem {
+  id: string;
+  mode: QueueMode;
+  text: string;
+  createdAt: number;
+  attachments?: Array<{ kind: Attachment['kind']; name: string }>;
 }
 
 export interface AuditEntry {
@@ -114,6 +127,7 @@ export interface Config {
   fileHotkey?: string;
   newChatHotkey?: string;
   sessionsHotkey?: string;
+  artifactsHotkey?: string;
 }
 
 /** Unified event model: normalized output from each provider stream */
@@ -126,6 +140,7 @@ export type AgentEvent =
   | { type: 'thinking.end' }
   | { type: 'text.delta'; text: string }
   | { type: 'text.done'; html: string }
+  | { type: 'user.message'; text: string }
   | { type: 'run.end'; ok: boolean; error?: string };
 
 /* ---------- client → daemon ---------- */
@@ -147,6 +162,7 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
     model: z.string().optional(),
     text: z.string(),
     attachments: z.array(AttachmentSchema).optional(),
+    mode: z.enum(['steer', 'queue']).optional(),
   }),
   z.object({ type: z.literal('run.cancel'), sessionId: z.string() }),
   z.object({ type: z.literal('approval.respond'), id: z.string(), action: z.enum(['allow', 'deny']) }),
@@ -193,6 +209,7 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
         fileHotkey: z.string().min(1).max(64).optional(),
         newChatHotkey: z.string().min(1).max(64).optional(),
         sessionsHotkey: z.string().min(1).max(64).optional(),
+        artifactsHotkey: z.string().min(1).max(64).optional(),
         providers: z
           .record(
             z.string(),
@@ -229,11 +246,13 @@ export type ServerMsg =
   | { type: 'text.done'; sessionId: string; html: string }
   | { type: 'approval.request'; id: string; sessionId: string; provider: ProviderId; kind?: 'risk' | 'memory'; tool: string; title: string; target: string; detail?: string; createdAt: number }
   | { type: 'approval.resolved'; id: string; action: 'allow' | 'deny' | 'timeout' | 'cancelled' }
-  | { type: 'notify'; kind: 'done' | 'approval' | 'error'; sessionId?: string; approvalId?: string; approvalKind?: 'risk' | 'memory'; taskTitle?: string; title: string; body: string }
+  | { type: 'notify'; kind: 'done' | 'approval' | 'error'; sessionId?: string; approvalId?: string; approvalKind?: 'risk' | 'memory'; taskTitle?: string; title: string; body: string; artifactCount?: number }
   | { type: 'live.frame'; kind: 'browser' | 'screen'; dataUrl: string; caption: string; interactive?: boolean }
   | { type: 'providers.state'; providers: ProviderDetect[] }
   | { type: 'sessions.state'; sessions: SessionSummary[] }
-  | { type: 'session.messages'; sessionId: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace; artifacts?: Artifact[] }>; artifacts?: Artifact[] }
+  | { type: 'session.messages'; sessionId: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }>; artifacts?: Artifact[] }
+  | { type: 'session.queue'; sessionId: string; items: QueueItem[]; max: number }
+  | { type: 'queue.delivered'; sessionId: string; id: string; mode: QueueMode; text: string; attachments?: Array<{ kind: Attachment['kind']; name: string }>; live?: boolean }
   | { type: 'artifacts'; sessionId: string; items: Artifact[] }
   | { type: 'memory.state'; soul: string; entries: MemoryEntry[]; lastDream?: DreamSummary | null; pendingDecisions?: number }
   | { type: 'config.state'; config: Config };

@@ -46,7 +46,7 @@ function systemNotify(msg, summary) {
   }
 }
 
-export function createNotifier({ onOpenSession }) {
+export function createNotifier({ onOpenSession, onOpenArtifacts }) {
   const stack = document.getElementById('toastStack');
 
   function trim() {
@@ -57,7 +57,7 @@ export function createNotifier({ onOpenSession }) {
     }
   }
 
-  function pushToast({ kind = 'done', title, body = '', autoDismiss = 0, mainClick = null }) {
+  function pushToast({ kind = 'done', title, body = '', autoDismiss = 0, mainClick = null, action = null }) {
     const node = document.createElement('div');
     node.className = 'toast ' + kind;
     const label = kind === 'error' ? 'Error' : 'Done';
@@ -70,7 +70,8 @@ export function createNotifier({ onOpenSession }) {
       <div class="toast-main">
         <div class="toast-title">${esc(title)}</div>
         ${body ? `<div class="toast-body">${esc(body)}</div>` : ''}
-      </div>`;
+      </div>
+      ${action ? `<button class="toast-action" type="button">${esc(action.label)}</button>` : ''}`;
     stack.append(node);
     trim();
 
@@ -90,6 +91,13 @@ export function createNotifier({ onOpenSession }) {
         handle.close();
       });
     }
+    if (action) {
+      node.querySelector('.toast-action')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        action.onClick?.();
+        handle.close();
+      });
+    }
     if (autoDismiss > 0) {
       setTimeout(() => {
         if (stack.contains(node)) handle.close();
@@ -104,12 +112,17 @@ export function createNotifier({ onOpenSession }) {
     // Approvals use the in-chat confirmation card as the single confirmation UI, so no duplicate top-right toast.
     systemNotify(msg, notificationSummary(msg));
     if (msg.kind === 'done') {
+      const artifactCount = Number(msg.artifactCount) || 0;
       pushToast({
         kind: 'done',
         title: msg.title || 'Task complete',
         body: msg.body || '',
         autoDismiss: 6000,
         mainClick: () => onOpenSession(msg.sessionId),
+        action:
+          artifactCount > 0 && msg.sessionId
+            ? { label: `View artifacts (${artifactCount})`, onClick: () => onOpenArtifacts?.(msg.sessionId) }
+            : null,
       });
     } else if (msg.kind === 'error') {
       pushToast({

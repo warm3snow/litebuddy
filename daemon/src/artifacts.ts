@@ -185,7 +185,7 @@ export function collectArtifacts(opts: CollectArtifactsOptions): Artifact[] {
       if (!st.isFile()) return;
       if (found.has(real)) return;
       const name = basename(real);
-      found.set(real, { path: real, name, kind: artifactKind(name), size: st.size });
+      found.set(real, { path: real, name, kind: artifactKind(name), size: st.size, mtimeMs: st.mtimeMs });
     } catch {
       /* Ignore missing or inaccessible files */
     }
@@ -203,5 +203,5 @@ export function collectArtifacts(opts: CollectArtifactsOptions): Artifact[] {
     if (!text) continue;
     for (const candidate of extractPathCandidates(text)) add(candidate);
   }
-  return [...found.values()];
+  return [...found.values()].sort((a, b) => (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0));
 }

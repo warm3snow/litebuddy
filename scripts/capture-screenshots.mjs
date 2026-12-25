@@ -80,9 +80,9 @@ const sendAndWait = async (text, expected, waitDone = true) => {
 await page.goto(`http://127.0.0.1:1430/?ws=${encodeURIComponent(mockWs)}`);
 await waitReady();
 
-// 1) Main conversation with trace + artifact cards
+// 1) Main conversation with trace + new-file prompt
 await sendAndWait('Generate a quarterly report with charts from the sales folder', 'Done as requested');
-await page.waitForSelector('.artifact-card');
+await page.waitForSelector('#artNudge:not([hidden])');
 await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.startsWith('Done'));
 await page.evaluate(() => document.querySelector('.live')?.remove());
 await clearDoneToasts();
@@ -118,7 +118,9 @@ await sendAndWait('Run dream and distill memory now', 'Dream complete');
 await clearDoneToasts();
 await page.evaluate(() => document.querySelector('.live')?.remove());
 await page.click('#memoryBtn');
-await page.waitForSelector('#memoryPop.open .mp-item');
+await page.waitForSelector('#memoryPop.open');
+await page.waitForFunction(() => document.getElementById('memoryStatus')?.textContent?.includes('Added'));
+await page.click('#memorySoulBox summary');
 await shot('memory');
 
 await browser.close();

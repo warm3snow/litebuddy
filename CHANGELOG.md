@@ -1,0 +1,77 @@
+# Changelog
+
+All notable changes to litebuddy are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.5] - 2026-12-25
+
+### Added
+
+- **Session Files directory** — a `Files` chip in the top bar shows how many artifacts belong to the current session. Opening it lists every file once, newest first (by modification time), with a type badge, size, relative time, click-to-open, and a hover download button. The directory refreshes or closes when you switch sessions or start a new chat.
+- **Inline new-file prompt** — when a run produces files, a compact prompt slides in above the composer: `Generated N files · <latest>` with `Open`, `View all (N)`, and dismiss. It is scoped to the current run and never replays on session switch or history load.
+- **Completion toast action** — when a finished task produced files, the done toast includes `View artifacts (N)`, which jumps to the matching session and opens its Files directory.
+- **`⌥⇧A` shortcut** — toggles the session Files directory from anywhere; rebindable in the top-bar shortcuts menu and stored as `artifactsHotkey`.
+- **Live steering and follow-up queue** — while a task is running, `⏎` sends a steer message and `⌥⏎` queues a follow-up (up to 5, shown above the composer with `Steer` / `Queue` labels). Pi delivers steers live over RPC stdin; other agents deliver steers right after the current run.
+- **Concurrent sessions** — switching sessions keeps a running agent alive; live output is retained per session and restored when you return.
+- **Native Pi agent** — `pi` is now a built-in streaming provider (`--mode rpc`) with live steer, a generated extension for MCP tools and policy approvals, and resume support.
+- **Orca-style long-term memory** — `SOUL.md` holds free-form working principles and `MEMORY.md` stores one fact per line (newest first, dated, optional `· from: <topic>`), with nightly Dream updates applied in place.
+- **Agent picker refresh** — ready agents are listed first, switching agent or model keeps the session, and the memory panel reflects the new `SOUL.md` / `MEMORY.md` layout.
+- **True fullscreen maximize** — the window maximize control now toggles fullscreen on macOS and preserves panel/expanded layout state.
+
+### Changed
+
+- Artifact rows are now a single click target: clicking anywhere on a row opens the file, and Download is a secondary hover/focus action instead of two always-visible buttons.
+- `session.messages` returns one deduplicated, newest-first artifact list for the whole session (collected by `collectArtifacts`); live `artifacts` events merge into it and move modified files to the top.
+- Artifact collection records `mtimeMs` and sorts by modification time.
+- The composer placeholder and hints explain `⏎` steer / `⌥⏎` queue while a task runs.
+- README, agent guide, landing site and `llms.txt` updated for the Files directory, Pi RPC live steer, and the 5 native / 20 ACP agent split.
+
+### Fixed
+
+- Removed per-message artifact cards and the legacy backfill that could attach new files to old messages and show duplicate cards above messages.
+- File changes made in a later run now update the existing directory entry and surface it at the top instead of duplicating it.
+- Starting a new chat or switching sessions closes the directory and dismisses the new-file prompt.
+- Corrected the landing page listing Pi under ACP instead of native streaming.
+
+### Removed
+
+- Unused per-message artifact storage (`messages.artifacts`), message-level artifact slots, and the old card action markup/styles.
+
+## [0.1.4] - 2026-12-24
+
+- Record run trajectories behind `/trace on|off` for model post-training.
+- macOS-style window controls and true zoom behavior.
+- Interactive in-chat browser login card.
+- Rewinding a message restores its text into the composer.
+- Browser preview polish, unified confirmation card, and sessions toggle moved to the left of the top bar.
+- SEO/GEO metadata, FAQ, `llms.txt`, social card, and search-console verification files for the site.
+
+## [0.1.3] - 2026-12-24
+
+- ACP structured bridge (20 agents) alongside native streaming providers.
+- Task stop, rewind, slash commands, and collapsible trace.
+- Interrupted-run recovery: run-state tracking, startup recovery, and an in-chat continue banner.
+- Response language policy and documentation refresh.
+- Restricted the macOS Reopen event to macOS builds.
+
+## [0.1.2] - 2026-12-24
+
+- Single daemon binary including stdio MCP (`--mcp`).
+- Icon-only external links and general UI cleanup.
+
+## [0.1.1] - 2026-12-24
+
+- X / GitHub composer links, streaming thinking/trace rendering, and slash commands (`/help`, `/model`, `/clear`).
+- Mutual-exclusive top-bar popovers, starter prompt chips, and welcome screen polish.
+- Cross-platform packages: macOS (arm64/x64), Linux (DEB/AppImage), Windows (x64 installer).
+- README and landing site refresh with WorkBuddy / Muse comparisons.
+
+## [0.1.0] - 2026-12-23
+
+- First public release: menu-bar floating panel and Spotlight-style launcher (`⌥⇧Space`), screenshot / file / new-chat / session-list shortcuts.
+- Native streaming for CodeBuddy, Claude Code, Codex, and Gemini CLI with hooks, MCP tools, and resume.
+- Computer use (macOS accessibility tree, input, screenshots), built-in Playwright browser, filesystem tools, and artifact cards.
+- Implicit policy guard with in-chat confirmation cards and `~/.litebuddy/audit.jsonl`.
+- Long-term memory with a decision log and nightly 03:00 Dream distillation into `MEMORY.md`.

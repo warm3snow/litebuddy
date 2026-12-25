@@ -5,14 +5,16 @@ const DEFAULT_HOTKEYS = {
   file: 'Alt+Shift+F',
   newChat: 'Alt+Shift+N',
   sessions: 'Alt+Shift+L',
+  artifacts: 'Alt+Shift+A',
 };
-const ACTION_LABELS = { toggle: 'Toggle panel', screenshot: 'Capture screen', file: 'Add file', newChat: 'New chat', sessions: 'Session list' };
+const ACTION_LABELS = { toggle: 'Toggle panel', screenshot: 'Capture screen', file: 'Add file', newChat: 'New chat', sessions: 'Session list', artifacts: 'Session artifacts' };
 const CONFIG_KEYS = {
   toggle: 'hotkey',
   screenshot: 'screenshotHotkey',
   file: 'fileHotkey',
   newChat: 'newChatHotkey',
   sessions: 'sessionsHotkey',
+  artifacts: 'artifactsHotkey',
 };
 
 const SYMBOL = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘' };
@@ -108,6 +110,7 @@ export function initHotkey({ saveHotkey }) {
     file: document.getElementById('hotkeyFileLabel'),
     newChat: document.getElementById('hotkeyNewChatLabel'),
     sessions: document.getElementById('hotkeySessionsLabel'),
+    artifacts: document.getElementById('hotkeyArtifactsLabel'),
   };
   const recordBtns = [...pop.querySelectorAll('.hk-rec-btn')];
   const resetBtn = document.getElementById('hotkeyReset');
@@ -138,6 +141,8 @@ export function initHotkey({ saveHotkey }) {
     }
     const newChat = document.getElementById('newChat');
     if (newChat) newChat.title = `New chat (⌘N / ${formatHotkey(current.newChat)})`;
+    const artifacts = document.getElementById('artifactsBtn');
+    if (artifacts) artifacts.title = `Session artifacts (${formatHotkey(current.artifacts)})`;
   }
 
   function render() {

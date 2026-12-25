@@ -150,9 +150,11 @@ assert((await page.locator('#hotkeyScreenshotLabel').innerText()) === '⌥⇧S',
 assert((await page.locator('#hotkeyFileLabel').innerText()) === '⌥⇧F', 'default file hotkey shown');
 assert((await page.locator('#hotkeyNewChatLabel').innerText()) === '⌥⇧N', 'default new chat hotkey shown');
 assert((await page.locator('#hotkeySessionsLabel').innerText()) === '⌥⇧L', 'default sessions hotkey shown');
+assert((await page.locator('#hotkeyArtifactsLabel').innerText()) === '⌥⇧A', 'default artifacts hotkey shown');
 assert((await page.getAttribute('#btnShot', 'title')).includes('⌥⇧S'), 'screenshot button title shows shortcut');
 assert((await page.getAttribute('#btnFile', 'title')).includes('⌥⇧F'), 'file button title shows shortcut');
 assert((await page.getAttribute('#expandBtn', 'title')).includes('⌥⇧L'), 'session list button title shows shortcut');
+assert((await page.getAttribute('#artifactsBtn', 'title')).includes('⌥⇧A'), 'artifacts button title shows shortcut');
 await page.click('#hotkeyRecord');
 await page.keyboard.press('Shift+L');
 await page.waitForFunction(() => document.getElementById('hotkeyLabel')?.textContent === '⇧L');
@@ -166,6 +168,7 @@ await page.waitForFunction(() => document.getElementById('hotkeyScreenshotLabel'
 await page.waitForFunction(() => document.getElementById('hotkeyFileLabel')?.textContent === '⌥⇧F');
 await page.waitForFunction(() => document.getElementById('hotkeyNewChatLabel')?.textContent === '⌥⇧N');
 await page.waitForFunction(() => document.getElementById('hotkeySessionsLabel')?.textContent === '⌥⇧L');
+await page.waitForFunction(() => document.getElementById('hotkeyArtifactsLabel')?.textContent === '⌥⇧A');
 await page.keyboard.press('Escape');
 assert((await page.locator('#hotkeyPop.open').count()) === 0, 'Esc closes hotkey popover');
 
@@ -315,6 +318,85 @@ await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.i
 const undoText = await page.locator('.chat').innerText();
 assert(undoText.includes('Undo keep') && !undoText.includes('Undo drop'), '/undo removes the last turn');
 assert((await page.inputValue('#input')) === 'Undo drop', '/undo restores the last user message into the composer');
+
+// Switching away from a running session and back keeps its live steps and streaming reply
+await page.click('#expandBtn');
+await page.waitForFunction(() => document.body.dataset.mode === 'expanded');
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.fill('#input', 'Streaming task');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('Live'));
+await page.locator('.session').filter({ hasText: 'Undo keep' }).first().click();
+await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('Undo keep'));
+await page.locator('.session').filter({ hasText: 'Streaming task' }).first().click();
+await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('Live'));
+assert((await page.locator('.msg.agent .step').count()) >= 1, 'running session keeps its live steps after switching back');
+assert((await page.locator('.msg.agent .answer').innerText()).includes('Live'), 'running reply stays visible after switching back');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelector('.msg.agent .run-status')?.textContent?.startsWith('Stopped'));
+await page.click('#expandBtn');
+await page.waitForFunction(() => document.body.dataset.mode === 'panel');
+
+// Session queue: running task accepts steer/queue messages, max 5, stop clears pending queue
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.fill('#input', 'Slow task');
+await page.click('#sendBtn');
+await page.waitForSelector('.send-btn.stop');
+await page.fill('#input', 'Steer this');
+await page.keyboard.press('Enter');
+await page.waitForSelector('#pendingQueue .pq-item');
+assert((await page.locator('#pendingQueue .pq-item').count()) === 1, 'steer message queued while running');
+assert((await page.locator('#pendingQueue .pq-item.steer').innerText()).includes('Steer this'), 'steer queue item labeled');
+assert((await page.locator('.msg.user').count()) === 1, 'queued steer is not shown in transcript yet');
+await page.fill('#input', 'Queue next');
+await page.keyboard.press('Alt+Enter');
+await page.waitForFunction(() => document.querySelectorAll('#pendingQueue .pq-item').length === 2);
+assert((await page.locator('#pendingQueue .pq-item.queue').innerText()).includes('Queue next'), 'follow-up queue item labeled');
+for (const t of ['Queue 3', 'Queue 4', 'Queue 5']) {
+  await page.fill('#input', t);
+  await page.keyboard.press('Alt+Enter');
+}
+await page.waitForFunction(() => document.querySelectorAll('#pendingQueue .pq-item').length === 5);
+await page.fill('#input', 'Overflow');
+await page.keyboard.press('Alt+Enter');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.sys-msg.error')).some((el) => el.textContent?.includes('Queue is full')));
+assert((await page.inputValue('#input')) === 'Overflow', 'rejected over-limit message restored to composer');
+await page.fill('#input', '');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.startsWith('Stopped'));
+await page.waitForFunction(() => document.getElementById('pendingQueue')?.hidden === true);
+assert((await page.locator('#pendingQueue .pq-item').count()) === 0, 'stop clears pending queue');
+
+// Queue follow-up automatically starts after the current run completes
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.fill('#input', 'Queue task base');
+await page.click('#sendBtn');
+await page.waitForSelector('.send-btn.stop');
+await page.fill('#input', 'Queue follow');
+await page.keyboard.press('Alt+Enter');
+await page.waitForFunction(() => document.querySelectorAll('#pendingQueue .pq-item').length === 1);
+await page.waitForFunction(() => document.querySelectorAll('.msg.user').length === 2 && Array.from(document.querySelectorAll('.msg.user')).some((el) => el.textContent?.includes('Queue follow')));
+await page.waitForFunction(() => document.querySelectorAll('.run-head .run-status').length === 2 && Array.from(document.querySelectorAll('.run-head .run-status')).every((el) => el.textContent?.startsWith('Done')));
+assert((await page.locator('#pendingQueue .pq-item').count()) === 0, 'queued follow-up leaves queue when delivered');
+assert((await page.locator('.chat').innerText()).includes('Queue task base') && (await page.locator('.chat').innerText()).includes('Queue follow'), 'both turns visible in order');
+
+// Live steer appears inline in the running agent while streaming continues
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.fill('#input', 'Streaming task');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelector('.chat')?.textContent?.includes('Live'));
+await page.fill('#input', 'Steer live');
+await page.keyboard.press('Enter');
+await page.waitForSelector('.inline-steer');
+assert((await page.locator('.inline-steer').innerText()).includes('Steer live'), 'live steer shown inline while task keeps running');
+assert(await page.locator('.send-btn.stop').isVisible(), 'task stays running after live steer');
+await page.waitForFunction(() => document.getElementById('pendingQueue')?.hidden === true);
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.startsWith('Stopped'));
 
 // /clear clears the active conversation context and stays cleared after switching dialogs
 await page.keyboard.press('Meta+n');
@@ -491,6 +573,7 @@ await notifyCtx.addInitScript(() => {
             file: 'Alt+Shift+F',
             newChat: 'Alt+Shift+N',
             sessions: 'Alt+Shift+L',
+            artifacts: 'Alt+Shift+A',
           };
         }
         if (cmd === 'notify_system') {
@@ -577,19 +660,40 @@ assert(await notifyPage.locator('.perm').isVisible(), 'approval card restored af
 await notifyPage.click('.perm [data-act="deny"]');
 await notifyPage.waitForSelector('.perm-resolved.deny');
 
-// Chat artifacts: clickable open/download cards (live + history)
+// Session artifacts: one directory per session, with clickable open/download cards (live + history)
 await notifyPage.keyboard.press('Meta+n');
 await notifyPage.waitForSelector('.empty-state');
 await notifyPage.fill('#input', 'Generate file');
 await notifyPage.click('#sendBtn');
-await notifyPage.waitForSelector('.artifact-card');
-assert((await notifyPage.locator('.artifact-card').count()) === 2, 'artifact cards rendered');
-assert((await notifyPage.locator('.artifact-card').first().innerText()).includes('quarterly-report.md'), 'artifact card shows file name');
-await notifyPage.click('.artifact-card .art-open');
+await notifyPage.waitForFunction(() => document.getElementById('artifactsCount')?.textContent === '2');
+// Inline nudge above the composer surfaces the files generated by this run
+await notifyPage.waitForSelector('#artNudge:not([hidden])');
+const nudgeText = await notifyPage.locator('#artNudge .an-text').innerText();
+assert(nudgeText.includes('Generated 2 files') && nudgeText.includes('quarterly-report.md'), 'artifact nudge summarizes the new files');
+await notifyPage.evaluate(() => { window.__tauriCalls = []; });
+await notifyPage.click('#artNudge .an-open');
 await notifyPage.waitForFunction(() => window.__tauriCalls.some((c) => c.cmd === 'open_artifact'));
-const openCall = await notifyPage.evaluate(() => window.__tauriCalls.find((c) => c.cmd === 'open_artifact'));
+let openCall = await notifyPage.evaluate(() => window.__tauriCalls.find((c) => c.cmd === 'open_artifact'));
+assert(openCall.args.path.includes('quarterly-report.md'), 'nudge Open opens the latest artifact');
+// Completion toast carries a View artifacts action that opens the session directory
+await notifyPage.waitForSelector('.toast.done .toast-action');
+assert((await notifyPage.locator('.toast-action').last().innerText()).includes('View artifacts (2)'), 'done toast shows artifact action');
+await notifyPage.locator('.toast-action').last().click();
+await notifyPage.waitForSelector('#artifactsPop.open .artifact-card');
+await notifyPage.click('#artifactsClose');
+await notifyPage.click('#artNudge .an-all');
+await notifyPage.waitForSelector('#artifactsPop.open .artifact-card');
+assert((await notifyPage.locator('#artifactsPop .artifact-card').count()) === 2, 'session artifact directory rendered');
+assert((await notifyPage.locator('#artifactsPop .artifact-card').first().innerText()).includes('quarterly-report.md'), 'artifact card shows file name');
+assert((await notifyPage.locator('.msg.agent .artifact-card').count()) === 0, 'artifact cards are not duplicated inside messages');
+// Whole card is the primary Open action; Download is a hover-revealed secondary control
+await notifyPage.evaluate(() => { window.__tauriCalls = []; });
+await notifyPage.click('#artifactsPop .artifact-card');
+await notifyPage.waitForFunction(() => window.__tauriCalls.some((c) => c.cmd === 'open_artifact'));
+openCall = await notifyPage.evaluate(() => window.__tauriCalls.find((c) => c.cmd === 'open_artifact'));
 assert(openCall.args.path.includes('quarterly-report.md'), 'open artifact passes file path');
-await notifyPage.click('.artifact-card .art-download');
+await notifyPage.evaluate(() => { window.__tauriCalls = []; });
+await notifyPage.click('#artifactsPop .artifact-card .art-download');
 await notifyPage.waitForFunction(() => window.__tauriCalls.some((c) => c.cmd === 'download_artifact'));
 const dlCall = await notifyPage.evaluate(() => window.__tauriCalls.find((c) => c.cmd === 'download_artifact'));
 assert(dlCall.args.path.includes('quarterly-report.md') && dlCall.args.name === 'quarterly-report.md', 'download artifact passes path and name');
@@ -600,15 +704,27 @@ const reportSid = await notifyPage.evaluate(() => {
 });
 await notifyPage.keyboard.press('Meta+n');
 await notifyPage.waitForSelector('.empty-state');
+assert((await notifyPage.locator('#artifactsCount').isHidden()), 'new chat has no artifacts');
+assert(await notifyPage.locator('#artNudge').isHidden(), 'new chat hides the artifact nudge');
 await notifyPage.evaluate((sid) => window.__fireEvent('notification-clicked', { kind: 'done', sessionId: sid }), reportSid);
-await notifyPage.waitForSelector('.artifact-card');
-assert((await notifyPage.locator('.artifact-card').count()) === 2, 'artifacts restored when reopening session');
-// A follow-up turn does not inherit artifacts from the previous turn
+await notifyPage.waitForFunction(() => document.getElementById('artifactsCount')?.textContent === '2');
+assert(await notifyPage.locator('#artNudge').isHidden(), 'switching sessions does not replay the artifact nudge');
+assert((await notifyPage.locator('.msg.agent .artifact-card').count()) === 0, 'history messages stay free of artifact cards');
+await notifyPage.click('#artifactsBtn');
+await notifyPage.waitForSelector('#artifactsPop.open .artifact-card');
+await notifyPage.click('#artifactsClose');
+assert((await notifyPage.locator('#artifactsPop.open').count()) === 0, 'artifact directory closes');
+// Global shortcut toggles the artifact directory
+await notifyPage.evaluate(() => window.__fireEvent('shortcut:artifacts', null));
+await notifyPage.waitForSelector('#artifactsPop.open');
+await notifyPage.evaluate(() => window.__fireEvent('shortcut:artifacts', null));
+assert((await notifyPage.locator('#artifactsPop.open').count()) === 0, 'artifacts shortcut toggles the directory');
+// A follow-up turn keeps the same session-level artifact directory without duplicates
 await notifyPage.fill('#input', 'Follow up');
 await notifyPage.click('#sendBtn');
-assert((await notifyPage.locator('.artifact-card').count()) === 2, 'follow-up starts without carrying earlier artifacts');
+assert((await notifyPage.locator('#artifactsCount').textContent()) === '2', 'follow-up keeps session artifacts');
 await notifyPage.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.includes('Done'));
-assert((await notifyPage.locator('.artifact-card').count()) === 2, 'follow-up turn does not duplicate earlier artifacts');
+assert((await notifyPage.locator('#artifactsCount').textContent()) === '2', 'follow-up turn does not duplicate earlier artifacts');
 await notifyCtx.close();
 
 // Dark OS context resolves to dark by default
