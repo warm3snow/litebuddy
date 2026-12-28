@@ -5,6 +5,17 @@ All notable changes to litebuddy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.7] - 2026-12-28
+
+### Added
+
+- **Per-file delete in Session Files** — every row in the Files popover now has a `×` button that removes that file from disk; the list, count badge and empty state update immediately. Added the `artifact.delete` protocol message, restricted to regular files under `~/.litebuddy/outputs`, `uploads` and `workspace` so internal state files cannot be deleted.
+
+### Changed
+
+- **Refreshed app UI** — light-first neutral zinc surfaces with a matching dark theme, Inter and Geist Mono typography, compact 8px radii, semantic status colours, and consistent borders, shadows and states across the top bar, sidebar, chat bubbles, run trace, composer, popovers, confirmation cards, toasts and Files list.
+- **Refreshed landing site and docs** — light editorial landing page with hairline rails, pill controls and sunken product frames; regenerated app screenshots, README hero visual and Open Graph card; updated README, site copy, `llms.txt` and version metadata to 0.1.7.
+
 ## [0.1.6] - 2026-12-25
 
 ### Added

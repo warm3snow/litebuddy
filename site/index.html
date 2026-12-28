@@ -8,7 +8,7 @@
 <meta name="keywords" content="local AI agent, desktop AI agent, open-source AI agent, computer use, browser use, menu bar assistant, Claude Code, Codex, Gemini CLI, OpenCode, Tauri, MCP, ACP, macOS, Linux, Windows">
 <meta name="author" content="warm3snow">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
-<meta name="theme-color" content="#0e0d0c">
+<meta name="theme-color" content="#fcfcfc">
 <link rel="canonical" href="https://warm3snow.github.io/litebuddy/">
 <link rel="sitemap" type="application/xml" href="./sitemap.xml">
 <link rel="alternate" type="text/plain" title="LLM-friendly summary" href="./llms.txt">
@@ -61,7 +61,7 @@
       "applicationCategory": "UtilitiesApplication",
       "applicationSubCategory": "Desktop AI agent",
       "operatingSystem": "macOS, Linux, Windows",
-      "softwareVersion": "0.1.6",
+      "softwareVersion": "0.1.7",
       "license": "https://opensource.org/licenses/MIT",
       "isAccessibleForFree": true,
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -179,7 +179,7 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -216,11 +216,10 @@
 
   <!-- Hero -->
   <section class="hero">
-    <div class="hero-glow" aria-hidden="true"></div>
     <div class="hero-grid">
       <div class="hero-copy">
         <div class="pill">
-          <span class="live-dot"></span> v0.1.6 · No sign-up · Purely local · MIT
+          <span class="live-dot"></span> v0.1.7 · No sign-up · Purely local · MIT
         </div>
         <h1>Your desktop<br>super-agent,<br><span class="accent">one hotkey away.</span></h1>
         <p class="lede">
@@ -249,9 +248,6 @@
       </div>
 
       <div class="hero-visual" aria-hidden="true">
-        <div class="orb orb-one"></div>
-        <div class="orb orb-two"></div>
-
         <div class="launcher">
           <span class="logo-mark">
             <svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
@@ -267,7 +263,7 @@
               <svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
             </span>
             <span class="panel-brand">LiteBuddy</span>
-            <span class="panel-ver">v0.1.6</span>
+            <span class="panel-ver">v0.1.7</span>
             <span class="panel-spacer"></span>
             <span class="chip"><span class="live-dot"></span> codebuddy</span>
             <span class="top-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0-1 5.8V15a4 4 0 0 0 5 3.9V21h2v-2.1A4 4 0 0 0 19 15v-1.2A3 3 0 0 0 18 8V7a4 4 0 0 0-4-4z"/></svg></span>
@@ -341,25 +337,29 @@
 
   <!-- Feature strip -->
   <section class="feature-strip">
-    <div class="strip-item"><strong>⌥⇧Space</strong><span>summon anywhere</span></div>
-    <div class="strip-item"><strong>No sign-up</strong><span>no account, no credits</span></div>
-    <div class="strip-item"><strong>Purely local</strong><span>all state in ~/.litebuddy</span></div>
-    <div class="strip-item"><strong>Computer use</strong><span>macOS apps, AX tree, input</span></div>
-    <div class="strip-item"><strong>Browser use</strong><span>built-in Playwright</span></div>
-    <div class="strip-item"><strong>MIT</strong><span>open source, fork it</span></div>
+    <div class="container strip-grid">
+      <div class="strip-item"><strong>⌥⇧Space</strong><span>summon anywhere</span></div>
+      <div class="strip-item"><strong>No sign-up</strong><span>no account, no credits</span></div>
+      <div class="strip-item"><strong>Purely local</strong><span>all state in ~/.litebuddy</span></div>
+      <div class="strip-item"><strong>Computer use</strong><span>macOS apps, AX tree, input</span></div>
+      <div class="strip-item"><strong>Browser use</strong><span>built-in Playwright</span></div>
+      <div class="strip-item"><strong>MIT</strong><span>open source, fork it</span></div>
+    </div>
   </section>
 
+  <div class="site-rails">
   <!-- Screenshots -->
   <section id="screenshots" class="section shots-section">
-    <div class="section-head">
-      <div class="eyebrow">A look inside</div>
-      <h2>Real screenshots of the panel.</h2>
-      <p>No mockups: a small floating panel with task traces, a session Files directory, an auto-detected agent picker, high-risk confirmation cards, and a memory panel that stays in Markdown on your machine.</p>
-    </div>
-    <div class="shots">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">A look inside</div>
+        <h2>Real screenshots of the panel.</h2>
+        <p>No mockups: a small floating panel with task traces, a session Files directory, an auto-detected agent picker, high-risk confirmation cards, and a memory panel that stays in Markdown on your machine.</p>
+      </div>
+      <div class="shots">
       <figure class="shot">
         <img src="./screenshots/main.png" alt="litebuddy main panel showing a completed task with trace, answer, new-files prompt and composer" loading="lazy">
-        <figcaption><strong>One panel, full task trace</strong>Steps and thinking stay collapsible; new files appear in a per-session Files directory (<code>⌥⇧A</code>) with a quiet new-file hint.</figcaption>
+        <figcaption><strong>One panel, full task trace</strong>Steps and thinking stay collapsible; new files appear in a per-session Files directory (<code>⌥⇧A</code>) with a quiet new-file hint and per-file delete.</figcaption>
       </figure>
       <figure class="shot">
         <img src="./screenshots/agents.png" alt="litebuddy agent picker listing CodeBuddy, Claude Code, Codex, Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor CLI" loading="lazy">
@@ -373,11 +373,13 @@
         <img src="./screenshots/memory.png" alt="litebuddy long-term memory panel showing Dream status and editable SOUL.md working principles" loading="lazy">
         <figcaption><strong>Long-term memory in Markdown</strong>Decisions from chat are distilled nightly at 03:00 into <code>MEMORY.md</code>; working principles live in <code>SOUL.md</code>.</figcaption>
       </figure>
+      </div>
     </div>
   </section>
 
   <!-- Features -->
   <section id="features" class="section">
+    <div class="container">
     <div class="section-head">
       <div class="eyebrow">What it does</div>
       <h2>Small enough to live in your menu bar.<br>Capable enough to run your desktop.</h2>
@@ -433,10 +435,12 @@
         <p>No permission sidebar or switches. Routine actions just run, hard rules deny silently, and risky ones show an in-chat confirm card. Decisions are distilled nightly into local <code>MEMORY.md</code> so you stop repeating yourself.</p>
       </article>
     </div>
+    </div>
   </section>
 
   <!-- Supported agents -->
   <section id="agents" class="section agents-section">
+    <div class="container">
     <div class="section-head">
       <div class="eyebrow">Supported agents</div>
       <h2>Bring the CLI you already signed in to.</h2>
@@ -463,10 +467,12 @@
       </article>
     </div>
     <p class="agents-note">See the <a href="https://github.com/warm3snow/litebuddy/blob/master/docs/agents.md" target="_blank" rel="noopener">agent guide</a> for setup, permission flow, troubleshooting, and adding another ACP spec.</p>
+    </div>
   </section>
 
   <!-- Memory + workflow band -->
   <section class="section band">
+    <div class="container band-grid">
     <div class="band-copy">
       <div class="eyebrow">Long-term memory</div>
       <h2>It remembers the way you like things.</h2>
@@ -489,10 +495,12 @@
         <div class="mem-foot">Last Dream: merged 3 decisions, 0 conflicts</div>
       </div>
     </div>
+    </div>
   </section>
 
   <!-- Compare -->
   <section id="compare" class="section">
+    <div class="container">
     <div class="section-head">
       <div class="eyebrow">How it compares</div>
       <h2>Your machine, your login,<br>your rules.</h2>
@@ -526,35 +534,37 @@
       </table>
     </div>
     <p class="table-note">Looking for parallel coding agents, git worktrees, and PR review? <a href="https://github.com/stablyai/orca" target="_blank" rel="noopener">Orca</a> and <a href="https://t3code.org" target="_blank" rel="noopener">T3 Code</a> are excellent coding workspaces — litebuddy complementarily handles everything around the codebase, from a popup that never takes over your screen.</p>
+    </div>
   </section>
 
   <!-- Download -->
   <section id="download" class="section download">
+    <div class="container">
     <div class="download-card">
       <div class="download-about">
-        <div class="pill"><span class="live-dot"></span> v0.1.6 · Free &amp; MIT · No sign-up</div>
+        <div class="pill"><span class="live-dot"></span> v0.1.7 · Free &amp; MIT · No sign-up</div>
         <h2>Try litebuddy in two minutes.</h2>
         <p>Pick your platform, install, and press <kbd>⌥⇧Space</kbd>. No account to create, no credits to top up, nothing to configure in the cloud.</p>
         <div class="dl-grid">
           <div class="dl-row">
             <div class="dl-info"><strong>macOS · Apple Silicon</strong><span>arm64 · .dmg</span></div>
-            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.6-macos-arm64.dmg">Download</a>
+            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.7-macos-arm64.dmg">Download</a>
           </div>
           <div class="dl-row">
             <div class="dl-info"><strong>macOS · Intel</strong><span>x86_64 · .dmg</span></div>
-            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.6-macos-x64.dmg">Download</a>
+            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.7-macos-x64.dmg">Download</a>
           </div>
           <div class="dl-row">
             <div class="dl-info"><strong>Windows · x64</strong><span>x86_64 · .exe installer</span></div>
-            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.6-windows-x64-setup.exe">Download</a>
+            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.7-windows-x64-setup.exe">Download</a>
           </div>
           <div class="dl-row">
             <div class="dl-info"><strong>Linux · x64 (DEB)</strong><span>x86_64 · .deb</span></div>
-            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.6-linux-x64.deb">Download</a>
+            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.7-linux-x64.deb">Download</a>
           </div>
           <div class="dl-row">
             <div class="dl-info"><strong>Linux · x64 (AppImage)</strong><span>x86_64 · portable .AppImage</span></div>
-            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.6-linux-x64.AppImage">Download</a>
+            <a class="btn btn-sm btn-primary" href="https://github.com/warm3snow/litebuddy/releases/latest/download/litebuddy-0.1.7-linux-x64.AppImage">Download</a>
           </div>
         </div>
         <div class="download-actions">
@@ -573,10 +583,12 @@
         <li><span class="step-num">4</span><div><strong>Summon it</strong><span>Press ⌥⇧Space anywhere and type what you want done.</span></div></li>
       </ol>
     </div>
+    </div>
   </section>
 
   <!-- Shortcuts -->
   <section id="shortcuts" class="section shortcuts">
+    <div class="container">
     <div class="section-head">
       <div class="eyebrow">Muscle memory</div>
       <h2>Five shortcuts, everything else one keystroke away.</h2>
@@ -589,10 +601,12 @@
       <div class="key-card"><kbd>⌥⇧N</kbd><span>New chat</span></div>
       <div class="key-card"><kbd>⌥⇧L</kbd><span>Session list</span></div>
     </div>
+    </div>
   </section>
 
   <!-- FAQ -->
   <section id="faq" class="section faq-section">
+    <div class="container">
     <div class="section-head">
       <div class="eyebrow">FAQ</div>
       <h2>Questions, answered.</h2>
@@ -624,8 +638,10 @@
         <p>WorkBuddy and Muse are cloud-backed agent platforms that require an account or managed cloud environment. litebuddy is a small local panel with no account, no cloud VM and no vendor agent SDK. Unlike coding IDEs such as Orca or T3 Code, litebuddy is not a workspace for parallel coding agents; it is a general desktop assistant that sits in your menu bar and complements coding tools.</p>
       </details>
     </div>
+    </div>
   </section>
 
+  </div>
 </main>
 
 <footer class="footer">

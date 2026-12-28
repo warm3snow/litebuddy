@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { Artifact, ArtifactKind } from './protocol';
@@ -204,4 +204,47 @@ export function collectArtifacts(opts: CollectArtifactsOptions): Artifact[] {
     for (const candidate of extractPathCandidates(text)) add(candidate);
   }
   return [...found.values()].sort((a, b) => (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0));
+}
+
+/**
+ * Delete one artifact file. Only regular files inside the user-content roots
+ * (outputs/, uploads/, workspace/) under the litebuddy data directory may be
+ * removed, so internal state (sessions.db, SOUL.md, config.json, ...) is safe.
+ */
+export function deleteArtifact(absPath: string): void {
+  const root = resolve(dataDir());
+  let rootReal = root;
+  try {
+    rootReal = realpathSync(root);
+  } catch {
+    throw new Error('Data directory not found');
+  }
+  let real: string;
+  try {
+    real = realpathSync(absPath);
+  } catch {
+    throw new Error('File not found');
+  }
+  const allowedRoots = ['outputs', 'uploads', 'workspace'].map((name) => join(rootReal, name));
+  const allowed = allowedRoots.some((dir) => {
+    if (!isInside(real, dir) || real === dir) return false;
+    try {
+      return isInside(real, realpathSync(dir));
+    } catch {
+      return false;
+    }
+  });
+  if (!allowed) throw new Error('Not allowed to delete this file');
+  let st;
+  try {
+    st = statSync(real);
+  } catch {
+    throw new Error('File not found');
+  }
+  if (!st.isFile()) throw new Error('Not a file');
+  try {
+    unlinkSync(real);
+  } catch (err) {
+    throw new Error(err instanceof Error ? err.message : 'Unable to delete file');
+  }
 }

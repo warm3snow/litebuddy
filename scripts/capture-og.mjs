@@ -12,77 +12,88 @@ const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
   body {
-    background: #0e0d0c;
-    color: #ece6dc;
-    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
+    --canvas: oklch(0.988 0 0);
+    --surface: oklch(1 0 0);
+    --sunken: oklch(0.964 0.0013 286.4);
+    --ink: oklch(0.141 0.005 285.823);
+    --ink-secondary: oklch(0.37 0.013 285.805);
+    --muted: oklch(0.505 0.016 285.938);
+    --faint: oklch(0.606 0.016 285.938);
+    --line: oklch(0.925 0.004 286.32);
+    --line-strong: oklch(0.871 0.006 286.286);
+    --brand: oklch(0.5608 0.1945 256.41);
+    --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', sans-serif;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--sans);
     position: relative;
   }
-  .glow {
-    position: absolute; inset: 0;
-    background:
-      radial-gradient(560px 420px at 82% 34%, rgba(255, 122, 69, 0.26), transparent 70%),
-      radial-gradient(420px 360px at 10% 100%, rgba(255, 179, 122, 0.12), transparent 70%);
+  .rules {
+    position: absolute; inset: 0; pointer-events: none;
   }
-  .grid {
-    position: absolute; inset: 0; opacity: 0.22;
-    background-image: linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px);
-    background-size: 48px 48px;
-    mask-image: linear-gradient(180deg, #000, transparent 85%);
+  .rules::before, .rules::after {
+    content: ""; position: absolute; top: 0; bottom: 0; width: 1px;
+    background: oklch(0.953 0.003 286.32);
   }
+  .rules::before { left: 36px; }
+  .rules::after { right: 36px; }
   .wrap {
-    position: absolute; inset: 0; padding: 56px 60px;
-    display: grid; grid-template-columns: 540px 1fr; gap: 36px; align-items: center;
+    position: absolute; inset: 0; padding: 52px 64px;
+    display: grid; grid-template-columns: 500px 1fr; gap: 48px; align-items: center;
   }
-  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+  .brand { display: flex; align-items: center; gap: 11px; margin-bottom: 26px; }
   .mark {
-    width: 44px; height: 44px; border-radius: 13px; background: #ff7a45; color: #1a0f08;
+    width: 40px; height: 40px; border-radius: 11px; background: var(--ink); color: var(--surface);
     display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 8px 30px rgba(255, 122, 69, 0.4);
   }
-  .brand-name { font-size: 25px; font-weight: 700; letter-spacing: -0.02em; }
-  .brand-sub { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: #958d80; margin-left: 2px; }
-  h1 { margin: 0; font-size: 57px; line-height: 1.06; letter-spacing: -0.035em; font-weight: 700; }
-  h1 .accent { color: #ff7a45; }
-  .lede { margin: 22px 0 0; font-size: 19px; line-height: 1.5; color: #c9c2b6; max-width: 500px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+  .brand-name { font-size: 23px; font-weight: 600; letter-spacing: -0.02em; }
+  .brand-sub { font: 12px var(--mono); color: var(--faint); margin-left: 2px; }
+  h1 { margin: 0; font-size: 55px; line-height: 1.02; letter-spacing: -0.03em; font-weight: 400; }
+  h1 .accent {
+    display: inline-block; padding: 0 0.16em; border-radius: 999px;
+    background: color-mix(in oklab, var(--brand) 5%, transparent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--brand) 22%, transparent);
+  }
+  .lede { margin: 20px 0 0; font-size: 17px; line-height: 1.55; color: var(--muted); max-width: 460px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 24px; }
   .chip {
-    font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace;
-    border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.045);
-    color: #c9c2b6; border-radius: 8px; padding: 7px 11px;
+    font: 500 12px var(--mono);
+    border: 1px solid var(--line); background: var(--surface);
+    color: var(--ink-secondary); border-radius: 999px; padding: 6px 11px;
   }
-  .chip.hot { border-color: rgba(255,122,69,0.45); color: #ffb37a; background: rgba(255,122,69,0.1); }
-  .url { margin-top: 26px; font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; color: #7d766b; }
-  .shot-wrap { position: relative; }
-  .shot-wrap::before {
-    content: ""; position: absolute; inset: 20px -10px -24px 20px;
-    background: rgba(255, 122, 69, 0.16); filter: blur(44px); border-radius: 28px;
+  .chip.hot { border-color: color-mix(in oklab, var(--brand) 28%, var(--line)); color: var(--brand); background: color-mix(in oklab, var(--brand) 7%, var(--surface)); }
+  .url { margin-top: 24px; font: 12px var(--mono); color: var(--faint); letter-spacing: 0.02em; }
+  .shot-wrap {
+    position: relative; padding: 22px; border-radius: 16px;
+    background: var(--sunken); border: 1px solid var(--line);
   }
   .shot {
-    position: relative; border-radius: 18px; overflow: hidden;
-    border: 1px solid rgba(255,255,255,0.16);
-    box-shadow: 0 30px 80px rgba(0,0,0,0.55);
-    background: #f7f4ef;
-    transform: rotate(1.2deg);
+    border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 16px 40px -14px rgb(15 23 42 / 0.16);
+    background: var(--surface);
   }
   .shot img { display: block; width: 100%; height: auto; }
 </style>
 </head>
 <body>
-  <div class="glow"></div>
-  <div class="grid"></div>
+  <div class="rules"></div>
   <div class="wrap">
     <div>
       <div class="brand">
         <div class="mark">
-          <svg width="24" height="24" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
+          <svg width="21" height="21" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
         </div>
         <span class="brand-name">litebuddy</span>
-        <span class="brand-sub">v0.1.6</span>
+        <span class="brand-sub">v0.1.7</span>
       </div>
       <h1>Your desktop<br>super-agent,<br><span class="accent">one hotkey away.</span></h1>
       <p class="lede">Open-source, local-first desktop AI agent. No sign-up, no cloud VM — bring the agent CLI you already use.</p>
@@ -91,7 +102,7 @@ const html = `<!doctype html>
         <span class="chip">macOS</span>
         <span class="chip">Linux</span>
         <span class="chip">Windows</span>
-        <span class="chip">24 agents</span>
+        <span class="chip">25 agents</span>
         <span class="chip">MIT</span>
       </div>
       <div class="url">warm3snow.github.io/litebuddy</div>
@@ -110,6 +121,7 @@ const browser = await chromium.launch(launchOptions);
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
 await page.goto(`file://${TMP}`);
 await page.evaluate(() => document.fonts.ready);
+await page.waitForTimeout(200);
 await page.screenshot({ path: OUT });
 await browser.close();
 unlinkSync(TMP);

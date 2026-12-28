@@ -617,7 +617,7 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
             <span class="live-url"></span>
             <span class="live-tag"></span>
           </div>
-          <div class="live-body" style="padding:0;background:#0f0e0d">
+          <div class="live-body">
             <div class="live-stage" tabindex="0">
               <img class="live-frame" alt="Live preview" draggable="false">
               <img class="live-frame" alt="" draggable="false" aria-hidden="true">
@@ -800,7 +800,8 @@ export function renderArtifactList(container, items, handlers = {}) {
         <div class="art-name">${esc(name)}</div>
         <div class="art-meta">${esc([size, when].filter(Boolean).join(' · '))}</div>
       </div>
-      <button class="art-download" type="button" title="Download ${esc(name)}" aria-label="Download ${esc(name)}">${DOWNLOAD_ICON}</button>`;
+      <button class="art-download" type="button" title="Download ${esc(name)}" aria-label="Download ${esc(name)}">${DOWNLOAD_ICON}</button>
+      <button class="art-del" type="button" title="Delete ${esc(name)}" aria-label="Delete ${esc(name)}">×</button>`;
     const open = () => handlers.open?.(a);
     card.addEventListener('click', (e) => {
       if (e.target.closest('.art-download')) {
@@ -808,10 +809,15 @@ export function renderArtifactList(container, items, handlers = {}) {
         handlers.download?.(a);
         return;
       }
+      if (e.target.closest('.art-del')) {
+        e.stopPropagation();
+        handlers.delete?.(a);
+        return;
+      }
       open();
     });
     card.addEventListener('keydown', (e) => {
-      if (e.target.closest('.art-download')) return;
+      if (e.target.closest('.art-download') || e.target.closest('.art-del')) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         open();

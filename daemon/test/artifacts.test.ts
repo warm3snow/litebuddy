@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { artifactKind, collectArtifacts } from '../src/artifacts';
+import { artifactKind, collectArtifacts, deleteArtifact } from '../src/artifacts';
 
 describe('collectArtifacts', () => {
   test('collects session outputs files and parses mentioned ~/.litebuddy paths', () => {
@@ -57,6 +57,73 @@ describe('collectArtifacts', () => {
       );
       expect(artifactKind('x.PNG')).toBe('image');
       expect(artifactKind('x')).toBe('other');
+    } finally {
+      if (prev === undefined) delete process.env.LITEBUDDY_HOME;
+      else process.env.LITEBUDDY_HOME = prev;
+    }
+  });
+});
+
+describe('deleteArtifact', () => {
+  test('deletes one file inside outputs/uploads/workspace and leaves siblings intact', () => {
+    const home = mkdtempSync(join(tmpdir(), 'lb-art-del-'));
+    const prev = process.env.LITEBUDDY_HOME;
+    process.env.LITEBUDDY_HOME = home;
+    try {
+      const out = join(home, 'outputs', 's1');
+      const uploads = join(home, 'uploads', 's1');
+      const workspace = join(home, 'workspace');
+      mkdirSync(out, { recursive: true });
+      mkdirSync(uploads, { recursive: true });
+      mkdirSync(workspace, { recursive: true });
+      const a = join(out, 'a.txt');
+      const b = join(out, 'b.txt');
+      const up = join(uploads, 'u.txt');
+      const ws = join(workspace, 'w.txt');
+      for (const p of [a, b, up, ws]) writeFileSync(p, 'x');
+
+      deleteArtifact(a);
+      expect(existsSync(a)).toBe(false);
+      expect(existsSync(b)).toBe(true);
+
+      deleteArtifact(up);
+      expect(existsSync(up)).toBe(false);
+
+      deleteArtifact(ws);
+      expect(existsSync(ws)).toBe(false);
+
+      expect(() => deleteArtifact(a)).toThrow('File not found');
+    } finally {
+      if (prev === undefined) delete process.env.LITEBUDDY_HOME;
+      else process.env.LITEBUDDY_HOME = prev;
+    }
+  });
+
+  test('refuses internal state, directories, outside files and symlink escapes', () => {
+    const home = mkdtempSync(join(tmpdir(), 'lb-art-safe-'));
+    const outside = mkdtempSync(join(tmpdir(), 'lb-art-out-'));
+    const prev = process.env.LITEBUDDY_HOME;
+    process.env.LITEBUDDY_HOME = home;
+    try {
+      const out = join(home, 'outputs', 's1');
+      mkdirSync(out, { recursive: true });
+      const soul = join(home, 'SOUL.md');
+      const config = join(home, 'config.json');
+      const secret = join(outside, 'secret.txt');
+      writeFileSync(soul, 'rules');
+      writeFileSync(config, '{}');
+      writeFileSync(secret, 'secret');
+      symlinkSync(secret, join(out, 'escape.txt'));
+
+      expect(() => deleteArtifact(soul)).toThrow('Not allowed to delete this file');
+      expect(() => deleteArtifact(config)).toThrow('Not allowed to delete this file');
+      expect(() => deleteArtifact(join(home, 'outputs'))).toThrow('Not allowed to delete this file');
+      expect(() => deleteArtifact(out)).toThrow('Not a file');
+      expect(() => deleteArtifact(secret)).toThrow('Not allowed to delete this file');
+      expect(() => deleteArtifact(join(out, 'escape.txt'))).toThrow('Not allowed to delete this file');
+      expect(existsSync(soul)).toBe(true);
+      expect(existsSync(config)).toBe(true);
+      expect(existsSync(secret)).toBe(true);
     } finally {
       if (prev === undefined) delete process.env.LITEBUDDY_HOME;
       else process.env.LITEBUDDY_HOME = prev;

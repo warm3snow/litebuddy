@@ -2,7 +2,7 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/warm3snow/litebuddy?color=ff7a45)](https://github.com/warm3snow/litebuddy/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/warm3snow/litebuddy?color=7ddc9a)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v016)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v017)
 [![Agents](https://img.shields.io/badge/agents-25-orange)](#supported-agents)
 
 **litebuddy is an open-source, local-first desktop AI agent for macOS, Linux and Windows.** Press `⌥⇧Space`, type what you want, and litebuddy gets it done across your apps, browser, and files — without leaving your workflow.
@@ -25,7 +25,7 @@ It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No 
 - **25 agents, one picker** — native streaming for CodeBuddy, Claude Code, Codex, Gemini CLI, and Pi, plus an ACP bridge for OpenCode, GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes, Antigravity, Kiro, Devin, DeepSeek Harness, Qoder, OMP, Muse Code, and MiMo Code. Switch agent or model mid-chat without losing the session.
 - **One hotkey, any task** — `⌥⇧Space` opens a Spotlight-style input; `⏎` expands the full panel. Screenshot (`⌥⇧S`), attach files (`⌥⇧F`), new chat (`⌥⇧N`), session list (`⌥⇧L`), session files (`⌥⇧A`).
 - **Steer or queue mid-task** — while a task is running, `⏎` sends a steer message (delivered live on Pi, otherwise right after the current run) and `⌥⏎` queues a follow-up (up to 5). Switching sessions keeps running tasks alive.
-- **Computer + browser + filesystem** — reads the macOS accessibility tree, clicks and types in native apps, drives a real Playwright browser with a local profile, reads/writes files, and collects generated files into a per-session Files directory with one-click open.
+- **Computer + browser + filesystem** — reads the macOS accessibility tree, clicks and types in native apps, drives a real Playwright browser with a local profile, reads/writes files, and collects generated files into a per-session Files directory with one-click open and per-file delete.
 - **Implicit safety, no permission UI** — routine actions run automatically, hard rules are silently denied, and high-risk actions ask for confirmation in an in-chat card. Every decision is logged to `~/.litebuddy/audit.jsonl`.
 - **Long-term memory** — decisions you make in chat are logged, then distilled nightly at 03:00 into `~/.litebuddy/MEMORY.md` (one fact per line, newest first) and injected into future sessions.
 - **Feels native** — System / Light / Dark appearance, system notifications with click-to-session, rebindable global shortcuts.
@@ -62,16 +62,16 @@ litebuddy auto-detects local agent CLIs, lists installed/ready agents first in t
 
 ACP agents inherit litebuddy's browser/computer/file tools through MCP, ask for confirmation through `session/request_permission`, and keep the same conversation when you switch agent or model. See the [agent guide](docs/agents.md) for setup, permission flow, troubleshooting, and how to add another ACP spec.
 
-## Install (v0.1.6)
+## Install (v0.1.7)
 
 Pick the package for your system from [Releases](https://github.com/warm3snow/litebuddy/releases/latest):
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple Silicon / arm64) | `litebuddy-0.1.6-macos-arm64.dmg` |
-| macOS (Intel / x86_64) | `litebuddy-0.1.6-macos-x64.dmg` |
-| Linux (x86_64) | `litebuddy-0.1.6-linux-x64.deb` or `litebuddy-0.1.6-linux-x64.AppImage` |
-| Windows (x86_64) | `litebuddy-0.1.6-windows-x64-setup.exe` |
+| macOS (Apple Silicon / arm64) | `litebuddy-0.1.7-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litebuddy-0.1.7-macos-x64.dmg` |
+| Linux (x86_64) | `litebuddy-0.1.7-linux-x64.deb` or `litebuddy-0.1.7-linux-x64.AppImage` |
+| Windows (x86_64) | `litebuddy-0.1.7-windows-x64-setup.exe` |
 
 1. Install the package (on macOS, drag litebuddy into Applications; ad-hoc signed, so right-click → Open the first time if Gatekeeper asks).
 2. On macOS, grant **Accessibility**, **Screen Recording**, and **Notifications** in System Settings → Privacy & Security.

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RunState } from './session-store';
 
-export const VERSION = '0.1.6';
+export const VERSION = '0.1.7';
 
 export type ProviderId = string;
 export type StepCode = 'think' | 'fs' | 'web' | 'cpu' | 'brw' | 'shot' | 'sh';
@@ -196,6 +196,7 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('memory.delete'), id: z.string().min(1) }),
   z.object({ type: z.literal('memory.soul.set'), text: z.string().min(1).max(20000) }),
+  z.object({ type: z.literal('artifact.delete'), sessionId: z.string().min(1), path: z.string().min(1) }),
   z.object({ type: z.literal('providers.list') }),
   z.object({ type: z.literal('config.get') }),
   z.object({
@@ -255,6 +256,7 @@ export type ServerMsg =
   | { type: 'session.queue'; sessionId: string; items: QueueItem[]; max: number }
   | { type: 'queue.delivered'; sessionId: string; id: string; mode: QueueMode; text: string; attachments?: Array<{ kind: Attachment['kind']; name: string }>; live?: boolean }
   | { type: 'artifacts'; sessionId: string; items: Artifact[] }
+  | { type: 'artifact.deleted'; sessionId: string; path: string }
   | { type: 'memory.state'; soul: string; entries: MemoryEntry[]; lastDream?: DreamSummary | null; pendingDecisions?: number }
   | { type: 'config.state'; config: Config };
 

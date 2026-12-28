@@ -44,6 +44,7 @@ const pendingApprovals = new Map();
 const pendingApprovalReqs = new Map();
 let pendingNavApprovalId = null;
 let pendingNewSession = false;
+let pendingEarlyQueue = [];
 let pendingArtifactsOpen = false;
 let stopRequested = false;
 let rewindPending = false;
@@ -378,6 +379,14 @@ function adoptPendingSession(id) {
   if (currentAgent) liveAgents.set(id, currentAgent);
   rewindPending = false;
   rewindPendingText = null;
+  const early = pendingEarlyQueue;
+  pendingEarlyQueue = [];
+  for (const item of early) {
+    const payload = { type: 'chat.send', sessionId: id, text: item.text, provider: item.provider, mode: item.mode };
+    if (item.attachments?.length) payload.attachments = item.attachments;
+    if (item.model) payload.model = item.model;
+    transport.send(payload);
+  }
   renderSessions();
   syncComposerBusy();
   return true;
@@ -406,7 +415,12 @@ async function downloadArtifact(a) {
   }
 }
 
-const artifactHandlers = { open: openArtifact, download: downloadArtifact };
+function deleteArtifact(a) {
+  if (!activeSessionId || !a?.path) return;
+  transport.send({ type: 'artifact.delete', sessionId: activeSessionId, path: a.path });
+}
+
+const artifactHandlers = { open: openArtifact, download: downloadArtifact, delete: deleteArtifact };
 
 function sessionArtifactsFor(sessionId) {
   return sessionId ? sessionArtifacts.get(sessionId) || [] : [];
@@ -566,6 +580,7 @@ function startNewChat() {
   activeSessionId = null;
   store.state.activeSessionId = null;
   pendingNewSession = false;
+  pendingEarlyQueue = [];
   pendingArtifactsOpen = false;
   rewindPending = false;
   rewindPendingText = null;
@@ -593,6 +608,7 @@ function openSessionById(id, force = false) {
   activeSessionId = id;
   store.state.activeSessionId = id;
   pendingNewSession = false;
+  pendingEarlyQueue = [];
   pendingArtifactsOpen = false;
   rewindPending = false;
   rewindPendingText = null;
@@ -825,9 +841,14 @@ function showCommandHelp() {
 
 function sendMessage(text, attachments, mode) {
   if (!attachments?.length && handleSlashCommand(text)) return true;
-  const running = Boolean(activeSessionId && activeSessionRunning());
+  const running = Boolean(activeSessionRunning());
   if (running) {
     const queueMode = mode || 'steer';
+    if (!activeSessionId) {
+      const provider = currentProviderId();
+      pendingEarlyQueue.push({ text, attachments, mode: queueMode, provider, model: currentModelId(provider) });
+      return true;
+    }
     if (queueFor(activeSessionId).length >= QUEUE_MAX) {
       appendSystem(chat, `Queue is full (max ${QUEUE_MAX} pending messages). Wait for the current task or stop it first.`, true);
       return false;
@@ -1027,6 +1048,15 @@ function wireTransport() {
     renderArtifactsUI();
   });
 
+  transport.on('artifact.deleted', (msg) => {
+    if (!msg.sessionId || !msg.path) return;
+    const existing = sessionArtifacts.get(msg.sessionId) || [];
+    const next = existing.filter((a) => a && a.path !== msg.path);
+    if (next.length === existing.length) return;
+    sessionArtifacts.set(msg.sessionId, next);
+    if (msg.sessionId === activeSessionId) renderArtifactsUI();
+  });
+
   transport.on('session.queue', (msg) => {
     sessionQueues.set(msg.sessionId, Array.isArray(msg.items) ? msg.items : []);
     if (msg.sessionId === activeSessionId) renderPendingQueue();
@@ -1130,6 +1160,9 @@ function wireTransport() {
     }
     if (msg.code === 'clear_busy' || msg.code === 'clear_failed') {
       clearPending = false;
+    }
+    if (msg.code === 'artifact_delete_failed') {
+      renderArtifactsUI();
     }
   });
   transport.on('run.end', (msg) => {

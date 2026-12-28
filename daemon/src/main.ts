@@ -7,7 +7,7 @@ import { Notifier } from './notify';
 import { SessionStore } from './session-store';
 import { SessionManager } from './sessions';
 import { Workspace } from './workspace';
-import { collectArtifacts } from './artifacts';
+import { collectArtifacts, deleteArtifact } from './artifacts';
 import { MemoryStore } from './memory';
 import { DecisionLog } from './decisions';
 import { DreamRunner, memoryStateFor } from './dream';
@@ -307,6 +307,14 @@ server = startServer({
           broadcast(memoryStateMsg());
         } catch (err) {
           server?.send(ws, { type: 'error', code: 'memory_failed', message: err instanceof Error ? err.message : String(err) });
+        }
+        break;
+      case 'artifact.delete':
+        try {
+          deleteArtifact(msg.path);
+          broadcast({ type: 'artifact.deleted', sessionId: msg.sessionId, path: msg.path });
+        } catch (err) {
+          server?.send(ws, { type: 'error', code: 'artifact_delete_failed', message: err instanceof Error ? err.message : String(err) });
         }
         break;
       case 'providers.list':
