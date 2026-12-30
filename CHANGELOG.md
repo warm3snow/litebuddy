@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Smaller release packages** — CI now pins Bun 1.3.3 when compiling the daemon (Bun 1.4+ embeds a much larger runtime; the macOS x64 daemon drops from 148 MB to 67 MB), and macOS DMGs use LZMA (`ULMO`) on an HFS+ volume (the macOS x64 DMG drops from about 83 MB to about 20 MB). `scripts/build.sh` accepts `BUN_BIN` and notes when a newer Bun is used.
+- **Smaller release packages** — CI now pins Bun 1.3.3 when compiling the daemon (Bun 1.4+ embeds a much larger runtime; the macOS x64 daemon drops from 148 MB to 67 MB), and macOS DMGs use LZMA (`ULMO`) on an HFS+ volume (the macOS x64 DMG drops from about 83 MB to about 20 MB). `scripts/build.sh` accepts `BUN_BIN` and notes when a newer Bun is used. DMG creation retries the transient `hdiutil` `Resource busy` failure seen on CI runners.
 - `scripts/build.sh` builds the DMG for the current macOS architecture (CI builds both macOS architectures and all Linux / Windows packages).
 
 ### Removed

@@ -55,7 +55,23 @@ rm -f "$DMG"
 STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "litebuddy" -fs HFS+ -srcfolder "$STAGE" -ov -format ULMO "$DMG" >/dev/null
+ERR="$(mktemp)"
+for attempt in 1 2 3; do
+  if hdiutil create -volname "litebuddy" -fs HFS+ -srcfolder "$STAGE" -ov -format ULMO "$DMG" >"$ERR" 2>&1; then
+    break
+  fi
+  cat "$ERR" >&2
+  if [ "$attempt" -ge 3 ] || ! grep -q "Resource busy" "$ERR"; then
+    rm -f "$ERR"
+    exit 1
+  fi
+  # hdiutil create can transiently return "Resource busy" on macOS when XProtect
+  # or Spotlight scans the freshly created images; clean up and retry with backoff.
+  rm -f "$ERR" "$DMG"
+  sleep "$((attempt + 1))"
+  ERR="$(mktemp)"
+done
+rm -f "$ERR"
 rm -rf "$STAGE"
 
 echo

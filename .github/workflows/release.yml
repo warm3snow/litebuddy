@@ -55,7 +55,22 @@ jobs:
           STAGE="$(mktemp -d)"
           cp -R "$APP" "$STAGE/"
           ln -s /Applications "$STAGE/Applications"
-          hdiutil create -volname "litebuddy" -fs HFS+ -srcfolder "$STAGE" -ov -format ULMO "release/${{ matrix.asset }}" >/dev/null
+          ERR="$(mktemp)"
+          for attempt in 1 2 3; do
+            if hdiutil create -volname "litebuddy" -fs HFS+ -srcfolder "$STAGE" -ov -format ULMO "release/${{ matrix.asset }}" >"$ERR" 2>&1; then
+              break
+            fi
+            cat "$ERR" >&2
+            if [ "$attempt" -ge 3 ] || ! grep -q "Resource busy" "$ERR"; then
+              rm -f "$ERR"
+              exit 1
+            fi
+            # GitHub macOS runners occasionally hit a transient "Resource busy" while XProtect scans the image.
+            rm -f "$ERR" "release/${{ matrix.asset }}"
+            sleep "$((attempt + 1))"
+            ERR="$(mktemp)"
+          done
+          rm -f "$ERR"
           rm -rf "$STAGE"
       - uses: actions/upload-artifact@v4
         with:
