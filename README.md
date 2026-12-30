@@ -4,7 +4,7 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/warm3snow/litebuddy?color=ff7a45)](https://github.com/warm3snow/litebuddy/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/warm3snow/litebuddy?color=7ddc9a)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v017)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v018)
 [![Agents](https://img.shields.io/badge/agents-25-orange)](#supported-agents)
 
 **litebuddy is an open-source, local-first desktop AI agent for macOS, Linux and Windows.** Press `⌥⇧Space`, type what you want, and litebuddy gets it done across your apps, browser, and files — without leaving your workflow.
@@ -37,13 +37,56 @@ It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No 
 - **Light & quiet** — one small Tauri 2 + Rust shell with a local Bun daemon. No Electron workspace, no background cloud computer, no resource-hungry IDE sitting open all day.
 - **No sign-up, no credits** — nothing to register, no monthly plan, no token wallet. Reuse the agent CLI you already signed in to, with your own model and your own quota.
 - **Purely local by default** — all state, attachments, generated files, memory, and audit logs live in `~/.litebuddy`. Your tasks are not shipped to a vendor-hosted VM; the only network calls are the ones your chosen agent CLI makes.
-- **25 agents, one picker** — native streaming for CodeBuddy, Claude Code, Codex, Gemini CLI, and Pi, plus an ACP bridge for OpenCode, GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes, Antigravity, Kiro, Devin, DeepSeek Harness, Qoder, OMP, Muse Code, and MiMo Code. Switch agent or model mid-chat without losing the session.
+- **25 agents, one picker** — native streaming for CodeBuddy, Claude Code, Codex, Gemini CLI, and Pi, plus an ACP bridge for OpenCode, GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes, Antigravity, Kiro, Devin, DeepSeek Harness, Qoder, OMP, Muse Code, and MiMo Code. Open **More agents** from the picker to check versions, install or update a CLI, and open its official login command in Terminal (litebuddy never stores credentials). Switch agent or model mid-chat without losing the session.
 - **One hotkey, any task** — `⌥⇧Space` opens a Spotlight-style input; `⏎` expands the full panel. Screenshot (`⌥⇧S`), attach files (`⌥⇧F`), new chat (`⌥⇧N`), session list (`⌥⇧L`), session files (`⌥⇧A`).
 - **Steer or queue mid-task** — while a task is running, `⏎` sends a steer message (delivered live on Pi, otherwise right after the current run) and `⌥⏎` queues a follow-up (up to 5). Switching sessions keeps running tasks alive.
 - **Computer + browser + filesystem** — reads the macOS accessibility tree, clicks and types in native apps, drives a real Playwright browser with a local profile, reads/writes files, and collects generated files into a per-session Files directory with one-click open and per-file delete.
 - **Implicit safety, no permission UI** — routine actions run automatically, hard rules are silently denied, and high-risk actions ask for confirmation in an in-chat card. Every decision is logged to `~/.litebuddy/audit.jsonl`.
-- **Long-term memory** — decisions you make in chat are logged, then distilled nightly at 03:00 into `~/.litebuddy/MEMORY.md` (one fact per line, newest first) and injected into future sessions.
+- **Long-term memory** — `SOUL.md` holds working principles and `MEMORY.md` holds dated facts (one per line, newest first); decisions from chat are distilled nightly at 03:00 by Dream, and both files are injected into future sessions.
 - **Feels native** — System / Light / Dark appearance, system notifications with click-to-session, rebindable global shortcuts.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph shell["litebuddy.app — Tauri 2 shell"]
+    direction TB
+    ui["Frontend<br/>HTML · CSS · JS"]
+    rust["Rust shell<br/>window · hotkeys · sidecar"]
+  end
+
+  subgraph daemon["Bun daemon — local sidecar"]
+    direction TB
+    ws["WebSocket server"]
+    core["Sessions · policy<br/>approvals · memory · audit"]
+    tools["Tools<br/>files · browser<br/>computer · MCP"]
+    providers["Agent providers<br/>5 native · 20 ACP"]
+  end
+
+  subgraph local["Local runtime"]
+    direction TB
+    cli["Agent CLIs<br/>your existing logins"]
+    helper["Swift helper<br/>macOS apps · screen"]
+    browser["Playwright Chromium"]
+    state["~/.litebuddy<br/>SQLite · files · memory"]
+  end
+
+  ui <-->|"WebSocket + JSON"| ws
+  rust -.->|"spawn + token"| ws
+
+  ws --> core
+  ws --> tools
+  ws --> providers
+  core --> state
+  tools --> helper
+  tools --> browser
+  tools --> state
+  providers --> cli
+```
+
+- **Desktop shell** — a framework-free HTML / CSS / JS frontend inside Tauri 2 / WKWebView; the Rust shell owns the menu-bar panel, global shortcuts, macOS permissions, the daemon sidecar, and opening official CLI sign-in in Terminal.
+- **Daemon sidecar** — one compiled Bun + TypeScript binary; it serves the WebSocket protocol, persists sessions in `bun:sqlite`, runs the implicit policy and approval queue, hosts the MCP tools, and drives 25 agent providers.
+- **Local runtime** — your existing agent CLIs and their logins, the Swift helper for macOS accessibility and screenshots, a Playwright Chromium profile, and all state under `~/.litebuddy`.
 
 ## What can you ask it to do?
 
@@ -88,20 +131,20 @@ litebuddy auto-detects local agent CLIs, lists installed/ready agents first in t
 
 ACP agents inherit litebuddy's browser/computer/file tools through MCP, ask for confirmation through `session/request_permission`, and keep the same conversation when you switch agent or model. See the [agent guide](docs/agents.md) for setup, permission flow, troubleshooting, and how to add another ACP spec.
 
-## Install (v0.1.7)
+## Install (v0.1.8)
 
 Pick the package for your system from [Releases](https://github.com/warm3snow/litebuddy/releases/latest):
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple Silicon / arm64) | `litebuddy-0.1.7-macos-arm64.dmg` |
-| macOS (Intel / x86_64) | `litebuddy-0.1.7-macos-x64.dmg` |
-| Linux (x86_64) | `litebuddy-0.1.7-linux-x64.deb` or `litebuddy-0.1.7-linux-x64.AppImage` |
-| Windows (x86_64) | `litebuddy-0.1.7-windows-x64-setup.exe` |
+| macOS (Apple Silicon / arm64) | `litebuddy-0.1.8-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litebuddy-0.1.8-macos-x64.dmg` |
+| Linux (x86_64) | `litebuddy-0.1.8-linux-x64.deb` or `litebuddy-0.1.8-linux-x64.AppImage` |
+| Windows (x86_64) | `litebuddy-0.1.8-windows-x64-setup.exe` |
 
 1. Install the package (on macOS, drag litebuddy into Applications; ad-hoc signed, so right-click → Open the first time if Gatekeeper asks).
 2. On macOS, grant **Accessibility**, **Screen Recording**, and **Notifications** in System Settings → Privacy & Security.
-3. Install and sign in to at least one agent CLI — for example `codebuddy` (or `cbc`), `claude`, `codex`, `gemini`, `opencode`, `copilot`, `cursor-agent`, and [other supported agents](docs/agents.md).
+3. Install and sign in to at least one agent CLI — for example `codebuddy` (or `cbc`), `claude`, `codex`, `gemini`, `opencode`, `copilot`, `cursor-agent`, and [other supported agents](docs/agents.md) — or open **More agents** in the picker to install, update, and sign in.
 4. Press `⌥⇧Space` and type your first request.
 
 > Native app control (Accessibility tree) and screen capture are macOS-only; on Linux and Windows the panel, files, browser use, and agent CLI tools work out of the box.
@@ -154,17 +197,19 @@ WorkBuddy and Muse are cloud-backed agent platforms that require an account or m
 
 ## Development
 
-Requirements: macOS (x86_64 / arm64), [Bun](https://bun.sh) 1.1+, Rust stable, Xcode Command Line Tools.
+Requirements: [Bun](https://bun.sh) 1.3.x (release builds pin 1.3.3 — Bun 1.4+ embeds a much larger runtime in the compiled daemon), Rust stable, and Xcode Command Line Tools for the Swift helper and macOS app.
 
 ```bash
 bun install
 (cd daemon && bun install && bun test && bunx tsc --noEmit)
 (cd app && bun install && bunx tauri dev)   # full app in dev mode
 bun run test:e2e                           # Playwright e2e (mock daemon)
-bun run scripts/build.sh                   # build .app + .dmg (both macOS architectures)
+bun run scripts/build.sh                   # .app + .dmg for the current macOS architecture
 ```
 
-Layout: `daemon/` (Bun + TS: providers, ACP bridge, policy, approvals, sessions, MCP tools), `helper/` (Swift: macOS accessibility, input, screenshots), `app/` (Tauri 2 shell + static frontend), `site/` (GitHub Pages website + screenshots), `scripts/` (build, e2e, docs screenshot capture), `.github/workflows/release.yml` (cross-platform release builds), `docs/` (agent guide and plans).
+`scripts/build.sh` compiles the daemon, stdio MCP server, and ACP bridge into one binary, and the Swift helper for both macOS architectures. Set `BUN_BIN=/path/to/bun` to build with a specific Bun binary. Release builds are produced in CI by `.github/workflows/release.yml` for macOS (x64 / arm64), Linux (DEB / AppImage), and Windows (NSIS); DMGs use LZMA (`ULMO`) compression.
+
+Layout: `daemon/` (Bun + TS: providers, ACP bridge, policy, approvals, sessions, memory, trace, MCP tools), `helper/` (Swift: macOS accessibility, input, screenshots), `app/` (Tauri 2 shell + static frontend), `site/` (GitHub Pages website + screenshots), `scripts/` (build, e2e, docs screenshot capture), `docs/` (agent guide), `.github/workflows/` (release and site deployment).
 
 ## License
 

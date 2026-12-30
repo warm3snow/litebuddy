@@ -4,7 +4,7 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/warm3snow/litebuddy?color=ff7a45)](https://github.com/warm3snow/litebuddy/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/warm3snow/litebuddy?color=7ddc9a)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#安装-v017)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#安装-v018)
 [![Agents](https://img.shields.io/badge/agents-25-orange)](#支持的智能体)
 
 **litebuddy 是一个开源、local-first 的桌面 AI 智能体，支持 macOS、Linux 和 Windows。** 按下 `⌥⇧Space`，说出你想做的事，litebuddy 就能在你的 App、浏览器和文件之间把事办完 —— 不用离开当前工作流。
@@ -37,13 +37,56 @@
 - **轻量安静** —— 一个很小的 Tauri 2 + Rust 外壳加本地 Bun 守护进程。没有 Electron 工作台，没有后台云端电脑，也没有整天开着的吃资源 IDE。
 - **不注册、不买额度** —— 不用注册、没有月费、没有 token 钱包。继续用你已经登录的智能体 CLI，用你自己的模型和额度。
 - **默认纯本地** —— 所有状态、附件、生成的文件、记忆和审计日志都在 `~/.litebuddy`。你的任务不会被发到厂商托管的 VM；唯一的网络请求来自你选择的智能体 CLI。
-- **25 个智能体，一个选择器** —— CodeBuddy、Claude Code、Codex、Gemini CLI、Pi 支持原生流式输出；OpenCode、GitHub Copilot CLI、Cursor CLI、Grok、Kimi Code、Qwen Code、Droid、Goose、Cline、Kilo Code、Auggie、Hermes、Antigravity、Kiro、Devin、DeepSeek Harness、Qoder、OMP、Muse Code、MiMo Code 通过 ACP 桥接。对话中途切换智能体或模型不会丢会话。
+- **25 个智能体，一个选择器** —— CodeBuddy、Claude Code、Codex、Gemini CLI、Pi 支持原生流式输出；OpenCode、GitHub Copilot CLI、Cursor CLI、Grok、Kimi Code、Qwen Code、Droid、Goose、Cline、Kilo Code、Auggie、Hermes、Antigravity、Kiro、Devin、DeepSeek Harness、Qoder、OMP、Muse Code、MiMo Code 通过 ACP 桥接。在选择器中打开 **More agents** 可查看版本、安装或更新 CLI，并在「终端」中打开其官方登录命令（litebuddy 不保存凭据）。对话中途切换智能体或模型不会丢会话。
 - **一个快捷键，任何任务** —— `⌥⇧Space` 打开 Spotlight 风格输入框；`⏎` 展开完整面板。截图（`⌥⇧S`）、添加文件（`⌥⇧F`）、新建对话（`⌥⇧N`）、会话列表（`⌥⇧L`）、会话文件（`⌥⇧A`）。
 - **执行中可插话或排队** —— 任务运行时，`⏎` 发送插话消息（Pi 支持实时送达，其他智能体在当前轮结束后送达），`⌥⏎` 排队一条后续消息（最多 5 条）。切换会话不会中断正在运行的任务。
 - **电脑 + 浏览器 + 文件系统** —— 读取 macOS 无障碍树，在原生 App 中点击和输入；驱动带本地配置的真实 Playwright 浏览器；读写文件；把生成的文件收进每个会话的 Files 目录，支持一键打开和单文件删除。
 - **隐式安全，无权限面板** —— 常规操作自动执行，硬规则静默拒绝，高风险操作在对话内弹确认卡片。每个决定都写入 `~/.litebuddy/audit.jsonl`。
-- **长期记忆** —— 对话中做出的决定会被记录，每晚 03:00 由 Dream 蒸馏成 `~/.litebuddy/MEMORY.md`（一行一条事实，最新在前）并注入之后的会话。
+- **长期记忆** —— `SOUL.md` 保存工作原则，`MEMORY.md` 保存带日期的事实（一行一条，最新在前）；对话中做出的决定由 Dream 每晚 03:00 蒸馏，两个文件都会注入之后的会话。
 - **原生体验** —— System / Light / Dark 外观、带点击跳转会话的系统通知、可重新绑定的全局快捷键。
+
+## 技术架构
+
+```mermaid
+flowchart LR
+  subgraph shell["litebuddy.app — Tauri 2 外壳"]
+    direction TB
+    ui["前端<br/>HTML · CSS · JS"]
+    rust["Rust 外壳<br/>窗口 · 快捷键 · 侧车"]
+  end
+
+  subgraph daemon["Bun 守护进程 — 本地侧车"]
+    direction TB
+    ws["WebSocket 服务"]
+    core["会话 · 策略<br/>审批 · 记忆 · 审计"]
+    tools["工具<br/>文件 · 浏览器<br/>电脑 · MCP"]
+    providers["智能体提供方<br/>5 原生 · 20 ACP"]
+  end
+
+  subgraph local["本地运行时"]
+    direction TB
+    cli["智能体 CLI<br/>沿用已有登录"]
+    helper["Swift 辅助模块<br/>macOS App · 截屏"]
+    browser["Playwright Chromium"]
+    state["~/.litebuddy<br/>SQLite · 文件 · 记忆"]
+  end
+
+  ui <-->|"WebSocket + JSON"| ws
+  rust -.->|"启动 + token"| ws
+
+  ws --> core
+  ws --> tools
+  ws --> providers
+  core --> state
+  tools --> helper
+  tools --> browser
+  tools --> state
+  providers --> cli
+```
+
+- **桌面外壳** —— Tauri 2 / WKWebView 内是无框架的 HTML / CSS / JS 前端；Rust 外壳负责菜单栏面板、全局快捷键、macOS 权限、启动守护进程侧车，以及在「终端」中打开 CLI 官方登录命令。
+- **守护进程侧车** —— 一个编译后的 Bun + TypeScript 二进制；负责 WebSocket 协议、用 `bun:sqlite` 持久化会话、隐式策略与审批队列、MCP 工具，以及驱动 25 个智能体提供方。
+- **本地运行时** —— 你已有的智能体 CLI 及其登录状态、负责 macOS 无障碍与截图的 Swift 辅助模块、Playwright Chromium 配置，以及 `~/.litebuddy` 下的全部状态。
 
 ## 你可以让它做什么？
 
@@ -88,20 +131,20 @@ litebuddy 会自动检测本地智能体 CLI，在顶栏选择器中把已安装
 
 ACP 智能体通过 MCP 继承 litebuddy 的浏览器 / 电脑 / 文件工具，通过 `session/request_permission` 请求确认，切换智能体或模型时保留同一个会话。配置、权限流程、故障排查和如何接入新 ACP 智能体见[智能体指南](docs/agents.md)。
 
-## 安装 v0.1.7
+## 安装 v0.1.8
 
 从 [Releases](https://github.com/warm3snow/litebuddy/releases/latest) 选择对应系统的安装包：
 
 | 平台 | 文件 |
 | --- | --- |
-| macOS（Apple Silicon / arm64） | `litebuddy-0.1.7-macos-arm64.dmg` |
-| macOS（Intel / x86_64） | `litebuddy-0.1.7-macos-x64.dmg` |
-| Linux（x86_64） | `litebuddy-0.1.7-linux-x64.deb` 或 `litebuddy-0.1.7-linux-x64.AppImage` |
-| Windows（x86_64） | `litebuddy-0.1.7-windows-x64-setup.exe` |
+| macOS（Apple Silicon / arm64） | `litebuddy-0.1.8-macos-arm64.dmg` |
+| macOS（Intel / x86_64） | `litebuddy-0.1.8-macos-x64.dmg` |
+| Linux（x86_64） | `litebuddy-0.1.8-linux-x64.deb` 或 `litebuddy-0.1.8-linux-x64.AppImage` |
+| Windows（x86_64） | `litebuddy-0.1.8-windows-x64-setup.exe` |
 
 1. 安装对应包（macOS 上把 litebuddy 拖进「应用程序」；采用 ad-hoc 签名，首次打开若 Gatekeeper 拦截请右键 → 打开）。
 2. macOS 上在「系统设置 → 隐私与安全性」中授予 **辅助功能（Accessibility）**、**屏幕录制** 和 **通知** 权限。
-3. 安装并登录至少一个智能体 CLI —— 例如 `codebuddy`（或 `cbc`）、`claude`、`codex`、`gemini`、`opencode`、`copilot`、`cursor-agent`，以及[其他支持的智能体](docs/agents.md)。
+3. 安装并登录至少一个智能体 CLI —— 例如 `codebuddy`（或 `cbc`）、`claude`、`codex`、`gemini`、`opencode`、`copilot`、`cursor-agent`，以及[其他支持的智能体](docs/agents.md) —— 也可以在选择器中打开 **More agents** 安装、更新并登录。
 4. 按 `⌥⇧Space`，输入你的第一个请求。
 
 > 原生 App 控制（Accessibility 树）和屏幕捕获仅支持 macOS；在 Linux 和 Windows 上，面板、文件、浏览器操作和智能体 CLI 工具开箱可用。
@@ -154,17 +197,19 @@ WorkBuddy 和 Muse 是云端智能体平台，需要账号或托管云环境。l
 
 ## 开发
 
-环境要求：macOS（x86_64 / arm64）、[Bun](https://bun.sh) 1.1+、Rust stable、Xcode Command Line Tools。
+环境要求：[Bun](https://bun.sh) 1.3.x（发布构建固定 1.3.3 —— Bun 1.4+ 会把大得多的运行时编进守护进程二进制）、Rust stable，以及用于 Swift 辅助模块和 macOS App 的 Xcode Command Line Tools。
 
 ```bash
 bun install
 (cd daemon && bun install && bun test && bunx tsc --noEmit)
 (cd app && bun install && bunx tauri dev)   # 开发模式启动完整应用
 bun run test:e2e                           # Playwright 端到端测试（mock daemon）
-bun run scripts/build.sh                   # 构建 .app + .dmg（macOS 双架构）
+bun run scripts/build.sh                   # 构建当前 macOS 架构的 .app + .dmg
 ```
 
-目录结构：`daemon/`（Bun + TS：providers、ACP 桥接、策略、审批、会话、MCP 工具）、`helper/`（Swift：macOS 无障碍、输入、截图）、`app/`（Tauri 2 外壳 + 静态前端）、`site/`（GitHub Pages 官网 + 截图）、`scripts/`（构建、e2e、文档截图采集）、`.github/workflows/release.yml`（跨平台发布构建）、`docs/`（智能体指南与计划）。
+`scripts/build.sh` 会把守护进程、stdio MCP 服务和 ACP 桥接编译成单个二进制，并编译两种 macOS 架构的 Swift 辅助模块。可用 `BUN_BIN=/path/to/bun` 指定 Bun 可执行文件。发布构建由 `.github/workflows/release.yml` 在 CI 中生成，覆盖 macOS（x64 / arm64）、Linux（DEB / AppImage）和 Windows（NSIS）；DMG 使用 LZMA（`ULMO`）压缩。
+
+目录结构：`daemon/`（Bun + TS：providers、ACP 桥接、策略、审批、会话、记忆、轨迹、MCP 工具）、`helper/`（Swift：macOS 无障碍、输入、截图）、`app/`（Tauri 2 外壳 + 静态前端）、`site/`（GitHub Pages 官网 + 截图）、`scripts/`（构建、e2e、文档截图采集）、`docs/`（智能体指南）、`.github/workflows/`（发布与站点部署）。
 
 ## 许可证
 

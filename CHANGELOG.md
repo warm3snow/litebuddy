@@ -5,6 +5,23 @@ All notable changes to litebuddy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.8] - 2026-12-30
+
+### Added
+
+- **Agent runtime management in the agent picker** — open **More agents** to see installed agents, versions, login state and update badges, install or update a runtime (Homebrew, npm/bun global install, or the CLI's own self-update), open each CLI's official sign-in command in Terminal, and **Recheck**. Adds the `providers.install` and `providers.refresh_login` protocol messages and the `providers.action` response; litebuddy never stores credentials. The picker lists only installed, signed-in agents (or agents that need no login).
+- **Mermaid architecture diagram** in the English and Chinese READMEs, describing the Tauri shell, Bun daemon sidecar, and local runtime.
+- **Chinese README** (`README.zh-CN.md`) and expanded site `llms.txt` / `llms-full.txt` metadata.
+
+### Changed
+
+- **Smaller release packages** — CI now pins Bun 1.3.3 when compiling the daemon (Bun 1.4+ embeds a much larger runtime; the macOS x64 daemon drops from 148 MB to 67 MB), and macOS DMGs use LZMA (`ULMO`) on an HFS+ volume (the macOS x64 DMG drops from about 83 MB to about 20 MB). `scripts/build.sh` accepts `BUN_BIN` and notes when a newer Bun is used.
+- `scripts/build.sh` builds the DMG for the current macOS architecture (CI builds both macOS architectures and all Linux / Windows packages).
+
+### Removed
+
+- Historical planning documents under `docs/plans/` and the standalone debug scripts `scripts/browser-smoke.ts`, `scripts/helper-smoke.sh`, and `scripts/ws-cli.ts`.
+
 ## [0.1.7] - 2026-12-28
 
 ### Added
