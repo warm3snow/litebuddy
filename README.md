@@ -1,5 +1,7 @@
 # litebuddy
 
+**English** · [简体中文](README.zh-CN.md)
+
 [![GitHub release](https://img.shields.io/github/v/release/warm3snow/litebuddy?color=ff7a45)](https://github.com/warm3snow/litebuddy/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/warm3snow/litebuddy?color=7ddc9a)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v017)
@@ -9,13 +11,26 @@
 
 It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No registration, no subscription, no cloud VM, no vendor agent SDK.** Bring your existing agent CLI login — CodeBuddy, Claude Code, Codex, Gemini, OpenCode, GitHub Copilot CLI, Cursor, Grok, Kimi, Qwen, Droid, Goose, and more (25 agents preconfigured) — and litebuddy drives it directly on your own machine. MIT licensed, fully auditable.
 
-[Website](https://warm3snow.github.io/litebuddy/) · [Download](https://github.com/warm3snow/litebuddy/releases/latest) · [Releases](https://github.com/warm3snow/litebuddy/releases) · [Changelog](CHANGELOG.md) · [Agent guide](docs/agents.md) · [X / Twitter](https://x.com/warm2snow)
+[Website](https://warm3snow.github.io/litebuddy/) · [Download](https://github.com/warm3snow/litebuddy/releases/latest) · [Releases](https://github.com/warm3snow/litebuddy/releases) · [Changelog](CHANGELOG.md) · [Agent guide](docs/agents.md) · [llms.txt](https://warm3snow.github.io/litebuddy/llms.txt) · [X / Twitter](https://x.com/warm2snow)
 
 <p align="center">
   <a href="https://warm3snow.github.io/litebuddy/">
     <img src="site/screenshots/hero.png" alt="litebuddy desktop panel showing a task trace, high-risk confirmation, generated artifact, and launcher" width="680">
   </a>
 </p>
+
+## At a glance
+
+| | |
+| --- | --- |
+| **What it is** | Open-source, local-first desktop AI agent — a menu-bar floating panel summoned with `⌥⇧Space` |
+| **Platforms** | macOS (Apple Silicon / Intel), Linux x64, Windows x64 |
+| **Price & license** | Free, MIT — no account, no subscription, no credits |
+| **Where it runs** | On your machine; state, files, memory and audit log stay in `~/.litebuddy` |
+| **Agent engine** | 25 preconfigured agent CLIs you already signed in to (Claude Code, Codex, Gemini CLI, CodeBuddy, Pi, OpenCode, Copilot, Cursor, and more) |
+| **Capabilities** | Native app control (macOS), Playwright browser use, file read/write, screenshots, long-term memory |
+| **Safety model** | Auto-allow routine actions, silently deny hard rules, in-chat confirmation for high-risk actions |
+| **Stack** | Tauri 2 + Rust shell, Bun + TypeScript daemon, Swift macOS helper |
 
 ## Why litebuddy
 
@@ -29,6 +44,17 @@ It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No 
 - **Implicit safety, no permission UI** — routine actions run automatically, hard rules are silently denied, and high-risk actions ask for confirmation in an in-chat card. Every decision is logged to `~/.litebuddy/audit.jsonl`.
 - **Long-term memory** — decisions you make in chat are logged, then distilled nightly at 03:00 into `~/.litebuddy/MEMORY.md` (one fact per line, newest first) and injected into future sessions.
 - **Feels native** — System / Light / Dark appearance, system notifications with click-to-session, rebindable global shortcuts.
+
+## What can you ask it to do?
+
+- "Summarize the PDF on my Desktop and put the key points in a new note."
+- "Open System Settings and switch the appearance to dark."
+- "Take a screenshot of the current window and save it to my Downloads."
+- "Research the best local-first note apps and write a comparison to `notes.md`."
+- "Fill in this expense form in the browser using the receipts in my uploads folder."
+- "Rename every screenshot in `~/Desktop/shots` by date and move them into monthly folders."
+- "Explain what this error in my terminal means and fix the last run."
+- "Draft a reply to this email and put it on the clipboard — don't send it."
 
 ## How it compares
 

@@ -40,5 +40,7 @@ litebuddy has no sign-up, no subscription, no vendor-hosted cloud VM and no prop
 
 ## Optional
 
+- [Full content (llms-full.txt)](https://warm3snow.github.io/litebuddy/llms-full.txt): complete litebuddy text — features, all 25 agents, install, shortcuts, safety model, comparison and FAQ — for deeper retrieval.
+- [中文 README](https://github.com/warm3snow/litebuddy/blob/master/README.zh-CN.md): 简体中文项目介绍、安装与常见问题。
 - [Site source](https://github.com/warm3snow/litebuddy/tree/master/site): static website and screenshots.
 - [License](https://github.com/warm3snow/litebuddy/blob/master/LICENSE): MIT.

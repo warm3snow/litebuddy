@@ -12,6 +12,7 @@
 <link rel="canonical" href="https://warm3snow.github.io/litebuddy/">
 <link rel="sitemap" type="application/xml" href="./sitemap.xml">
 <link rel="alternate" type="text/plain" title="LLM-friendly summary" href="./llms.txt">
+<link rel="alternate" type="text/plain" title="LLM full content" href="./llms-full.txt">
 <link rel="icon" type="image/png" href="./favicon.png">
 <meta property="og:site_name" content="litebuddy">
 <meta property="og:locale" content="en_US">
@@ -89,7 +90,22 @@
       "sameAs": [
         "https://github.com/warm3snow/litebuddy",
         "https://x.com/warm2snow"
-      ]
+      ],
+      "author": { "@id": "https://warm3snow.github.io/litebuddy/#publisher" },
+      "maintainer": { "@id": "https://warm3snow.github.io/litebuddy/#publisher" },
+      "keywords": "local AI agent, desktop AI agent, computer use, browser use, Claude Code, Codex, Gemini CLI, OpenCode, MCP, ACP, macOS, Linux, Windows"
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": "https://warm3snow.github.io/litebuddy/#source",
+      "name": "litebuddy",
+      "description": "Source code for litebuddy, an open-source local-first desktop AI agent: Tauri 2 + Rust shell, Bun + TypeScript daemon and Swift macOS helper.",
+      "codeRepository": "https://github.com/warm3snow/litebuddy",
+      "programmingLanguage": ["TypeScript", "Rust", "Swift"],
+      "runtimePlatform": ["macOS", "Linux", "Windows"],
+      "license": "https://opensource.org/licenses/MIT",
+      "isPartOf": { "@id": "https://warm3snow.github.io/litebuddy/#software" },
+      "author": { "@id": "https://warm3snow.github.io/litebuddy/#publisher" }
     },
     {
       "@type": "HowTo",
@@ -662,6 +678,7 @@
       <a href="https://github.com/warm3snow/litebuddy/issues" target="_blank" rel="noopener">Issues</a>
       <a href="https://github.com/warm3snow/litebuddy/blob/master/docs/agents.md" target="_blank" rel="noopener">Agent guide</a>
       <a href="./llms.txt">llms.txt</a>
+      <a href="./llms-full.txt">llms-full.txt</a>
       <a href="https://github.com/warm3snow/litebuddy/blob/master/LICENSE" target="_blank" rel="noopener">MIT License</a>
     </div>
   </div>
