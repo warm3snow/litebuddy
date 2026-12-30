@@ -3,20 +3,20 @@ import { MAX_SESSION_QUEUE, type Artifact, type Attachment, type ClientMsg, type
 
 const token = 'mocktoken';
 const providers: ProviderDetect[] = [
-  { id: 'codebuddy', displayName: 'CodeBuddy', installed: true, version: '2.37.0', path: '/usr/local/bin/codebuddy', loggedIn: true, models: ['deepseek-v4.1-flash', 'deepseek-v4-pro', 'glm-5.3'] },
-  { id: 'claude', displayName: 'Claude Code', installed: true, version: '2.1.356', path: '/usr/local/bin/claude', loggedIn: true, models: ['sonnet', 'opus', 'fable', 'haiku'] },
-  { id: 'codex', displayName: 'Codex', installed: true, version: '0.165.0', path: '/usr/local/bin/codex', loggedIn: true, models: ['gpt-6.1-sol', 'gpt-5.3-codex'] },
-  { id: 'gemini', displayName: 'Gemini CLI', installed: true, version: '0.25.1', path: '/usr/local/bin/gemini', loggedIn: true, models: ['gemini-2.5-pro', 'gemini-2.5-flash'] },
-  { id: 'opencode', displayName: 'OpenCode', installed: true, version: '1.19.5', path: '/usr/local/bin/opencode', loggedIn: true, models: ['anthropic/claude-sonnet-4', 'openai/gpt-5'] },
+  { id: 'codebuddy', displayName: 'CodeBuddy', description: 'CodeBuddy Code CLI', installed: true, version: '2.37.0', latestVersion: '2.38.0', updateAvailable: true, canUpdate: true, path: '/usr/local/bin/codebuddy', loggedIn: true, loginRequired: true, loginCommand: 'codebuddy', loginHint: 'Run codebuddy in a terminal and use /login.', models: ['deepseek-v4.1-flash', 'deepseek-v4-pro', 'glm-5.3'] },
+  { id: 'claude', displayName: 'Claude Code', description: 'Claude Code CLI', installed: true, version: '2.1.356', path: '/usr/local/bin/claude', loggedIn: true, loginRequired: true, loginCommand: 'claude auth login', loginHint: 'Run claude auth login in a terminal.', models: ['sonnet', 'opus', 'fable', 'haiku'] },
+  { id: 'codex', displayName: 'Codex', description: 'OpenAI Codex CLI', installed: true, version: '0.165.0', path: '/usr/local/bin/codex', loggedIn: true, loginRequired: true, loginCommand: 'codex login', models: ['gpt-6.1-sol', 'gpt-5.3-codex'] },
+  { id: 'gemini', displayName: 'Gemini CLI', description: 'Google Gemini CLI', installed: true, version: '0.25.1', path: '/usr/local/bin/gemini', loggedIn: true, loginRequired: true, loginCommand: 'gemini', models: ['gemini-2.5-pro', 'gemini-2.5-flash'] },
+  { id: 'opencode', displayName: 'OpenCode', description: 'OpenCode runtime', installed: true, version: '1.19.5', path: '/usr/local/bin/opencode', loginRequired: false, loginCommand: 'opencode auth login', models: ['anthropic/claude-sonnet-4', 'openai/gpt-5'] },
   { id: 'copilot', displayName: 'GitHub Copilot CLI', installed: true, version: '1.0.119', path: '/usr/local/bin/copilot', loggedIn: true },
   { id: 'cursor', displayName: 'Cursor CLI', installed: true, version: '2026.01.09', path: '/usr/local/bin/cursor-agent', loggedIn: true, models: ['auto', 'sonnet'] },
   { id: 'grok', displayName: 'Grok', installed: true, version: '1.4.2', path: '/usr/local/bin/grok', loggedIn: true },
   { id: 'kimi', displayName: 'Kimi Code', installed: true, version: '2.5.0', path: '/usr/local/bin/kimi', loggedIn: true },
   { id: 'qwen', displayName: 'Qwen Code', installed: true, version: '0.16.0', path: '/usr/local/bin/qwen', loggedIn: true },
-  { id: 'droid', displayName: 'Droid (Factory)', installed: true, version: '0.236.0', path: '/usr/local/bin/droid', loggedIn: true },
-  { id: 'goose', displayName: 'Goose', installed: true, version: '1.42.0', path: '/usr/local/bin/goose', loggedIn: true },
-  { id: 'cline', displayName: 'Cline', installed: false },
-  { id: 'hermes', displayName: 'Hermes Agent', installed: false },
+  { id: 'droid', displayName: 'Droid (Factory)', description: 'Droid CLI runtime', installed: true, version: '0.236.0', path: '/usr/local/bin/droid', loggedIn: false, loginRequired: true, loginCommand: 'droid', loginHint: 'Run droid in a terminal to sign in.' },
+  { id: 'goose', displayName: 'Goose', installed: true, version: '1.42.0', path: '/usr/local/bin/goose', loginRequired: false },
+  { id: 'cline', displayName: 'Cline', description: 'Cline CLI', installed: false, latestVersion: '1.2.3', canDownload: true, loginRequired: false, loginCommand: 'cline' },
+  { id: 'hermes', displayName: 'Hermes Agent', installed: false, loginRequired: true, loginCommand: 'hermes', loginHint: 'Run hermes in a terminal.' },
 ];
 
 let config: Config = {
@@ -152,6 +152,31 @@ const srv = startServer({
       case 'providers.list':
         srv.send(ws, { type: 'providers.state', providers });
         break;
+      case 'providers.install': {
+        const provider = providers.find((x) => x.id === msg.id);
+        if (provider) {
+          if (provider.installed) {
+            provider.version = provider.latestVersion || provider.version;
+            provider.updateAvailable = false;
+            provider.canUpdate = false;
+          } else if (provider.canDownload) {
+            provider.installed = true;
+            provider.version = provider.latestVersion || '1.0.0';
+            provider.canDownload = false;
+            if (provider.loginRequired !== false) provider.loggedIn = true;
+          }
+        }
+        srv.send(ws, { type: 'providers.state', providers });
+        srv.send(ws, { type: 'providers.action', action: 'install', id: msg.id, ok: Boolean(provider) });
+        break;
+      }
+      case 'providers.refresh_login': {
+        const provider = providers.find((x) => x.id === msg.id);
+        if (provider) provider.loggedIn = true;
+        srv.send(ws, { type: 'providers.state', providers });
+        srv.send(ws, { type: 'providers.action', action: 'refresh_login', id: msg.id, ok: Boolean(provider) });
+        break;
+      }
       case 'session.list':
         srv.send(ws, { type: 'sessions.state', sessions });
         break;

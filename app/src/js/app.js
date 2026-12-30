@@ -59,7 +59,7 @@ const QUEUE_ICON_STEER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 const QUEUE_ICON_SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 
 function providerReady(p) {
-  return Boolean(p && p.installed && p.loggedIn !== false);
+  return Boolean(p && p.installed && (p.loginRequired === false || p.loggedIn === true));
 }
 
 function persistProvidersConfig() {
@@ -138,6 +138,36 @@ function applyModelSelection(id, model) {
   providerUI.update(store.state.providers, selectedProvider || id);
 }
 
+const pendingProviderActions = new Map();
+
+function sendProviderAction(action, id) {
+  const type = action === 'install' ? 'providers.install' : 'providers.refresh_login';
+  const key = `${action}:${id}`;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (pendingProviderActions.delete(key)) {
+        reject(new Error(action === 'install' ? 'Install or update timed out' : 'Sign-in recheck timed out'));
+      }
+    }, 200_000);
+    pendingProviderActions.set(key, { resolve, reject, timer });
+    transport.send({ type, id });
+  });
+}
+
+async function runProviderLogin(provider) {
+  const command = String(provider?.loginCommand || '').trim();
+  if (!command) {
+    throw new Error(`No official sign-in command is configured for ${provider?.displayName || provider?.id || 'this Agent'}`);
+  }
+  const tauri = window.__TAURI__;
+  if (tauri?.core?.invoke) {
+    await tauri.core.invoke('run_in_terminal', { command });
+    return `Opened Terminal for ${provider.displayName} sign-in. Complete it there, then click Recheck.`;
+  }
+  await navigator.clipboard?.writeText(command).catch(() => {});
+  return `Sign-in command copied: ${command}`;
+}
+
 const providerUI = initProviders({
   getModel: (id) => selectedModels[id] || '',
   onSelect: (id) => {
@@ -146,6 +176,9 @@ const providerUI = initProviders({
     providerUI.update(store.state.providers, id);
   },
   onSelectModel: (id, model) => applyModelSelection(id, model),
+  onInstall: (id) => sendProviderAction('install', id),
+  onRefreshLogin: (id) => sendProviderAction('refresh_login', id),
+  onLogin: (provider) => runProviderLogin(provider),
 });
 
 const notifier = createNotifier({
@@ -971,6 +1004,16 @@ function wireTransport() {
 
   transport.on('providers.state', (msg) => {
     syncProviders(msg.providers ?? []);
+  });
+
+  transport.on('providers.action', (msg) => {
+    const key = `${msg.action}:${msg.id}`;
+    const pending = pendingProviderActions.get(key);
+    if (!pending) return;
+    pendingProviderActions.delete(key);
+    clearTimeout(pending.timer);
+    if (msg.ok) pending.resolve(msg);
+    else pending.reject(new Error(msg.error || 'Agent action failed'));
   });
 
   transport.on('config.state', (msg) => {

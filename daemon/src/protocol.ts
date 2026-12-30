@@ -88,10 +88,18 @@ export interface AuditEntry {
 export interface ProviderDetect {
   id: ProviderId;
   displayName: string;
+  description?: string;
   installed: boolean;
   version?: string;
   path?: string;
+  latestVersion?: string;
+  updateAvailable?: boolean;
+  canUpdate?: boolean;
+  canDownload?: boolean;
+  loginRequired?: boolean;
   loggedIn?: boolean;
+  loginCommand?: string;
+  loginHint?: string;
   models?: string[];
 }
 
@@ -198,6 +206,8 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('memory.soul.set'), text: z.string().min(1).max(20000) }),
   z.object({ type: z.literal('artifact.delete'), sessionId: z.string().min(1), path: z.string().min(1) }),
   z.object({ type: z.literal('providers.list') }),
+  z.object({ type: z.literal('providers.install'), id: z.string().min(1) }),
+  z.object({ type: z.literal('providers.refresh_login'), id: z.string().min(1) }),
   z.object({ type: z.literal('config.get') }),
   z.object({
     type: z.literal('config.set'),
@@ -251,6 +261,7 @@ export type ServerMsg =
   | { type: 'notify'; kind: 'done' | 'approval' | 'error'; sessionId?: string; approvalId?: string; approvalKind?: 'risk' | 'memory'; taskTitle?: string; title: string; body: string; artifactCount?: number }
   | { type: 'live.frame'; kind: 'browser' | 'screen'; dataUrl: string; caption: string; interactive?: boolean }
   | { type: 'providers.state'; providers: ProviderDetect[] }
+  | { type: 'providers.action'; action: 'install' | 'refresh_login'; id: string; ok: boolean; error?: string }
   | { type: 'sessions.state'; sessions: SessionSummary[] }
   | { type: 'session.messages'; sessionId: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }>; artifacts?: Artifact[] }
   | { type: 'session.queue'; sessionId: string; items: QueueItem[]; max: number }

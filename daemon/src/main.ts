@@ -1,6 +1,7 @@
 import { startServer, type ServerHandle } from './server';
 import { startHookServer } from './hooks';
-import { getProvider, listProviders } from './providers/registry';
+import { getProvider } from './providers/registry';
+import { applyLatestVersions, detectProviders, getDetectedProviders, installProvider, prefetchLatestVersions, refreshProviderLogin } from './providers/runtime';
 import { PolicyGuard } from './policy';
 import { ApprovalQueue } from './approvals';
 import { Notifier } from './notify';
@@ -17,7 +18,7 @@ import { writeMcpConfig } from './mcp-config';
 import { writeGeminiSessionConfig, writePiSessionConfig, writeSessionHookConfig } from './hook-configs';
 import { appendTraceSignal } from './trace';
 import { BrowserSession, buildBrowserTools } from './tools/browser';
-import type { Artifact, ClientMsg, ProviderDetect, RunTrace, ServerMsg, SessionSummary } from './protocol';
+import type { Artifact, ClientMsg, RunTrace, ServerMsg, SessionSummary } from './protocol';
 
 function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -92,7 +93,6 @@ const hookServer = startHookServer({
   },
 });
 const hookUrl = hookServer.url;
-const providerStates: ProviderDetect[] = [];
 
 const sessions = new SessionManager({
   providers: { get: getProvider },
@@ -130,34 +130,8 @@ const sessions = new SessionManager({
   memoryContext: () => memory.contextForPrompt(),
   audit: appendAudit,
   traceEnabled: () => Boolean(loadConfig().trace),
-  providerVersion: (id) => providerStates.find((p) => p.id === id)?.version,
+  providerVersion: (id) => getDetectedProviders().find((p) => p.id === id)?.version,
 });
-
-const PROVIDER_PRIORITY: Record<string, number> = { codebuddy: 0, claude: 1, codex: 2, gemini: 3 };
-let providersRefresh: Promise<ProviderDetect[]> | null = null;
-function refreshProviders(): Promise<ProviderDetect[]> {
-  if (providersRefresh) return providersRefresh;
-  const run = (async () => {
-    const detected = await Promise.all(listProviders().map((p) => p.detect()));
-    // Sort order: installed+logged-in first, then built-in priority (codebuddy/claude/codex/gemini), then name
-    detected.sort((a, b) => {
-      const readyA = a.installed && a.loggedIn !== false ? 0 : 1;
-      const readyB = b.installed && b.loggedIn !== false ? 0 : 1;
-      if (readyA !== readyB) return readyA - readyB;
-      const pa = PROVIDER_PRIORITY[a.id] ?? 99;
-      const pb = PROVIDER_PRIORITY[b.id] ?? 99;
-      if (pa !== pb) return pa - pb;
-      return (a.displayName || a.id).localeCompare(b.displayName || b.id, 'en');
-    });
-    providerStates.length = 0;
-    providerStates.push(...detected);
-    return [...providerStates];
-  })();
-  providersRefresh = run.finally(() => {
-    providersRefresh = null;
-  });
-  return providersRefresh;
-}
 
 function sessionSummaries(): SessionSummary[] {
   return sessions.list().map((s) => ({ id: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id), runState: s.runState, createdAt: s.createdAt }));
@@ -184,7 +158,7 @@ function sessionHistoryMsg(sessionId: string): ServerMsg {
 server = startServer({
   token,
   port,
-  providers: () => providerStates,
+  providers: () => getDetectedProviders(),
   onConnect(ws) {
     for (const req of approvals.pending()) {
       server?.send(ws, { type: 'approval.request', ...req });
@@ -318,9 +292,42 @@ server = startServer({
         }
         break;
       case 'providers.list':
-        refreshProviders()
+        detectProviders()
           .then((providers) => server?.send(ws, { type: 'providers.state', providers }))
           .catch((err) => server?.send(ws, { type: 'error', code: 'providers_failed', message: String(err) }));
+        break;
+      case 'providers.install':
+        void installProvider(msg.id)
+          .then(() => {
+            broadcast({ type: 'providers.state', providers: getDetectedProviders() });
+            server?.send(ws, { type: 'providers.action', action: 'install', id: msg.id, ok: true });
+          })
+          .catch((err) => {
+            server?.send(ws, {
+              type: 'providers.action',
+              action: 'install',
+              id: msg.id,
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          });
+        break;
+      case 'providers.refresh_login':
+        void refreshProviderLogin(msg.id)
+          .then((provider) => {
+            if (!provider) throw new Error('Agent not found');
+            broadcast({ type: 'providers.state', providers: getDetectedProviders() });
+            server?.send(ws, { type: 'providers.action', action: 'refresh_login', id: msg.id, ok: true });
+          })
+          .catch((err) => {
+            server?.send(ws, {
+              type: 'providers.action',
+              action: 'refresh_login',
+              id: msg.id,
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          });
         break;
       case 'config.get':
         server?.send(ws, { type: 'config.state', config: loadConfig() });
@@ -337,8 +344,16 @@ server = startServer({
 });
 
 // Start WS and print the URL first (do not wait for CLI detection); provider detection runs in parallel in the background
-void refreshProviders()
+void detectProviders()
   .then((providers) => broadcast({ type: 'providers.state', providers }))
+  .catch(() => {});
+// Check latest runtime versions once at startup, then broadcast updated detection (cached for the process lifetime)
+void prefetchLatestVersions()
+  .then(() => {
+    const providers = applyLatestVersions();
+    if (providers.length) broadcast({ type: 'providers.state', providers });
+    else return detectProviders(true).then((list) => broadcast({ type: 'providers.state', providers: list }));
+  })
   .catch(() => {});
 
 // Run Dream memory consolidation at 03:00 local time daily (catches up missed decisions on startup)

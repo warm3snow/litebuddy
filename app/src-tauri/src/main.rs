@@ -678,6 +678,42 @@ fn open_artifact(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn run_in_terminal(command: String) -> Result<(), String> {
+    let command = command.trim();
+    if command.is_empty() || command.contains('\n') || command.contains('\r') || command.contains('\0') {
+        return Err("Invalid sign-in command".to_string());
+    }
+    if cfg!(target_os = "macos") {
+        let escaped = command.replace('\\', "\\\\").replace('"', "\\\"");
+        let script = format!("tell application \"Terminal\" to do script \"{}\"", escaped);
+        return Command::new("osascript")
+            .args(["-e", &script, "-e", "tell application \"Terminal\" to activate"])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Unable to open Terminal: {e}"));
+    }
+    if cfg!(target_os = "windows") {
+        return Command::new("cmd")
+            .args(["/C", "start", "", "cmd", "/K", command])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Unable to open terminal: {e}"));
+    }
+    let shell_line = format!("{}; echo; echo 'Press Enter to close...'; read _", command);
+    for terminal in ["x-terminal-emulator", "gnome-terminal", "konsole", "xterm"] {
+        let args: Vec<&str> = if terminal == "gnome-terminal" {
+            vec!["--", "sh", "-c", &shell_line]
+        } else {
+            vec!["-e", "sh", "-c", &shell_line]
+        };
+        if Command::new(terminal).args(args).spawn().is_ok() {
+            return Ok(());
+        }
+    }
+    Err("Unable to find a terminal emulator".to_string())
+}
+
+#[tauri::command]
 async fn download_artifact(app: AppHandle, path: String, name: Option<String>) -> Result<String, String> {
     let src = resolve_artifact_path(&path)?;
     let default_name = name
@@ -847,6 +883,7 @@ fn main() {
             pick_files,
             open_artifact,
             open_external,
+            run_in_terminal,
             download_artifact,
             notify_system,
             open_privacy_settings,

@@ -7,7 +7,7 @@ There are two integration paths:
 - **Native streaming providers** — built-in JSON/stream parsers with hooks, MCP config, and resume support.
 - **ACP agents** — one generic [Agent Client Protocol](https://agentclientprotocol.com/) bridge. The agent runs in its own ACP stdio mode, litebuddy speaks JSON-RPC to it, and tool permission requests are routed back through litebuddy's policy and confirmation UI.
 
-**25 agents are preconfigured.** litebuddy auto-detects installed CLIs, lists ready agents first in the top-bar picker, and lets you switch agent or model without starting a new chat. When you switch agents mid-conversation, the existing session is kept and its history is replayed to the new agent.
+**25 agents are preconfigured.** litebuddy auto-detects installed CLIs, lists only ready agents in the top-bar picker, and lets you switch agent or model without starting a new chat. Open **More agents** from the bottom of the picker to check versions, download or update a runtime, and open its official sign-in in Terminal. When you switch agents mid-conversation, the existing session is kept and its history is replayed to the new agent.
 
 ![Agent picker](../site/screenshots/agents.png)
 
@@ -56,7 +56,7 @@ Added by reference to [Orca's supported agents](https://github.com/stablyai/orca
 2. Pick a model if the agent exposes one; **Default** lets the CLI use its own configured model.
 3. Send a message. The selected agent and model are used for that turn.
 4. Switch agent at any time. The conversation stays in the same session; litebuddy replays the prior messages to the new agent and continues with its model.
-5. Open the agent's own login if a run fails with an authentication error (for example `opencode auth login`, `claude setup-token`, or `copilot`'s login flow).
+5. Use **More agents** in the agent picker if the CLI is missing, outdated, or signed out: it offers one-click install/update when an npm or Homebrew package is known, and opens each runtime's own official sign-in command in Terminal (for example `claude auth login`, `codex login`, or `opencode auth login`). Click **Recheck** after signing in. litebuddy never stores credentials or provides a unified login.
 
 ## How ACP permissions work
 
@@ -90,8 +90,8 @@ If the CLI does not speak ACP, it can still be added as a native provider under 
 
 ## Troubleshooting
 
-- **Agent shows Not installed** — make sure its executable is on `PATH` or in a common directory (`/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, ...). Restart the app after changing `PATH`.
-- **Run fails with a login/authentication error** — sign in with the agent CLI in a terminal first, then retry. ACP does not complete interactive login for you.
+- **Agent shows Not installed** — make sure its executable is on `PATH` or in a common directory (`/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, ...). Open **More agents** in the agent picker to download it automatically when a package is known, or install it with its official CLI and restart the app after changing `PATH`.
+- **Run fails with a login/authentication error** — open **More agents**, click **Sign in** to run the official login command in Terminal, then click **Recheck**. ACP does not complete interactive login for you.
 - **Selected model is ignored** — ACP agents decide whether they support `session/set_model`; when unsupported, use the agent's default model or set it in the CLI.
 - **A long tool call has no confirmation card** — only tools the agent sends through `session/request_permission` reach litebuddy's policy. Agents that auto-approve everything internally bypass that prompt.
 

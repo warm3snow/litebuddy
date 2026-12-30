@@ -188,6 +188,7 @@ await page.waitForFunction(() => document.getElementById('providerChipLabel')?.t
 assert((await page.locator('#providerChipLabel').innerText()) === 'codebuddy · default', 'first ready agent auto-selected on startup');
 await page.click('#providerChip');
 await page.waitForSelector('#providerPop.open .pv-item');
+assert((await page.locator('#providerPop .pv-item[data-id="droid"]').count()) === 0, 'signed-out agent is hidden from agent dropdown');
 const text = await page.locator('#providerPop').innerText();
 assert(text.includes('Claude Code'), 'provider list shows Claude Code');
 await page.click('#providerPop .pv-item[data-id="claude"]');
@@ -204,6 +205,41 @@ await page.click('#providerPop .pv-item[data-id="claude"]');
 await page.waitForSelector('#providerPop.open .pv-model');
 await page.click('#providerPop .pv-model[data-model=""]');
 await page.waitForFunction(() => document.getElementById('providerChipLabel')?.textContent === 'claude · default');
+
+// Agent runtimes: download/update, sign-in command and recheck
+await page.click('#providerChip');
+await page.click('#providerPop .pv-manage[data-view="runtimes"]');
+await page.waitForSelector('#providerPop.runtime');
+assert((await page.locator('#providerPop .pv-runtime[data-id="codebuddy"]').innerText()).includes('→ v2.38.0'), 'outdated runtime shows update action');
+assert((await page.locator('#providerPop .pv-runtime[data-id="droid"]').innerText()).includes('Sign in required'), 'signed-out runtime shows sign-in status');
+assert((await page.locator('#providerPop .pv-runtime[data-id="droid"]').innerText()).includes('droid'), 'signed-out runtime shows official login command');
+const opencodeRow = await page.locator('#providerPop .pv-runtime[data-id="opencode"]').innerText();
+assert(opencodeRow.includes('Installed') && !opencodeRow.includes('Signed in') && !opencodeRow.includes('Sign in required'), 'config-only runtime has no login tag');
+assert((await page.locator('#providerPop .pv-runtime[data-id="cline"]').innerText()).includes('Download v1.2.3'), 'missing runtime with package shows download action');
+assert((await page.locator('#providerPop .pv-runtime[data-id="hermes"] [data-act="install"]').count()) === 0, 'missing runtime without package has no download action');
+await page.click('#providerPop .pv-runtime[data-id="codebuddy"] [data-act="install"]');
+await page.waitForFunction(() => {
+  const row = document.querySelector('#providerPop .pv-runtime[data-id="codebuddy"]');
+  return row && !row.querySelector('[data-act="install"]') && row.textContent?.includes('v2.38.0');
+});
+assert((await page.locator('#providerPop .pv-runtime[data-id="codebuddy"]').innerText()).includes('Signed in'), 'updated runtime keeps login status');
+await page.click('#providerPop .pv-runtime[data-id="cline"] [data-act="install"]');
+await page.waitForFunction(() => {
+  const row = document.querySelector('#providerPop .pv-runtime[data-id="cline"]');
+  return row && row.textContent?.includes('Installed') && row.textContent?.includes('v1.2.3');
+});
+await page.click('#providerPop .pv-runtime[data-id="droid"] [data-act="login"]');
+await page.waitForSelector('#providerPop .pv-runtime[data-id="droid"] [data-act="recheck"]');
+assert((await page.locator('#providerPop').innerText()).includes('droid'), 'sign-in opens official CLI command or copies it');
+await page.click('#providerPop .pv-runtime[data-id="droid"] [data-act="recheck"]');
+await page.waitForFunction(() => {
+  const row = document.querySelector('#providerPop .pv-runtime[data-id="droid"]');
+  return row && row.textContent?.includes('Signed in') && !row.querySelector('[data-act="recheck"]');
+});
+await page.click('#providerPop .pv-back[data-view="agents"]');
+await page.waitForSelector('#providerPop.open .pv-item');
+await page.click('#providerChip');
+assert((await page.locator('#providerPop.open').count()) === 0, 'agent popover closes');
 
 // Slash commands: /help, /model, /clear
 await page.fill('#input', '/help');
