@@ -17,10 +17,12 @@ jobs:
           - runner: macos-15-intel
             target: x86_64-apple-darwin
             bun_target: bun-darwin-x64
+            swift_target: x86_64-apple-macosx13.0
             asset: litebuddy-0.1.9-macos-x64.dmg
-          - runner: macos-14
+          - runner: macos-15-intel
             target: aarch64-apple-darwin
             bun_target: bun-darwin-arm64
+            swift_target: arm64-apple-macosx13.0
             asset: litebuddy-0.1.9-macos-arm64.dmg
     runs-on: ${{ matrix.runner }}
     steps:
@@ -37,9 +39,10 @@ jobs:
           (cd app && bun install)
       - name: Build helper and daemon
         run: |
-          ./helper/build.sh
           mkdir -p app/src-tauri/binaries app/src-tauri/resources/bin
-          cp helper/bin/litebuddy-helper "app/src-tauri/binaries/litebuddy-helper-${{ matrix.target }}"
+          xcrun swiftc -O -target "${{ matrix.swift_target }}" helper/Sources/*.swift \
+            -o "app/src-tauri/binaries/litebuddy-helper-${{ matrix.target }}" \
+            -framework ApplicationServices -framework AppKit -framework CoreGraphics -framework ImageIO
           (cd daemon && \
             bun build --compile --minify --target=${{ matrix.bun_target }} --outfile dist/litebuddy-daemon src/entry.ts)
           cp daemon/dist/litebuddy-daemon app/src-tauri/resources/bin/litebuddy-daemon
