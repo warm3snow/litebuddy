@@ -18,7 +18,7 @@ jobs:
             target: x86_64-apple-darwin
             bun_target: bun-darwin-x64
             asset: litebuddy-0.1.9-macos-x64.dmg
-          - runner: macos-latest
+          - runner: macos-14
             target: aarch64-apple-darwin
             bun_target: bun-darwin-arm64
             asset: litebuddy-0.1.9-macos-arm64.dmg
