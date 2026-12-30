@@ -51,7 +51,7 @@
           <svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
         </div>
         <span class="brand" data-tauri-drag-region>LiteBuddy</span>
-        <span class="brand-sub" data-tauri-drag-region>v0.1.8</span>
+        <span class="brand-sub" data-tauri-drag-region>v0.1.9</span>
         <div class="top-spacer" data-tauri-drag-region></div>
         <button class="chip" id="providerChip" type="button" title="Select Agent · click to switch">
           <span class="live-dot" id="providerDot"></span><span id="providerChipLabel">codebuddy</span>
@@ -159,7 +159,14 @@
           </div>
           <div class="session-list" id="sessionList"></div>
           <div class="sb-foot">
-            <div class="sb-quota" id="providerHint">Connecting…</div>
+            <div class="sb-foot-row">
+              <button class="sb-update" id="updateBtn" type="button" title="Check for updates" aria-label="Check for updates">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M16 16h5v5"/></svg>
+              </button>
+              <div class="sb-quota" id="providerHint">Connecting…</div>
+            </div>
+            <div class="sb-update-text" id="updateStatus" hidden></div>
+            <div class="sb-update-progress" id="updateProgress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span id="updateBar"></span></div>
           </div>
         </aside>
 

@@ -5,6 +5,20 @@ All notable changes to litebuddy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.9] - 2026-12-30
+
+### Added
+
+- **One-click app updates** — click the refresh icon next to the connection status in the bottom-left sidebar to check GitHub Releases on demand; no automatic check runs on startup. If LiteBuddy is up to date, a toast confirms it and the footer stays compact. When a newer release exists, it shows a notice, downloads the matching package with a temporary progress bar, verifies its size and SHA-256 digest, then installs and restarts automatically. Adds the `update.check` / `update.state` protocol messages and the Tauri `install_update` command.
+
+### Release artifacts
+
+- `litebuddy-0.1.9-macos-arm64.dmg`
+- `litebuddy-0.1.9-macos-x64.dmg`
+- `litebuddy-0.1.9-linux-x64.deb`
+- `litebuddy-0.1.9-linux-x64.AppImage`
+- `litebuddy-0.1.9-windows-x64-setup.exe`
+
 ## [0.1.8] - 2026-12-30
 
 ### Added

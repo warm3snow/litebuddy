@@ -66,6 +66,7 @@ interface MockQueued {
   attachments?: Attachment[];
 }
 const sessionQueues = new Map<string, MockQueued[]>();
+let mockUpdateChecks = 0;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function queueItems(sid: string): QueueItem[] {
@@ -149,6 +150,34 @@ const srv = startServer({
   providers: () => providers,
   handle(ws, msg: ClientMsg) {
     switch (msg.type) {
+      case 'update.check': {
+        mockUpdateChecks++;
+        const attempt = mockUpdateChecks;
+        srv.broadcast({ type: 'update.state', status: 'checking', currentVersion: '0.1.8' });
+        void (async () => {
+          await sleep(80);
+          if (attempt === 1) {
+            srv.broadcast({ type: 'update.state', status: 'up_to_date', currentVersion: '0.1.8', latestVersion: '0.1.8' });
+            return;
+          }
+          const base = { currentVersion: '0.1.8', latestVersion: '0.1.9', assetName: 'litebuddy-0.1.9-macos-x64.dmg', total: 100 };
+          srv.broadcast({ type: 'update.state', status: 'downloading', ...base, progress: 0, downloaded: 0 });
+          for (const [progress, downloaded] of [[35, 35], [72, 72], [100, 100]] as const) {
+            await sleep(120);
+            srv.broadcast({ type: 'update.state', status: 'downloading', ...base, progress, downloaded });
+          }
+          await sleep(120);
+          srv.broadcast({
+            type: 'update.state',
+            status: 'ready',
+            ...base,
+            progress: 100,
+            downloaded: 100,
+            assetPath: '/tmp/litebuddy-0.1.9-macos-x64.dmg',
+          });
+        })();
+        break;
+      }
       case 'providers.list':
         srv.send(ws, { type: 'providers.state', providers });
         break;

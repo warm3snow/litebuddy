@@ -8,7 +8,7 @@ Instructions for coding agents working on litebuddy.
 - Keep it domain-agnostic. Do not assume the user only writes code.
 - No login, cloud service, subscription, team features, cloud VM, or vendor agent SDK. Reuse the local agent CLI the user already signed in to; never store credentials.
 - Desktop form factor is **Tauri 2 + Rust shell + local Bun/TypeScript daemon sidecar + Swift macOS helper**. Do not turn it into a browser web app.
-- All state lives in `~/.litebuddy` (`workspace/`, `uploads/`, `outputs/`, `sessions.db`, `SOUL.md`, `MEMORY.md`, `decisions.jsonl`, `audit.jsonl`, `traces/`). Copy user files into uploads/outputs instead of mutating originals.
+- All state lives in `~/.litebuddy` (`workspace/`, `uploads/`, `outputs/`, `updates/`, `sessions.db`, `SOUL.md`, `MEMORY.md`, `decisions.jsonl`, `audit.jsonl`, `traces/`). Copy user files into uploads/outputs instead of mutating originals.
 - Safety model is **implicit policy, no permission UI**: routine actions auto-allow, hard rules silently deny, high-risk actions ask via an in-chat confirmation card (auto-deny after timeout). Never loosen policy, path confinement, or the approval checks; log every decision to `audit.jsonl`.
 - Memory is Orca-style: `SOUL.md` free-text principles, `MEMORY.md` dated one-line facts (newest first). No `DECISIONS.md`, no legacy-format migration; `MEMORY.md` is not shown in the UI.
 - Trajectory recording (`/trace`) is off by default; it exists to distill training data and exports with litebuddy's system prompt and normalized tool names.

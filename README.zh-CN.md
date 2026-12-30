@@ -4,7 +4,7 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/warm3snow/litebuddy?color=ff7a45)](https://github.com/warm3snow/litebuddy/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/warm3snow/litebuddy?color=7ddc9a)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#安装-v018)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#安装-v019)
 [![Agents](https://img.shields.io/badge/agents-25-orange)](#支持的智能体)
 
 **litebuddy 是一个开源、local-first 的桌面 AI 智能体，支持 macOS、Linux 和 Windows。** 按下 `⌥⇧Space`，说出你想做的事，litebuddy 就能在你的 App、浏览器和文件之间把事办完 —— 不用离开当前工作流。
@@ -43,7 +43,7 @@
 - **电脑 + 浏览器 + 文件系统** —— 读取 macOS 无障碍树，在原生 App 中点击和输入；驱动带本地配置的真实 Playwright 浏览器；读写文件；把生成的文件收进每个会话的 Files 目录，支持一键打开和单文件删除。
 - **隐式安全，无权限面板** —— 常规操作自动执行，硬规则静默拒绝，高风险操作在对话内弹确认卡片。每个决定都写入 `~/.litebuddy/audit.jsonl`。
 - **长期记忆** —— `SOUL.md` 保存工作原则，`MEMORY.md` 保存带日期的事实（一行一条，最新在前）；对话中做出的决定由 Dream 每晚 03:00 蒸馏，两个文件都会注入之后的会话。
-- **原生体验** —— System / Light / Dark 外观、带点击跳转会话的系统通知、可重新绑定的全局快捷键。
+- **原生体验** —— System / Light / Dark 外观、带点击跳转会话的系统通知、可重新绑定的全局快捷键，以及侧边栏左下角的刷新按钮一键自更新（检查 GitHub Releases，显示下载进度，完成后自动安装并重启）。
 
 ## 技术架构
 
@@ -131,16 +131,16 @@ litebuddy 会自动检测本地智能体 CLI，在顶栏选择器中把已安装
 
 ACP 智能体通过 MCP 继承 litebuddy 的浏览器 / 电脑 / 文件工具，通过 `session/request_permission` 请求确认，切换智能体或模型时保留同一个会话。配置、权限流程、故障排查和如何接入新 ACP 智能体见[智能体指南](docs/agents.md)。
 
-## 安装 v0.1.8
+## 安装 v0.1.9
 
 从 [Releases](https://github.com/warm3snow/litebuddy/releases/latest) 选择对应系统的安装包：
 
 | 平台 | 文件 |
 | --- | --- |
-| macOS（Apple Silicon / arm64） | `litebuddy-0.1.8-macos-arm64.dmg` |
-| macOS（Intel / x86_64） | `litebuddy-0.1.8-macos-x64.dmg` |
-| Linux（x86_64） | `litebuddy-0.1.8-linux-x64.deb` 或 `litebuddy-0.1.8-linux-x64.AppImage` |
-| Windows（x86_64） | `litebuddy-0.1.8-windows-x64-setup.exe` |
+| macOS（Apple Silicon / arm64） | `litebuddy-0.1.9-macos-arm64.dmg` |
+| macOS（Intel / x86_64） | `litebuddy-0.1.9-macos-x64.dmg` |
+| Linux（x86_64） | `litebuddy-0.1.9-linux-x64.deb` 或 `litebuddy-0.1.9-linux-x64.AppImage` |
+| Windows（x86_64） | `litebuddy-0.1.9-windows-x64-setup.exe` |
 
 1. 安装对应包（macOS 上把 litebuddy 拖进「应用程序」；采用 ad-hoc 签名，首次打开若 Gatekeeper 拦截请右键 → 打开）。
 2. macOS 上在「系统设置 → 隐私与安全性」中授予 **辅助功能（Accessibility）**、**屏幕录制** 和 **通知** 权限。
@@ -167,7 +167,7 @@ ACP 智能体通过 MCP 继承 litebuddy 的浏览器 / 电脑 / 文件工具，
 - **自动允许**：读取文件、`~/.litebuddy` 内的任何操作、常规命令、搜索、打开 / 操作普通 App、常规浏览器操作。
 - **静默拒绝**：`sudo`、`rm -rf /`、`curl | sh`、写入系统目录 / `~/.ssh` / 智能体配置、非 http(s) URL。
 - **需要确认**：删除 / 覆盖 `~/.litebuddy` 之外的文件、安装 / 卸载软件包、`kill` / `launchctl` / `chmod` / `chown` / `git reset --hard`、系统设置 / 终端 / 钥匙串、浏览器中的支付 / 删除 / 发布操作。10 分钟无响应自动拒绝。
-- 所有状态都在 `~/.litebuddy`（`workspace/`、`uploads/`、`outputs/`、`sessions.db`、`SOUL.md`、`MEMORY.md`、`decisions.jsonl`、`audit.jsonl`）。
+- 所有状态都在 `~/.litebuddy`（`workspace/`、`uploads/`、`outputs/`、`updates/`、`sessions.db`、`SOUL.md`、`MEMORY.md`、`decisions.jsonl`、`audit.jsonl`）。
 
 ## 常见问题
 

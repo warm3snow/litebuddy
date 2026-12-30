@@ -23,6 +23,7 @@ import { initHotkey } from './hotkey.js';
 import { initProviders } from './providers.js';
 import { initComposer } from './composer.js';
 import { initMemory } from './memory.js';
+import { initUpdate } from './update.js';
 import { initLauncher } from './launcher.js';
 import { parseSlashCommand, runSlashCommand, showHelp, SLASH_COMMAND_NAMES } from './commands.js';
 
@@ -189,6 +190,11 @@ const notifier = createNotifier({
     else scrollBottom(chat, false);
   },
   onOpenArtifacts: (sessionId) => openArtifactsFor(sessionId),
+});
+
+const updateUI = initUpdate({
+  send: (msg) => transport.send(msg),
+  toast: (options) => notifier.pushToast(options),
 });
 
 const composer = initComposer({
@@ -1185,6 +1191,7 @@ function wireTransport() {
   transport.on('approval.request', handleApprovalRequest);
   transport.on('approval.resolved', handleApprovalResolved);
   transport.on('notify', (msg) => notifier.handleNotify(msg));
+  transport.on('update.state', (msg) => updateUI.handleState(msg));
   transport.on('error', (msg) => {
     appendSystem(chat, `Error: ${msg.message || msg.code || 'Unknown error'}`, true);
     if (msg.code === 'memory_failed') memoryUI.showError(msg.message || 'Memory operation failed');

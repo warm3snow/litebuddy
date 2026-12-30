@@ -6,13 +6,11 @@ use std::ffi::{c_void, CString};
 use std::io::{BufRead, BufReader, Read};
 #[cfg(target_os = "macos")]
 use std::os::raw::c_char;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::str::FromStr;
 use std::sync::Mutex;
-#[cfg(target_os = "macos")]
-use std::time::Duration;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(target_os = "macos")]
 #[link(name = "ApplicationServices", kind = "framework")]
@@ -746,6 +744,348 @@ async fn download_artifact(app: AppHandle, path: String, name: Option<String>) -
     Ok(dest)
 }
 
+fn stop_daemon(app: &AppHandle) {
+    if let Ok(mut guard) = app.state::<DaemonChild>().0.lock() {
+        if let Some(mut child) = guard.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+fn litebuddy_data_dir() -> Result<PathBuf, String> {
+    if let Ok(custom) = std::env::var("LITEBUDDY_HOME") {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed));
+        }
+    }
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .ok_or_else(|| "Unable to determine home directory".to_string())?;
+    Ok(home.join(".litebuddy"))
+}
+
+fn verify_update_asset(path: &str) -> Result<PathBuf, String> {
+    let raw = PathBuf::from(path);
+    if !raw.is_absolute() {
+        return Err("Update package path must be absolute".to_string());
+    }
+    let updates_dir = litebuddy_data_dir()?.join("updates");
+    let updates_real = std::fs::canonicalize(&updates_dir).map_err(|e| format!("Update directory unavailable: {e}"))?;
+    let real = std::fs::canonicalize(&raw).map_err(|e| format!("Update package not found: {e}"))?;
+    if !real.starts_with(&updates_real) {
+        return Err("Update package must be inside the litebuddy updates directory".to_string());
+    }
+    if !real.is_file() {
+        return Err("Update package is not a file".to_string());
+    }
+    let name = real.file_name().and_then(|s| s.to_str()).unwrap_or("");
+    if !name.starts_with("litebuddy-") {
+        return Err("Not a litebuddy update package".to_string());
+    }
+    Ok(real)
+}
+
+fn validate_update_version(version: &str) -> Result<(), String> {
+    let trimmed = version.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 64
+        || !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
+    {
+        return Err("Invalid update version".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn sh_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+#[cfg(target_os = "macos")]
+fn macos_plist_value(plist: &Path, key: &str) -> Result<String, String> {
+    let out = Command::new("/usr/bin/plutil")
+        .args(["-extract", key, "raw", "-o", "-"])
+        .arg(plist)
+        .output()
+        .map_err(|e| format!("Unable to read update metadata: {e}"))?;
+    if !out.status.success() {
+        return Err("Unable to read update metadata".to_string());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn macos_install_update(asset: &Path, version: &str) -> Result<(), String> {
+    let is_dmg = asset
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.eq_ignore_ascii_case("dmg"))
+        .unwrap_or(false);
+    if !is_dmg {
+        return Err("Update package for macOS must be a .dmg".to_string());
+    }
+    let exe = std::env::current_exe().map_err(|e| format!("Unable to locate the running app: {e}"))?;
+    let bundle = exe
+        .parent()
+        .and_then(|p| p.parent())
+        .and_then(|p| p.parent())
+        .ok_or_else(|| "Unable to locate the running app bundle".to_string())?;
+    if bundle.extension().and_then(|s| s.to_str()) != Some("app") {
+        return Err("Automatic updates require the packaged litebuddy.app.".to_string());
+    }
+    let bundle_str = bundle.to_string_lossy().to_string();
+    if bundle_str.starts_with("/Volumes/") {
+        return Err("LiteBuddy is running from a disk image. Move litebuddy.app to Applications, then try again.".to_string());
+    }
+    let parent = bundle
+        .parent()
+        .ok_or_else(|| "Unable to locate the Applications folder".to_string())?;
+    let pid = std::process::id();
+    let probe = parent.join(format!(".litebuddy-update-write-{pid}"));
+    std::fs::write(&probe, b"").map_err(|e| {
+        format!(
+            "LiteBuddy cannot write to {}. Move it to Applications or a writable folder, then try again ({e}).",
+            parent.display()
+        )
+    })?;
+    let _ = std::fs::remove_file(&probe);
+    let stage = parent.join(format!(".litebuddy-update-{pid}.app"));
+    let backup = parent.join(format!(".litebuddy-old-{pid}.app"));
+    let mount = std::env::temp_dir().join(format!("litebuddy-update-mount-{pid}"));
+    let _ = std::fs::remove_dir_all(&stage);
+    let _ = std::fs::remove_dir_all(&backup);
+    let _ = std::fs::remove_dir_all(&mount);
+    std::fs::create_dir_all(&mount).map_err(|e| format!("Unable to prepare update mount: {e}"))?;
+
+    let attach = Command::new("/usr/bin/hdiutil")
+        .args(["attach", "-nobrowse", "-noautoopen", "-readonly", "-mountpoint"])
+        .arg(&mount)
+        .arg(asset)
+        .output();
+    let prepared: Result<(), String> = match attach {
+        Ok(out) if out.status.success() => (|| {
+            let source = std::fs::read_dir(&mount)
+                .map_err(|e| format!("Unable to read update image: {e}"))?
+                .filter_map(|entry| entry.ok().map(|e| e.path()))
+                .find(|p| {
+                    p.extension()
+                        .and_then(|s| s.to_str())
+                        .map(|s| s.eq_ignore_ascii_case("app"))
+                        .unwrap_or(false)
+                })
+                .ok_or_else(|| "Update image does not contain litebuddy.app".to_string())?;
+            let ditto = Command::new("/usr/bin/ditto")
+                .arg(&source)
+                .arg(&stage)
+                .output()
+                .map_err(|e| format!("Unable to copy update: {e}"))?;
+            if !ditto.status.success() {
+                let detail = String::from_utf8_lossy(&ditto.stderr).trim().to_string();
+                return Err(format!("Unable to copy update{}", if detail.is_empty() { String::new() } else { format!(": {detail}") }));
+            }
+            let verify = Command::new("/usr/bin/codesign")
+                .args(["--verify", "--deep", "--strict"])
+                .arg(&stage)
+                .output()
+                .map_err(|e| format!("Unable to verify update signature: {e}"))?;
+            if !verify.status.success() {
+                let detail = String::from_utf8_lossy(&verify.stderr).trim().to_string();
+                return Err(format!("Downloaded app failed signature verification{}", if detail.is_empty() { String::new() } else { format!(": {detail}") }));
+            }
+            let plist = stage.join("Contents").join("Info.plist");
+            if macos_plist_value(&plist, "CFBundleIdentifier")? != "com.litebuddy.app" {
+                return Err("Update package is not LiteBuddy".to_string());
+            }
+            let app_version = macos_plist_value(&plist, "CFBundleShortVersionString")?;
+            if app_version != version {
+                return Err(format!("Update package version mismatch (expected {version}, got {app_version})"));
+            }
+            Ok(())
+        })(),
+        Ok(out) => Err(format!(
+            "Unable to open update image: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )),
+        Err(e) => Err(format!("Unable to open update image: {e}")),
+    };
+
+    let _ = Command::new("/usr/bin/hdiutil")
+        .arg("detach")
+        .arg(&mount)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    let _ = std::fs::remove_dir_all(&mount);
+    if let Err(err) = prepared {
+        let _ = std::fs::remove_dir_all(&stage);
+        return Err(err);
+    }
+
+    let script = format!(
+        "PID={pid}\nwhile kill -0 \"$PID\" 2>/dev/null; do sleep 0.2; done\nif [ -e {bundle} ]; then mv {bundle} {backup} || {{ /usr/bin/open {bundle}; exit 1; }}; fi\nif mv {stage} {bundle}; then\n  rm -rf {backup} {asset} {mount}\n  /usr/bin/open {bundle}\nelse\n  if [ -e {backup} ]; then mv {backup} {bundle}; fi\n  /usr/bin/open {bundle}\n  exit 1\nfi\n",
+        bundle = sh_quote(&bundle_str),
+        backup = sh_quote(&backup.to_string_lossy()),
+        stage = sh_quote(&stage.to_string_lossy()),
+        asset = sh_quote(&asset.to_string_lossy()),
+        mount = sh_quote(&mount.to_string_lossy()),
+    );
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg(&script)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Unable to start update helper: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn linux_install_update(asset: &Path, _version: &str) -> Result<(), String> {
+    let ext = asset.extension().and_then(|s| s.to_str()).unwrap_or("");
+    let pid = std::process::id();
+    let appimage = std::env::var("APPIMAGE")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty());
+    if let Some(target) = appimage {
+        if !ext.eq_ignore_ascii_case("AppImage") {
+            return Err("Update package for the AppImage build must be an .AppImage".to_string());
+        }
+        let target_path = std::fs::canonicalize(&target)
+            .map_err(|e| format!("Unable to locate the current AppImage: {e}"))?;
+        let parent = target_path
+            .parent()
+            .ok_or_else(|| "Unable to locate the current AppImage folder".to_string())?;
+        let staged = parent.join(format!(".litebuddy-update-{pid}.AppImage"));
+        let _ = std::fs::remove_file(&staged);
+        std::fs::copy(asset, &staged)
+            .map_err(|e| format!("Unable to write the update next to the current AppImage: {e}"))?;
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("Unable to make the update executable: {e}"))?;
+        let target = target_path.to_string_lossy().to_string();
+        let script = format!(
+            "PID={pid}\nwhile kill -0 \"$PID\" 2>/dev/null; do sleep 0.2; done\nif mv -f {staged} {target}; then\n  chmod +x {target}\n  rm -f {asset}\n  {target} >/dev/null 2>&1 &\nelse\n  rm -f {staged}\n  exit 1\nfi\n",
+            staged = sh_quote(&staged.to_string_lossy()),
+            target = sh_quote(&target),
+            asset = sh_quote(&asset.to_string_lossy()),
+        );
+        Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&script)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Unable to start update helper: {e}"))?;
+        return Ok(());
+    }
+    if !ext.eq_ignore_ascii_case("deb") {
+        return Err("Unsupported Linux update package. Use the AppImage build for automatic updates.".to_string());
+    }
+    let exe = std::env::current_exe().map_err(|e| format!("Unable to locate the running app: {e}"))?;
+    match Command::new("pkexec").arg("dpkg").arg("-i").arg(asset).output() {
+        Ok(out) if out.status.success() => {}
+        Ok(out) => {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let detail = if stderr.is_empty() {
+                String::from_utf8_lossy(&out.stdout).trim().to_string()
+            } else {
+                stderr
+            };
+            return Err(format!("System package install failed{}", if detail.is_empty() { String::new() } else { format!(": {detail}") }));
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Err("Automatic .deb install needs pkexec (polkit). Use the AppImage build for one-click updates.".to_string())
+        }
+        Err(err) => return Err(format!("Unable to start system package install: {err}")),
+    }
+    let script = format!(
+        "PID={pid}\nwhile kill -0 \"$PID\" 2>/dev/null; do sleep 0.2; done\nrm -f {asset}\n{exe} >/dev/null 2>&1 &\n",
+        asset = sh_quote(&asset.to_string_lossy()),
+        exe = sh_quote(&exe.to_string_lossy()),
+    );
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg(&script)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Unable to start update helper: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn ps_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+#[cfg(target_os = "windows")]
+fn windows_install_update(asset: &Path, _version: &str) -> Result<(), String> {
+    let ext = asset.extension().and_then(|s| s.to_str()).unwrap_or("");
+    if !ext.eq_ignore_ascii_case("exe") {
+        return Err("Update package for Windows must be an .exe installer".to_string());
+    }
+    let exe = std::env::current_exe().map_err(|e| format!("Unable to locate the running app: {e}"))?;
+    let ps = format!(
+        "Wait-Process -Id {pid} -ErrorAction SilentlyContinue; $p = Start-Process -FilePath {installer} -ArgumentList '/S' -Wait -PassThru; if ($p.ExitCode -eq 0) {{ Start-Process -FilePath {exe} }}",
+        pid = std::process::id(),
+        installer = ps_quote(&asset.to_string_lossy()),
+        exe = ps_quote(&exe.to_string_lossy()),
+    );
+    use std::os::windows::process::CommandExt;
+    Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            &ps,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(0x0800_0000)
+        .spawn()
+        .map_err(|e| format!("Unable to start update helper: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle, path: String, version: String) -> Result<serde_json::Value, String> {
+    let version = version.trim().to_string();
+    validate_update_version(&version)?;
+    let asset = verify_update_asset(&path)?;
+    #[cfg(target_os = "macos")]
+    macos_install_update(&asset, &version)?;
+    #[cfg(target_os = "windows")]
+    windows_install_update(&asset, &version)?;
+    #[cfg(target_os = "linux")]
+    linux_install_update(&asset, &version)?;
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        let _ = asset;
+        return Err("Automatic updates are not supported on this platform".to_string());
+    }
+
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(600));
+        stop_daemon(&handle);
+        handle.exit(0);
+    });
+    Ok(serde_json::json!({ "restarting": true }))
+}
+
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NotifyPayload {
@@ -885,6 +1225,7 @@ fn main() {
             open_external,
             run_in_terminal,
             download_artifact,
+            install_update,
             notify_system,
             open_privacy_settings,
             check_permissions,
@@ -1012,11 +1353,7 @@ fn main() {
                 show_window(app_handle);
             }
             RunEvent::Exit => {
-                if let Ok(mut guard) = app_handle.state::<DaemonChild>().0.lock() {
-                    if let Some(mut child) = guard.take() {
-                        let _ = child.kill();
-                    }
-                }
+                stop_daemon(app_handle);
             }
             _ => {}
         });

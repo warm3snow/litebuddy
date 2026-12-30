@@ -4,7 +4,7 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/warm3snow/litebuddy?color=ff7a45)](https://github.com/warm3snow/litebuddy/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/warm3snow/litebuddy?color=7ddc9a)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v018)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v019)
 [![Agents](https://img.shields.io/badge/agents-25-orange)](#supported-agents)
 
 **litebuddy is an open-source, local-first desktop AI agent for macOS, Linux and Windows.** Press `⌥⇧Space`, type what you want, and litebuddy gets it done across your apps, browser, and files — without leaving your workflow.
@@ -43,7 +43,7 @@ It is a menu-bar-resident floating panel, not an IDE or a cloud workbench. **No 
 - **Computer + browser + filesystem** — reads the macOS accessibility tree, clicks and types in native apps, drives a real Playwright browser with a local profile, reads/writes files, and collects generated files into a per-session Files directory with one-click open and per-file delete.
 - **Implicit safety, no permission UI** — routine actions run automatically, hard rules are silently denied, and high-risk actions ask for confirmation in an in-chat card. Every decision is logged to `~/.litebuddy/audit.jsonl`.
 - **Long-term memory** — `SOUL.md` holds working principles and `MEMORY.md` holds dated facts (one per line, newest first); decisions from chat are distilled nightly at 03:00 by Dream, and both files are injected into future sessions.
-- **Feels native** — System / Light / Dark appearance, system notifications with click-to-session, rebindable global shortcuts.
+- **Feels native** — System / Light / Dark appearance, system notifications with click-to-session, rebindable global shortcuts, and one-click self-updates from the sidebar refresh button (checks GitHub Releases, shows download progress, then installs and restarts automatically).
 
 ## Architecture
 
@@ -131,16 +131,16 @@ litebuddy auto-detects local agent CLIs, lists installed/ready agents first in t
 
 ACP agents inherit litebuddy's browser/computer/file tools through MCP, ask for confirmation through `session/request_permission`, and keep the same conversation when you switch agent or model. See the [agent guide](docs/agents.md) for setup, permission flow, troubleshooting, and how to add another ACP spec.
 
-## Install (v0.1.8)
+## Install (v0.1.9)
 
 Pick the package for your system from [Releases](https://github.com/warm3snow/litebuddy/releases/latest):
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple Silicon / arm64) | `litebuddy-0.1.8-macos-arm64.dmg` |
-| macOS (Intel / x86_64) | `litebuddy-0.1.8-macos-x64.dmg` |
-| Linux (x86_64) | `litebuddy-0.1.8-linux-x64.deb` or `litebuddy-0.1.8-linux-x64.AppImage` |
-| Windows (x86_64) | `litebuddy-0.1.8-windows-x64-setup.exe` |
+| macOS (Apple Silicon / arm64) | `litebuddy-0.1.9-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litebuddy-0.1.9-macos-x64.dmg` |
+| Linux (x86_64) | `litebuddy-0.1.9-linux-x64.deb` or `litebuddy-0.1.9-linux-x64.AppImage` |
+| Windows (x86_64) | `litebuddy-0.1.9-windows-x64-setup.exe` |
 
 1. Install the package (on macOS, drag litebuddy into Applications; ad-hoc signed, so right-click → Open the first time if Gatekeeper asks).
 2. On macOS, grant **Accessibility**, **Screen Recording**, and **Notifications** in System Settings → Privacy & Security.
@@ -167,7 +167,7 @@ All global shortcuts are rebindable from the top-bar keyboard menu.
 - **Auto-allow**: file reads, anything inside `~/.litebuddy`, normal commands, searching, opening/operating ordinary apps, routine browser actions.
 - **Silent deny**: `sudo`, `rm -rf /`, `curl | sh`, writes to system dirs / `~/.ssh` / agent config, non-http(s) URLs.
 - **Confirm**: deleting/overwriting files outside `~/.litebuddy`, package installs/uninstalls, `kill` / `launchctl` / `chmod` / `chown` / `git reset --hard`, System Settings / Terminal / Keychain, payment/delete/publish browser actions. Auto-denies after 10 minutes.
-- All state lives in `~/.litebuddy` (`workspace/`, `uploads/`, `outputs/`, `sessions.db`, `SOUL.md`, `MEMORY.md`, `decisions.jsonl`, `audit.jsonl`).
+- All state lives in `~/.litebuddy` (`workspace/`, `uploads/`, `outputs/`, `updates/`, `sessions.db`, `SOUL.md`, `MEMORY.md`, `decisions.jsonl`, `audit.jsonl`).
 
 ## FAQ
 

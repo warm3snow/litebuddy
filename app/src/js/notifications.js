@@ -60,7 +60,7 @@ export function createNotifier({ onOpenSession, onOpenArtifacts }) {
   function pushToast({ kind = 'done', title, body = '', autoDismiss = 0, mainClick = null, action = null }) {
     const node = document.createElement('div');
     node.className = 'toast ' + kind;
-    const label = kind === 'error' ? 'Error' : 'Done';
+    const label = kind === 'error' ? 'Error' : kind === 'info' ? 'Update' : 'Done';
     node.innerHTML = `
       <div class="toast-head">
         <span class="toast-logo">${SPARK_SMALL}</span>
@@ -135,5 +135,5 @@ export function createNotifier({ onOpenSession, onOpenArtifacts }) {
     }
   }
 
-  return { handleNotify };
+  return { handleNotify, pushToast };
 }

@@ -176,6 +176,42 @@ assert((await page.locator('#hotkeyPop.open').count()) === 0, 'Esc closes hotkey
 await page.keyboard.press('Meta+l');
 await page.waitForFunction(() => document.body.dataset.mode === 'expanded');
 assert(await page.locator('.sidebar').isVisible(), 'Cmd+L expands window and shows session list');
+
+// Update button: icon-only footer, up-to-date toast, download progress, automatic install call
+await page.click('#updateBtn');
+await page.waitForFunction(() => document.querySelector('.toast.info')?.textContent?.includes('LiteBuddy is up to date'));
+assert(await page.locator('#updateStatus').isHidden(), 'up-to-date prompt does not add footer text');
+assert(await page.locator('#updateProgress').isHidden(), 'up-to-date prompt keeps the footer icon-only');
+await page.waitForFunction(() => !document.getElementById('updateBtn')?.disabled);
+await page.evaluate(() => {
+  window.__updateCalls = [];
+  window.__TAURI__ = {
+    core: {
+      invoke: async (cmd, args) => {
+        window.__updateCalls.push({ cmd, args });
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return { restarting: true };
+      },
+    },
+  };
+});
+await page.click('#updateBtn');
+await page.waitForFunction(() => {
+  const status = document.getElementById('updateStatus');
+  const progress = document.getElementById('updateProgress');
+  const bar = document.getElementById('updateBar');
+  return Boolean(status?.textContent?.includes('Downloading') && progress && !progress.hidden && parseFloat(bar?.style.width || '0') > 0);
+});
+await page.waitForFunction(() => document.getElementById('updateStatus')?.textContent?.includes('Installing'));
+await page.waitForFunction(() => document.getElementById('updateStatus')?.textContent?.includes('Restarting'));
+const updateCalls = await page.evaluate(() => window.__updateCalls);
+assert(updateCalls.length === 1 && updateCalls[0].cmd === 'install_update', 'downloaded update invokes install_update automatically');
+assert(updateCalls[0].args.version === '0.1.9' && updateCalls[0].args.path.includes('litebuddy-0.1.9'), 'update install receives version and downloaded package path');
+await page.evaluate(() => {
+  delete window.__TAURI__;
+  document.querySelectorAll('.toast.info').forEach((node) => node.remove());
+});
+
 await page.keyboard.press('Meta+l');
 await page.waitForFunction(() => document.body.dataset.mode === 'panel');
 assert(await page.locator('.sidebar').isHidden(), 'Cmd+L collapses session list');

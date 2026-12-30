@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RunState } from './session-store';
 
-export const VERSION = '0.1.8';
+export const VERSION = '0.1.9';
 
 export type ProviderId = string;
 export type StepCode = 'think' | 'fs' | 'web' | 'cpu' | 'brw' | 'shot' | 'sh';
@@ -124,6 +124,19 @@ export interface ApprovalRequest {
   createdAt: number;
 }
 
+export interface UpdateState {
+  status: 'idle' | 'checking' | 'up_to_date' | 'downloading' | 'ready' | 'error';
+  currentVersion: string;
+  latestVersion?: string;
+  progress?: number;
+  downloaded?: number;
+  total?: number;
+  assetName?: string;
+  assetPath?: string;
+  releaseUrl?: string;
+  error?: string;
+}
+
 export interface Config {
   appearance: Appearance;
   defaultProvider: ProviderId;
@@ -208,6 +221,7 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('providers.list') }),
   z.object({ type: z.literal('providers.install'), id: z.string().min(1) }),
   z.object({ type: z.literal('providers.refresh_login'), id: z.string().min(1) }),
+  z.object({ type: z.literal('update.check') }),
   z.object({ type: z.literal('config.get') }),
   z.object({
     type: z.literal('config.set'),
@@ -269,6 +283,7 @@ export type ServerMsg =
   | { type: 'artifacts'; sessionId: string; items: Artifact[] }
   | { type: 'artifact.deleted'; sessionId: string; path: string }
   | { type: 'memory.state'; soul: string; entries: MemoryEntry[]; lastDream?: DreamSummary | null; pendingDecisions?: number }
+  | ({ type: 'update.state' } & UpdateState)
   | { type: 'config.state'; config: Config };
 
 export function parseClientMsg(raw: string): ClientMsg | null {

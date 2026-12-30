@@ -34,6 +34,7 @@ export const paths = {
   hooksDir: () => ensureDir(join(dataDir(), 'agent-hooks')),
   browserDir: () => ensureDir(join(dataDir(), 'browser')),
   tracesDir: () => ensureDir(join(dataDir(), 'traces')),
+  updatesDir: () => ensureDir(join(dataDir(), 'updates')),
   traceRunsDir: () => ensureDir(join(dataDir(), 'traces', 'runs')),
   traceAssetsDir: () => ensureDir(join(dataDir(), 'traces', 'assets')),
   traceSignalsFile: () => join(dataDir(), 'traces', 'signals.jsonl'),

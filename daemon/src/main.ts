@@ -17,6 +17,7 @@ import { appendAudit } from './store';
 import { writeMcpConfig } from './mcp-config';
 import { writeGeminiSessionConfig, writePiSessionConfig, writeSessionHookConfig } from './hook-configs';
 import { appendTraceSignal } from './trace';
+import { UpdateService } from './update';
 import { BrowserSession, buildBrowserTools } from './tools/browser';
 import type { Artifact, ClientMsg, RunTrace, ServerMsg, SessionSummary } from './protocol';
 
@@ -40,6 +41,7 @@ const initialConfig = loadConfig();
 const extraDeny = ((initialConfig as unknown as { policy?: { extraDeny?: string[] } }).policy?.extraDeny ?? []).filter((x) => typeof x === 'string');
 const guard = new PolicyGuard({ extraDeny });
 const notifier = new Notifier(broadcast);
+const updater = new UpdateService({ broadcast });
 const store = new SessionStore();
 store.recoverInterrupted();
 const memory = new MemoryStore();
@@ -162,6 +164,10 @@ server = startServer({
   onConnect(ws) {
     for (const req of approvals.pending()) {
       server?.send(ws, { type: 'approval.request', ...req });
+    }
+    const updateState = updater.getState();
+    if (updateState.status === 'checking' || updateState.status === 'downloading' || updateState.status === 'ready') {
+      server?.send(ws, { type: 'update.state', ...updateState });
     }
   },
   handle(ws, msg: ClientMsg) {
@@ -290,6 +296,9 @@ server = startServer({
         } catch (err) {
           server?.send(ws, { type: 'error', code: 'artifact_delete_failed', message: err instanceof Error ? err.message : String(err) });
         }
+        break;
+      case 'update.check':
+        void updater.checkAndInstall();
         break;
       case 'providers.list':
         detectProviders()
