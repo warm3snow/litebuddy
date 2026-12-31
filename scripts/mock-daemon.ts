@@ -423,8 +423,8 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
   if (/generate.*(file|report)|artifact/i.test(msg.text)) {
     const home = process.env.HOME || '/Users/demo';
     turnArtifacts = [
-      { path: `${home}/.litebuddy/outputs/${sid}/quarterly-report.md`, name: 'quarterly-report.md', kind: 'doc', size: 2048 },
-      { path: `${home}/.litebuddy/outputs/${sid}/chart.png`, name: 'chart.png', kind: 'image', size: 4096 },
+      { path: `${home}/.litebuddy/outputs/${sid}/quarterly-report.md`, name: 'quarterly-report.md', kind: 'doc', size: 2048, mtimeMs: Date.now() - 120000 },
+      { path: `${home}/.litebuddy/outputs/${sid}/chart.png`, name: 'chart.png', kind: 'image', size: 4096, mtimeMs: Date.now() - 120000 },
     ];
   }
   const sessionRow = sessions.find((x) => x.id === sid);

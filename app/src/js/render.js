@@ -756,14 +756,14 @@ function fmtSize(bytes) {
 }
 
 function fmtWhen(ms) {
-  const t = Number(ms);
-  if (!Number.isFinite(t) || t <= 0) return '';
-  const diff = Date.now() - t;
+  const ts = Number(ms);
+  if (!Number.isFinite(ts) || ts <= 0) return '';
+  const diff = Date.now() - ts;
   if (diff < 60_000) return t('artifacts.justNow');
   if (diff < 3_600_000) return t('artifacts.minutesAgo', { n: Math.floor(diff / 60_000) });
   if (diff < 86_400_000) return t('artifacts.hoursAgo', { n: Math.floor(diff / 3_600_000) });
   if (diff < 7 * 86_400_000) return t('artifacts.daysAgo', { n: Math.floor(diff / 86_400_000) });
-  const d = new Date(t);
+  const d = new Date(ts);
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 

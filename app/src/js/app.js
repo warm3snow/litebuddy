@@ -673,13 +673,13 @@ function openSessionById(id, force = false) {
   rewindPending = false;
   rewindPendingText = null;
   clearPending = false;
+  chat.innerHTML = `<div class="sys-msg">${esc(t('chat.loading'))}</div>`;
+  pendingResumeId = id;
+  transport.send({ type: 'session.resume', id });
   renderSessions();
   renderArtifactsUI();
   renderPendingQueue();
   syncComposerBusy();
-  chat.innerHTML = `<div class="sys-msg">${esc(t('chat.loading'))}</div>`;
-  pendingResumeId = id;
-  transport.send({ type: 'session.resume', id });
 }
 
 function stopActiveRun() {
