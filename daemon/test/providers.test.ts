@@ -308,6 +308,7 @@ describe('writeGeminiSessionConfig', () => {
       LITEBUDDY_SESSION_ID: 'sess-9',
     });
     expect(doc.hooks.BeforeTool[0].hooks[0].command).toContain('gemini-hook.sh');
+    expect(doc.hooks.BeforeTool[0].hooks[0].command).toContain('sess-9');
     expect(doc.hooks.AfterTool[0].hooks[0].command).toContain('gemini-hook.sh');
   });
 });

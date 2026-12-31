@@ -119,6 +119,30 @@ describe('hook endpoint', () => {
     }
   });
 
+  test('X-LB-Session header overrides the provider-native session id on approvals', async () => {
+    const { srv, approvals, msgs } = setup();
+    try {
+      const fetchPromise = fetch(`${srv.url}/hook/codebuddy`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-lb-token': 'tok', 'x-lb-session': 'lb-session-1' },
+        body: JSON.stringify({
+          hook_event_name: 'PreToolUse',
+          tool_name: 'Bash',
+          tool_input: { command: 'rm -rf ~/Downloads/old.dmg' },
+          session_id: 'native-cli-session',
+        }),
+      });
+      await waitFor(() => approvals.pending().length === 1);
+      expect(approvals.pending()[0].sessionId).toBe('lb-session-1');
+      const req = msgs.find((m) => m.type === 'approval.request');
+      expect(req && req.type === 'approval.request' ? req.sessionId : '').toBe('lb-session-1');
+      approvals.respond(approvals.pending()[0].id, 'deny');
+      await fetchPromise;
+    } finally {
+      srv.stop();
+    }
+  });
+
   test('/mcp/authorize covers allow / deny / confirm', async () => {
     const { srv, approvals } = setup();
     try {

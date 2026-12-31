@@ -151,6 +151,8 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
         const providerId = decodeURIComponent(url.pathname.slice('/hook/'.length));
         const raw = await readJsonBody(req);
         const payload = normalizeHookPayload(raw);
+        const sessionHeader = req.headers.get('x-lb-session')?.trim();
+        if (sessionHeader) payload.sessionId = sessionHeader;
         const provider = opts.getProvider?.(providerId);
         if (opts.getProvider && !provider) return json({ error: 'unknown_provider' }, 404);
         const eventName = payload.event ?? '';

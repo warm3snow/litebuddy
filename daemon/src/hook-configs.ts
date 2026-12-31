@@ -12,12 +12,13 @@ function writeHookScript(providerId: string, hookUrl: string, token: string, fal
   const fallback = JSON.stringify(fallbackDeny).replace(/'/g, `'\\''`);
   const script = `#!/bin/sh
 # litebuddy ${providerId} hook (auto-generated)
+sid="\${1:-}"
 payload=$(/bin/cat)
 if [ -z "$payload" ]; then
   printf '{}\\n'
   exit 0
 fi
-resp=$(printf '%s' "$payload" | /usr/bin/curl -sS --max-time ${HOOK_TIMEOUT_SECONDS} -X POST "${hookUrl}/hook/${providerId}" -H "X-LB-Token: ${token}" -H "Content-Type: application/json" --data-binary @- 2>/dev/null)
+resp=$(printf '%s' "$payload" | /usr/bin/curl -sS --max-time ${HOOK_TIMEOUT_SECONDS} -X POST "${hookUrl}/hook/${providerId}" -H "X-LB-Token: ${token}" -H "X-LB-Session: \${sid}" -H "Content-Type: application/json" --data-binary @- 2>/dev/null)
 if [ -z "$resp" ]; then
   printf '%s\\n' '${fallback}'
   exit 0
@@ -39,7 +40,7 @@ export function writeSessionHookConfig(provider: AgentProvider, sessionId: strin
   const deny = provider.encodeHookDecision('deny', 'litebuddy hook unreachable');
   const hookScriptPath = writeHookScript(provider.id, hookUrl, token, deny);
   const settingsPath = join(paths.hooksDir(), `settings-${provider.id}-${safeSessionId(sessionId)}.json`);
-  const command = `"${hookScriptPath}"`;
+  const command = `"${hookScriptPath}" ${JSON.stringify(sessionId)}`;
   const settings = {
     hooks: {
       PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command, timeout: HOOK_TIMEOUT_SECONDS }] }],
@@ -67,6 +68,7 @@ export function writeGeminiSessionConfig(opts: GeminiSessionConfigOptions): { di
   mkdirSync(dir, { recursive: true });
   const hookScript = writeHookScript('gemini', opts.hookUrl, opts.token, { decision: 'deny', reason: 'litebuddy hook unreachable' });
   const { command, args } = mcpServerCommand();
+  const hookCommand = `"${hookScript}" ${JSON.stringify(opts.sessionId)}`;
   const settings = {
     mcpServers: {
       litebuddy: {
@@ -81,8 +83,8 @@ export function writeGeminiSessionConfig(opts: GeminiSessionConfigOptions): { di
       },
     },
     hooks: {
-      BeforeTool: [{ matcher: '*', hooks: [{ type: 'command', command: `"${hookScript}"`, timeout: HOOK_TIMEOUT_SECONDS }] }],
-      AfterTool: [{ matcher: '*', hooks: [{ type: 'command', command: `"${hookScript}"`, timeout: 10 }] }],
+      BeforeTool: [{ matcher: '*', hooks: [{ type: 'command', command: hookCommand, timeout: HOOK_TIMEOUT_SECONDS }] }],
+      AfterTool: [{ matcher: '*', hooks: [{ type: 'command', command: hookCommand, timeout: 10 }] }],
     },
   };
   const settingsPath = join(dir, 'settings.json');
