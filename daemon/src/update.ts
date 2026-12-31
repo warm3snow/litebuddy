@@ -2,9 +2,11 @@ import { mkdirSync, renameSync, rmSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { paths } from './paths';
+import { readJson, writeJsonAtomic } from './store';
 import { VERSION, type ServerMsg, type UpdateState } from './protocol';
 
 export const DEFAULT_UPDATE_API = 'https://api.github.com/repos/warm3snow/litebuddy/releases/latest';
+export const DEFAULT_RELEASES_PAGE = 'https://github.com/warm3snow/litebuddy/releases/latest';
 const CHECK_TIMEOUT_MS = 20_000;
 const DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
 
@@ -19,6 +21,9 @@ export interface ReleaseInfo {
   tag_name?: string;
   html_url?: string;
   assets?: ReleaseAsset[];
+  /** Set when the API was rate-limited and only the version tag could be resolved. */
+  rateLimited?: boolean;
+  resetAt?: number;
 }
 
 export interface AssetTarget {
@@ -99,26 +104,127 @@ function updateApiUrl(apiUrl?: string): string {
   return apiUrl?.trim() || process.env.LITEBUDDY_UPDATE_API?.trim() || DEFAULT_UPDATE_API;
 }
 
+interface ReleaseCache {
+  apiUrl: string;
+  etag?: string;
+  release: ReleaseInfo;
+}
+
+function formatResetTime(resetAt: number): string {
+  if (!Number.isFinite(resetAt) || resetAt <= 0) return '';
+  const d = new Date(resetAt * 1000);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function rateLimitResetAt(res: Response): number {
+  const reset = Number(res.headers.get('x-ratelimit-reset') || 0);
+  if (Number.isFinite(reset) && reset > 0) return reset;
+  const retryAfter = Number(res.headers.get('retry-after') || 0);
+  if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.floor(Date.now() / 1000) + retryAfter;
+  return 0;
+}
+
+function rateLimitMessage(resetAt: number): string {
+  const at = formatResetTime(resetAt);
+  return at
+    ? `GitHub API rate limit exceeded (HTTP 403). Try again after ${at}.`
+    : 'GitHub API rate limit exceeded (HTTP 403). Try again later.';
+}
+
+/** Resolve the latest release tag from the public releases page redirect (no API quota). */
+async function fetchLatestTagFromPage(
+  fetchImpl: typeof fetch,
+  pageUrl: string
+): Promise<{ tag: string; htmlUrl: string } | null> {
+  try {
+    const res = await fetchImpl(pageUrl, {
+      headers: { Accept: 'text/html', 'User-Agent': `litebuddy/${VERSION}` },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
+    if (res.status < 300 || res.status >= 400) return null;
+    const location = res.headers.get('location');
+    if (!location) return null;
+    const match = /\/releases\/tag\/([^/?#]+)/.exec(location);
+    if (!match) return null;
+    return { tag: decodeURIComponent(match[1]), htmlUrl: new URL(location, pageUrl).toString() };
+  } catch {
+    return null;
+  }
+}
+
+function readReleaseCache(file: string): ReleaseCache | null {
+  try {
+    const data = readJson<ReleaseCache>(file);
+    if (!data || typeof data !== 'object' || !data.release || typeof data.release !== 'object') return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function writeReleaseCache(file: string, cache: ReleaseCache): void {
+  try {
+    writeJsonAtomic(file, cache);
+  } catch {
+    /* cache is best-effort */
+  }
+}
+
 export async function fetchLatestRelease(
   fetchImpl: typeof fetch = fetch,
-  apiUrl?: string
+  apiUrl?: string,
+  opts: { cacheFile?: string; releasesPageUrl?: string } = {}
 ): Promise<ReleaseInfo> {
+  const url = updateApiUrl(apiUrl);
+  const cacheFile = opts.cacheFile;
+  const cached = cacheFile ? readReleaseCache(cacheFile) : null;
+  const matchingCache = cached && cached.apiUrl === url ? cached : null;
+  const pageUrl = opts.releasesPageUrl;
+
   let res: Response;
   try {
-    res = await fetchImpl(updateApiUrl(apiUrl), {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': `litebuddy/${VERSION}` },
+    const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'User-Agent': `litebuddy/${VERSION}` };
+    if (matchingCache?.etag) headers['If-None-Match'] = matchingCache.etag;
+    res = await fetchImpl(url, {
+      headers,
       signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
     });
   } catch (err) {
     throw new Error(`Update check failed: ${errorMessage(err)}`);
   }
+  if (res.status === 304 && matchingCache) return matchingCache.release;
   if (res.status === 404) throw new Error('No published releases found');
-  if (!res.ok) throw new Error(`Update check failed (HTTP ${res.status})`);
+  if (!res.ok) {
+    const limited = res.status === 403 || res.status === 429;
+    if (limited && pageUrl) {
+      const latest = await fetchLatestTagFromPage(fetchImpl, pageUrl);
+      const resetAt = rateLimitResetAt(res);
+      if (latest) {
+        const tag = normalizeVersion(latest.tag);
+        if (matchingCache && normalizeVersion(String(matchingCache.release.tag_name || '')) === tag) {
+          return matchingCache.release;
+        }
+        return { tag_name: latest.tag, html_url: latest.htmlUrl, assets: [], rateLimited: true, resetAt };
+      }
+    }
+    if (limited && matchingCache) return matchingCache.release;
+    if (limited) throw new Error(rateLimitMessage(rateLimitResetAt(res)));
+    throw new Error(`Update check failed (HTTP ${res.status})`);
+  }
+  let release: ReleaseInfo;
   try {
-    return (await res.json()) as ReleaseInfo;
+    release = (await res.json()) as ReleaseInfo;
   } catch {
     throw new Error('Update check returned an invalid response');
   }
+  if (cacheFile) {
+    const etag = res.headers.get('etag') || undefined;
+    writeReleaseCache(cacheFile, { apiUrl: url, ...(etag ? { etag } : {}), release });
+  }
+  return release;
 }
 
 export interface DownloadOptions {
@@ -281,6 +387,7 @@ export interface UpdateServiceOptions {
   appImage?: string;
   dataDir?: string;
   apiUrl?: string;
+  releasesPageUrl?: string;
   fetchImpl?: typeof fetch;
   allowInsecure?: boolean;
 }
@@ -320,10 +427,24 @@ export class UpdateService {
     let latestVersion: string | undefined;
     let releaseUrl: string | undefined;
     try {
-      const release = await fetchLatestRelease(this.opts.fetchImpl ?? fetch, this.opts.apiUrl);
+      const dataDir = this.opts.dataDir ?? paths.dataDir();
+      const pageUrl =
+        this.opts.releasesPageUrl ?? (this.opts.apiUrl ? undefined : DEFAULT_RELEASES_PAGE);
+      const release = await fetchLatestRelease(this.opts.fetchImpl ?? fetch, this.opts.apiUrl, {
+        cacheFile: join(dataDir, 'update-cache.json'),
+        releasesPageUrl: pageUrl,
+      });
       latestVersion = normalizeVersion(release.tag_name || '');
       releaseUrl = typeof release.html_url === 'string' && release.html_url ? release.html_url : undefined;
       if (!latestVersion) throw new Error('Latest release has no version tag');
+      if (release.rateLimited && compareVersions(latestVersion, currentVersion) > 0) {
+        const at = formatResetTime(release.resetAt ?? 0);
+        throw new Error(
+          at
+            ? `v${latestVersion} is available, but GitHub API rate limit was reached. Try again after ${at}.`
+            : `v${latestVersion} is available, but GitHub API rate limit was reached. Try again later.`
+        );
+      }
       if (compareVersions(latestVersion, currentVersion) <= 0) {
         this.setState({
           status: 'up_to_date',

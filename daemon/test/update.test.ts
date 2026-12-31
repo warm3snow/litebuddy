@@ -291,3 +291,103 @@ describe('UpdateService', () => {
     expect(calls).toEqual([apiUrl]);
   });
 });
+
+describe('UpdateService rate-limit resilience', () => {
+  const apiUrl = 'https://api.test/latest';
+  const pageUrl = 'https://github.test/releases/latest';
+
+  test('falls back to the releases page redirect when the API is rate-limited', async () => {
+    const msgs: ServerMsg[] = [];
+    const calls: string[] = [];
+    const svc = new UpdateService({
+      broadcast: (msg) => msgs.push(msg),
+      currentVersion: '0.1.8',
+      platform: 'darwin',
+      arch: 'x64',
+      dataDir: tempDir(),
+      apiUrl,
+      releasesPageUrl: pageUrl,
+      fetchImpl: fakeFetch(
+        {
+          [apiUrl]: () => new Response('rate limited', { status: 403, headers: { 'x-ratelimit-reset': '1798697631' } }),
+          [pageUrl]: () =>
+            new Response(null, {
+              status: 302,
+              headers: { location: 'https://github.test/releases/tag/v0.1.8' },
+            }),
+        },
+        calls
+      ),
+    });
+
+    await svc.checkAndInstall();
+    const last = updateStates(msgs).at(-1);
+    expect(last).toMatchObject({ status: 'up_to_date', latestVersion: '0.1.8' });
+    expect(calls).toEqual([apiUrl, pageUrl]);
+  });
+
+  test('reports a friendly rate-limit message when a newer release cannot be inspected', async () => {
+    const msgs: ServerMsg[] = [];
+    const svc = new UpdateService({
+      broadcast: (msg) => msgs.push(msg),
+      currentVersion: '0.1.8',
+      platform: 'darwin',
+      arch: 'x64',
+      dataDir: tempDir(),
+      apiUrl,
+      releasesPageUrl: pageUrl,
+      fetchImpl: fakeFetch({
+        [apiUrl]: () => new Response('rate limited', { status: 403, headers: { 'x-ratelimit-reset': '1798697631' } }),
+        [pageUrl]: () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: 'https://github.test/releases/tag/v0.1.9' },
+          }),
+      }),
+    });
+
+    await svc.checkAndInstall();
+    const last = updateStates(msgs).at(-1);
+    expect(last?.status).toBe('error');
+    expect(last?.latestVersion).toBe('0.1.9');
+    expect(last?.error).toContain('rate limit');
+  });
+
+  test('reuses cached metadata with ETag revalidation (304 does not consume quota)', async () => {
+    const dir = tempDir();
+    const release = { tag_name: 'v0.1.8', html_url: 'https://github.test/releases/tag/v0.1.8', assets: ALL_ASSETS };
+    const first = new UpdateService({
+      broadcast: () => {},
+      currentVersion: '0.1.8',
+      platform: 'darwin',
+      arch: 'x64',
+      dataDir: dir,
+      apiUrl,
+      fetchImpl: (async () =>
+        new Response(JSON.stringify(release), {
+          status: 200,
+          headers: { 'content-type': 'application/json', etag: 'W/"abc"' },
+        })) as unknown as typeof fetch,
+    });
+    await first.checkAndInstall();
+    expect(first.getState().status).toBe('up_to_date');
+
+    const headersSeen: Array<Record<string, string>> = [];
+    const second = new UpdateService({
+      broadcast: () => {},
+      currentVersion: '0.1.8',
+      platform: 'darwin',
+      arch: 'x64',
+      dataDir: dir,
+      apiUrl,
+      fetchImpl: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        headersSeen.push((init?.headers ?? {}) as Record<string, string>);
+        return new Response(null, { status: 304 });
+      }) as unknown as typeof fetch,
+    });
+    await second.checkAndInstall();
+    expect(second.getState().status).toBe('up_to_date');
+    expect(headersSeen).toHaveLength(1);
+    expect(headersSeen[0]['If-None-Match']).toBe('W/"abc"');
+  });
+});
