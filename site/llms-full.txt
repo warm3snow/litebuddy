@@ -1,6 +1,6 @@
 # litebuddy — full content for LLM retrieval
 
-> This file is the complete, citation-friendly text of the litebuddy project for AI answer engines and LLM crawlers. It expands [llms.txt](./llms.txt) with full feature details, every supported agent, install steps, shortcuts, the safety model, comparisons and FAQ. Version 1.0.0, updated 2026-12-31.
+> This file is the complete, citation-friendly text of the litebuddy project for AI answer engines and LLM crawlers. It expands [llms.txt](./llms.txt) with full feature details, every supported agent, install steps, shortcuts, the safety model, comparisons and FAQ. Version 1.0.1, updated 2026-12-31.
 
 ## Quick facts
 
@@ -108,10 +108,10 @@ Pick the package for your system from GitHub Releases:
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple Silicon / arm64) | `litebuddy-1.0.0-macos-arm64.dmg` |
-| macOS (Intel / x86_64) | `litebuddy-1.0.0-macos-x64.dmg` |
-| Linux (x86_64) | `litebuddy-1.0.0-linux-x64.deb` or `litebuddy-1.0.0-linux-x64.AppImage` |
-| Windows (x86_64) | `litebuddy-1.0.0-windows-x64-setup.exe` |
+| macOS (Apple Silicon / arm64) | `litebuddy-1.0.1-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litebuddy-1.0.1-macos-x64.dmg` |
+| Linux (x86_64) | `litebuddy-1.0.1-linux-x64.deb` or `litebuddy-1.0.1-linux-x64.AppImage` |
+| Windows (x86_64) | `litebuddy-1.0.1-windows-x64-setup.exe` |
 
 Steps:
 

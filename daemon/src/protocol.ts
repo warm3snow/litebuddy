@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RunState } from './session-store';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.1';
 /** Bump when the WebSocket message contract changes incompatibly. */
 export const PROTOCOL_VERSION = 1;
 

@@ -5,6 +5,22 @@ All notable changes to litebuddy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-31
+
+### Fixed
+
+- **Rewind targets persisted messages** — `session.rewind` now accepts an optional `messageId` and targets the exact stored user message instead of a DOM-derived index; persisted user messages broadcast their id (`user.message`), history includes message ids, and the client re-fetches history after send errors or `rewind_failed` so optimistic bubbles never drift from the database.
+- **Chat stays bound to the active session** — the frontend tracks `renderedSessionId` / `pendingResumeId`, drops stale `session.messages` responses, clears the binding on new chat, deletion and reconnect, and re-resumes the active session whenever history is out of sync.
+- **Session switching no longer aborts on artifact timestamps** — `fmtWhen` shadowed the i18n `t()` helper with a numeric local, so rendering artifacts with `mtimeMs` threw and interrupted `openSessionById` before `session.resume` was sent; the local was renamed and the resume is now dispatched before UI rendering.
+
+### Release artifacts
+
+- `litebuddy-1.0.1-macos-arm64.dmg`
+- `litebuddy-1.0.1-macos-x64.dmg`
+- `litebuddy-1.0.1-linux-x64.deb`
+- `litebuddy-1.0.1-linux-x64.AppImage`
+- `litebuddy-1.0.1-windows-x64-setup.exe`
+
 ## [Unreleased]
 
 ## [1.0.0] - 2026-12-31
