@@ -44,6 +44,27 @@ const VERSION_FILES = [
   'site/llms-full.txt',
 ];
 
+/** Cargo.lock contains third-party crates whose versions can match ours; only rewrite the app package entry. */
+const CARGO_LOCK_PKG = /(name = "litebuddy"\nversion = ")([^"]+)(")/;
+
+function bumpFile(rel: string, text: string, prev: string, next: string): string | null {
+  if (rel === 'app/src-tauri/Cargo.lock') {
+    const m = CARGO_LOCK_PKG.exec(text);
+    if (!m || m[2] !== prev) return null;
+    return text.replace(CARGO_LOCK_PKG, `$1${next}$3`);
+  }
+  if (!text.includes(prev)) return null;
+  return text.split(prev).join(next);
+}
+
+function hasVersion(rel: string, text: string, version: string): boolean {
+  if (rel === 'app/src-tauri/Cargo.lock') {
+    const m = CARGO_LOCK_PKG.exec(text);
+    return Boolean(m && m[2] === version);
+  }
+  return text.includes(version);
+}
+
 function check(): number {
   const version = currentVersion();
   const problems: string[] = [];
@@ -54,7 +75,7 @@ function check(): number {
       continue;
     }
     const text = read(rel);
-    if (!text.includes(version)) problems.push(`${rel}: version ${version} not found`);
+    if (!hasVersion(rel, text, version)) problems.push(`${rel}: version ${version} not found`);
   }
   const changelog = read('CHANGELOG.md');
   if (!new RegExp(`^## \\[${version.replace(/\./g, '\\.')}\\]`, 'm').test(changelog)) {
@@ -82,11 +103,12 @@ function bump(next: string, date: string): number {
   for (const rel of VERSION_FILES) {
     if (!existsSync(join(root, rel))) continue;
     const text = read(rel);
-    if (!text.includes(prev)) {
+    const updated = bumpFile(rel, text, prev, next);
+    if (updated === null) {
       console.warn(`skipped ${rel}: ${prev} not found`);
       continue;
     }
-    write(rel, text.split(prev).join(next));
+    write(rel, updated);
   }
   const changelog = read('CHANGELOG.md');
   if (!new RegExp(`^## \\[${next.replace(/\./g, '\\.')}\\]`, 'm').test(changelog)) {
