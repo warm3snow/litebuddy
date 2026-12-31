@@ -355,11 +355,15 @@ function markSessionRunning(id, running, info = {}) {
       running: Boolean(running),
       runState: running ? 'running' : 'idle',
       createdAt: Date.now(),
+      updatedAt: Date.now(),
     };
     store.state.sessions.unshift(s);
   } else {
     s.running = Boolean(running);
-    if (running) s.runState = 'running';
+    if (running) {
+      s.runState = 'running';
+      s.updatedAt = Date.now();
+    }
   }
   if (id === activeSessionId) syncComposerBusy();
 }
@@ -801,7 +805,10 @@ function renderSessions() {
     list.innerHTML = '<div class="grants-empty" style="padding:6px 8px">No sessions yet</div>';
     return;
   }
-  list.innerHTML = store.state.sessions
+  const sessions = [...store.state.sessions].sort(
+    (a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0)
+  );
+  list.innerHTML = sessions
     .map(
       (s) => `<div class="session ${s.id === activeSessionId ? 'active' : ''}" data-id="${esc(s.id)}">
         <span class="s-ico">✦</span>
@@ -1144,7 +1151,7 @@ function wireTransport() {
     const list = store.state.sessions;
     const i = list.findIndex((s) => s.id === msg.sessionId);
     const prev = i >= 0 ? list[i] : null;
-    const item = { id: msg.sessionId, provider: msg.provider, title: msg.title, running: msg.running, runState: msg.runState || 'idle', createdAt: prev ? prev.createdAt : Date.now() };
+    const item = { id: msg.sessionId, provider: msg.provider, title: msg.title, running: msg.running, runState: msg.runState || 'idle', createdAt: prev ? prev.createdAt : Date.now(), updatedAt: msg.running ? Date.now() : (prev?.updatedAt ?? prev?.createdAt ?? Date.now()) };
     if (i >= 0) list[i] = { ...prev, ...item };
     else list.unshift(item);
     if (!activeSessionId && pendingNewSession && msg.running) adoptPendingSession(msg.sessionId);

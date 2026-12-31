@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { findExecutable, readVersion } from '../bin-path';
+import { findExecutable } from '../bin-path';
 import { describeTool } from '../describe';
 import { textToHtml } from '../html';
 import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
@@ -54,13 +54,11 @@ class GeminiProvider implements AgentProvider {
   async detect(): Promise<ProviderDetect> {
     const bin = findExecutable('gemini');
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    const version = readVersion(bin, 2000);
     const loggedIn = existsSync(join(homedir(), '.gemini'));
     return {
       id: this.id,
       displayName: this.displayName,
       installed: true,
-      version,
       path: bin,
       loggedIn,
       models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'],

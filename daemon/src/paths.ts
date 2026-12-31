@@ -25,6 +25,7 @@ export const paths = {
   dreamStateFile: () => join(dataDir(), 'dream-state.json'),
   dreamLogFile: () => join(dataDir(), 'DREAM.md'),
   sessionsDb: () => join(dataDir(), 'sessions.db'),
+  providerCacheFile: () => join(dataDir(), 'provider-cache.json'),
   auditFile: () => join(dataDir(), 'audit.jsonl'),
   workspaceDir: () => ensureDir(join(dataDir(), 'workspace')),
   uploadsDir: (sid: string) => ensureDir(join(dataDir(), 'uploads', safeSessionId(sid))),

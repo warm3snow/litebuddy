@@ -124,6 +124,19 @@ describe('SessionStore run_state', () => {
     store.close();
   });
 
+  test('list orders sessions by most recent activity', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lb-store-order-'));
+    const store = new SessionStore(join(dir, 'sessions.db'));
+    const a = store.create('codebuddy', 'a');
+    await new Promise((r) => setTimeout(r, 5));
+    const b = store.create('codebuddy', 'b');
+    expect(store.list().map((s) => s.id)).toEqual([b.id, a.id]);
+    await new Promise((r) => setTimeout(r, 5));
+    store.addMessage(a.id, 'user', 'hi');
+    expect(store.list().map((s) => s.id)).toEqual([a.id, b.id]);
+    store.close();
+  });
+
   test('an old database without run_state column is discarded and recreated empty', () => {
     const dir = mkdtempSync(join(tmpdir(), 'lb-store-old-'));
     const file = join(dir, 'sessions.db');

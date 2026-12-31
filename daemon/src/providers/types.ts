@@ -51,6 +51,8 @@ export interface AgentProvider {
   binPath?(): string;
   capabilities: ProviderCapabilities;
   detect(): Promise<ProviderDetect>;
+  /** Extra async metadata (e.g. model list) probed once the CLI is known to be installed. */
+  probe?(bin: string): Promise<Partial<ProviderDetect>>;
   buildTurn(t: TurnContext): BuiltTurn;
   parseLine(line: string): AgentEvent[];
   /** Whether the running turn process accepts live steering input. */

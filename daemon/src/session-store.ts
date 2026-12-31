@@ -14,6 +14,7 @@ export interface SessionRow {
   language: string | null;
   fresh: boolean;
   createdAt: number;
+  updatedAt: number;
   runState: RunState;
 }
 
@@ -42,7 +43,8 @@ export class SessionStore {
         language TEXT,
         fresh INTEGER NOT NULL DEFAULT 0,
         run_state TEXT NOT NULL DEFAULT 'idle',
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE IF NOT EXISTS messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -68,6 +70,12 @@ export class SessionStore {
     } catch {
       /* column already exists on new databases */
     }
+    try {
+      this.db.exec('ALTER TABLE sessions ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0');
+      this.db.exec('UPDATE sessions SET updated_at = created_at WHERE updated_at = 0');
+    } catch {
+      /* column already exists on new databases */
+    }
   }
 
   /**
@@ -87,6 +95,7 @@ export class SessionStore {
   }
 
   create(provider: string, title: string): SessionRow {
+    const now = Date.now();
     const row: SessionRow = {
       id: crypto.randomUUID(),
       provider,
@@ -94,25 +103,26 @@ export class SessionStore {
       nativeSessionId: null,
       language: null,
       fresh: false,
-      createdAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
       runState: 'idle',
     };
     this.db
-      .query('INSERT INTO sessions (id, provider, title, native_session_id, language, fresh, run_state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(row.id, row.provider, row.title, row.nativeSessionId, row.language, 0, row.runState, row.createdAt);
+      .query('INSERT INTO sessions (id, provider, title, native_session_id, language, fresh, run_state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(row.id, row.provider, row.title, row.nativeSessionId, row.language, 0, row.runState, row.createdAt, row.updatedAt);
     return row;
   }
 
   get(id: string): SessionRow | null {
     const row = this.db
-      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, language, fresh, run_state AS runState, created_at AS createdAt FROM sessions WHERE id = ?')
+      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, language, fresh, run_state AS runState, created_at AS createdAt, updated_at AS updatedAt FROM sessions WHERE id = ?')
       .get(id) as (Omit<SessionRow, 'fresh'> & { fresh: number }) | null;
     return row ? { ...row, fresh: Boolean(row.fresh) } : null;
   }
 
   list(): SessionRow[] {
     const rows = this.db
-      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, language, fresh, run_state AS runState, created_at AS createdAt FROM sessions ORDER BY created_at DESC')
+      .query('SELECT id, provider, title, native_session_id AS nativeSessionId, language, fresh, run_state AS runState, created_at AS createdAt, updated_at AS updatedAt FROM sessions ORDER BY updated_at DESC, created_at DESC')
       .all() as Array<Omit<SessionRow, 'fresh'> & { fresh: number }>;
     return rows.map((row) => ({ ...row, fresh: Boolean(row.fresh) }));
   }
@@ -153,9 +163,11 @@ export class SessionStore {
 
   addMessage(sessionId: string, role: 'user' | 'assistant', content: string, trace?: RunTrace): void {
     if (!this.get(sessionId)) return;
+    const now = Date.now();
     this.db
       .query('INSERT INTO messages (session_id, role, content, trace, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(sessionId, role, content, trace ? JSON.stringify(trace) : null, Date.now());
+      .run(sessionId, role, content, trace ? JSON.stringify(trace) : null, now);
+    this.db.query('UPDATE sessions SET updated_at = ? WHERE id = ?').run(now, sessionId);
   }
 
   messages(sessionId: string): MessageRow[] {

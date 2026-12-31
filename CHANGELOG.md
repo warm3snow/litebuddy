@@ -5,6 +5,25 @@ All notable changes to litebuddy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.10] - 2026-12-31
+
+### Added
+
+- **Session list sorted by latest activity** — conversations are now ordered by most recent message/activity (newest on top) instead of creation time. Adds an idempotent `updated_at` column migration (backfilled from `created_at`) and an `updatedAt` field on `SessionSummary`.
+
+### Changed
+
+- **Faster daemon startup and Agent detection** — the daemon now prints its WebSocket/hook URLs before any CLI probing so the app connects immediately. Agent detection is split into a fast filesystem-only pass (no subprocesses) followed by an asynchronous full pass (version/login probes use async `Bun.spawn` with bounded concurrency instead of blocking `spawnSync`), and the last result is cached in `~/.litebuddy/provider-cache.json` so Agents appear instantly at startup. The npm latest-version prefetch is delayed 2.5 seconds to avoid competing with first paint.
+- **Agent picker loading state** — shows “Detecting Agents…” while the initial detection is in flight instead of briefly reporting “No ready Agents”.
+
+### Release artifacts
+
+- `litebuddy-0.1.10-macos-arm64.dmg`
+- `litebuddy-0.1.10-macos-x64.dmg`
+- `litebuddy-0.1.10-linux-x64.deb`
+- `litebuddy-0.1.10-linux-x64.AppImage`
+- `litebuddy-0.1.10-windows-x64-setup.exe`
+
 ## [0.1.9] - 2026-12-30
 
 ### Added

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RunState } from './session-store';
 
-export const VERSION = '0.1.9';
+export const VERSION = '0.1.10';
 
 export type ProviderId = string;
 export type StepCode = 'think' | 'fs' | 'web' | 'cpu' | 'brw' | 'shot' | 'sh';
@@ -110,6 +110,7 @@ export interface SessionSummary {
   running: boolean;
   runState: RunState;
   createdAt: number;
+  updatedAt: number;
 }
 
 export interface ApprovalRequest {

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { buildUserPrompt } from '../attachments';
-import { findExecutable, readVersion } from '../bin-path';
+import { findExecutable } from '../bin-path';
 import { describeTool } from '../describe';
 import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
 import type { AgentEvent, ProviderDetect, StepCode } from '../protocol';
@@ -51,9 +51,8 @@ class ClaudeProvider implements AgentProvider {
   async detect(): Promise<ProviderDetect> {
     const bin = findExecutable('claude');
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    const version = readVersion(bin, 2000);
     const loggedIn = existsSync(join(homedir(), '.claude'));
-    return { id: this.id, displayName: this.displayName, installed: true, version, path: bin, loggedIn, models: ['sonnet', 'opus', 'fable', 'haiku'] };
+    return { id: this.id, displayName: this.displayName, installed: true, path: bin, loggedIn, models: ['sonnet', 'opus', 'fable', 'haiku'] };
   }
 
   buildTurn(t: TurnContext): { cmd: string[]; env?: Record<string, string>; stdin?: string } {

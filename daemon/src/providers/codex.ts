@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findExecutable, readVersion } from '../bin-path';
+import { findExecutable } from '../bin-path';
 import { describeTool } from '../describe';
 import { textToHtml } from '../html';
 import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
@@ -57,13 +57,11 @@ class CodexProvider implements AgentProvider {
   async detect(): Promise<ProviderDetect> {
     const bin = findExecutable('codex');
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    const version = readVersion(bin, 2000);
     const loggedIn = existsSync(join(process.env.HOME ?? '', '.codex'));
     return {
       id: this.id,
       displayName: this.displayName,
       installed: true,
-      version,
       path: bin,
       loggedIn,
       models: ['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-6-astra', 'gpt-5.6-luna', 'gpt-5.3-codex', 'gpt-5.2-codex'],

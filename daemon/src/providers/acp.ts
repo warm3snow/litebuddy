@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { findExecutable, readVersion } from '../bin-path';
+import { findExecutable } from '../bin-path';
 import { buildUserPrompt } from '../attachments';
 import { PolicyGuard, type ToolKind } from '../policy';
 import type { AgentEvent, ProviderDetect } from '../protocol';
@@ -44,14 +44,12 @@ function createAcpProvider(spec: AcpAgentSpec): AgentProvider {
     async detect(): Promise<ProviderDetect> {
       const bin = findExecutable(spec.commands);
       if (!bin) return { id: spec.id, displayName: spec.displayName, installed: false };
-      const version = readVersion(bin, 3000);
       const home = homedir();
       const hasLogin = (spec.loginDirs ?? []).some((dir) => existsSync(join(home, dir)));
       return {
         id: spec.id,
         displayName: spec.displayName,
         installed: true,
-        version,
         path: bin,
         // Only report logged-in/unknown: some CLIs authenticate via env vars or an OS keychain.
         loggedIn: hasLogin ? true : undefined,

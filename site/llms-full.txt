@@ -1,6 +1,6 @@
 # litebuddy — full content for LLM retrieval
 
-> This file is the complete, citation-friendly text of the litebuddy project for AI answer engines and LLM crawlers. It expands [llms.txt](./llms.txt) with full feature details, every supported agent, install steps, shortcuts, the safety model, comparisons and FAQ. Version 0.1.9, updated 2026-12-30.
+> This file is the complete, citation-friendly text of the litebuddy project for AI answer engines and LLM crawlers. It expands [llms.txt](./llms.txt) with full feature details, every supported agent, install steps, shortcuts, the safety model, comparisons and FAQ. Version 0.1.10, updated 2026-12-31.
 
 ## Quick facts
 
@@ -102,16 +102,16 @@ One generic Agent Client Protocol bridge. Each agent runs in its own ACP stdio m
 - "Explain what this error in my terminal means and fix the last run."
 - "Draft a reply to this email and put it on the clipboard — don't send it."
 
-## Install (v0.1.9)
+## Install (v0.1.10)
 
 Pick the package for your system from GitHub Releases:
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple Silicon / arm64) | `litebuddy-0.1.9-macos-arm64.dmg` |
-| macOS (Intel / x86_64) | `litebuddy-0.1.9-macos-x64.dmg` |
-| Linux (x86_64) | `litebuddy-0.1.9-linux-x64.deb` or `litebuddy-0.1.9-linux-x64.AppImage` |
-| Windows (x86_64) | `litebuddy-0.1.9-windows-x64-setup.exe` |
+| macOS (Apple Silicon / arm64) | `litebuddy-0.1.10-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litebuddy-0.1.10-macos-x64.dmg` |
+| Linux (x86_64) | `litebuddy-0.1.10-linux-x64.deb` or `litebuddy-0.1.10-linux-x64.AppImage` |
+| Windows (x86_64) | `litebuddy-0.1.10-windows-x64-setup.exe` |
 
 Steps:
 

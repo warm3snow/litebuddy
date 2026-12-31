@@ -1,7 +1,7 @@
 import { startServer, type ServerHandle } from './server';
 import { startHookServer } from './hooks';
 import { getProvider } from './providers/registry';
-import { applyLatestVersions, detectProviders, getDetectedProviders, installProvider, prefetchLatestVersions, refreshProviderLogin } from './providers/runtime';
+import { applyLatestVersions, detectProviders, detectProvidersFast, getDetectedProviders, installProvider, loadCachedProviders, prefetchLatestVersions, refreshProviderLogin } from './providers/runtime';
 import { PolicyGuard } from './policy';
 import { ApprovalQueue } from './approvals';
 import { Notifier } from './notify';
@@ -136,7 +136,7 @@ const sessions = new SessionManager({
 });
 
 function sessionSummaries(): SessionSummary[] {
-  return sessions.list().map((s) => ({ id: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id), runState: s.runState, createdAt: s.createdAt }));
+  return sessions.list().map((s) => ({ id: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id), runState: s.runState, createdAt: s.createdAt, updatedAt: s.updatedAt }));
 }
 
 function sessionHistoryMsg(sessionId: string): ServerMsg {
@@ -157,6 +157,7 @@ function sessionHistoryMsg(sessionId: string): ServerMsg {
   return { type: 'session.messages', sessionId, messages: msgs, artifacts };
 }
 
+loadCachedProviders();
 server = startServer({
   token,
   port,
@@ -352,26 +353,33 @@ server = startServer({
   },
 });
 
-// Start WS and print the URL first (do not wait for CLI detection); provider detection runs in parallel in the background
-void detectProviders()
+// Print the connection URLs before any CLI probing so the app can connect immediately.
+process.stdout.write(`LITEBUDDY_WS=${server.url}?token=${token}\n`);
+process.stdout.write(`LITEBUDDY_HOOK=${hookServer.url}\n`);
+
+// Fast filesystem-only detection first, then async CLI version/login probes in the background
+void detectProvidersFast()
+  .then((providers) => {
+    if (providers.length) broadcast({ type: 'providers.state', providers });
+    return detectProviders(true);
+  })
   .then((providers) => broadcast({ type: 'providers.state', providers }))
   .catch(() => {});
-// Check latest runtime versions once at startup, then broadcast updated detection (cached for the process lifetime)
-void prefetchLatestVersions()
-  .then(() => {
-    const providers = applyLatestVersions();
-    if (providers.length) broadcast({ type: 'providers.state', providers });
-    else return detectProviders(true).then((list) => broadcast({ type: 'providers.state', providers: list }));
-  })
-  .catch(() => {});
+
+// Check latest runtime versions once at startup, delayed so it does not compete with first paint
+setTimeout(() => {
+  void prefetchLatestVersions()
+    .then(() => {
+      const providers = applyLatestVersions();
+      if (providers.length) broadcast({ type: 'providers.state', providers });
+      else return detectProviders(true).then((list) => broadcast({ type: 'providers.state', providers: list }));
+    })
+    .catch(() => {});
+}, 2500);
 
 // Run Dream memory consolidation at 03:00 local time daily (catches up missed decisions on startup)
 const dreamRunner = new DreamRunner({ memory, decisions, onState: (msg) => broadcast(msg) });
 dreamRunner.start();
-
-// Host process reads these two lines to get connection URLs (with token)
-process.stdout.write(`LITEBUDDY_WS=${server.url}?token=${token}\n`);
-process.stdout.write(`LITEBUDDY_HOOK=${hookServer.url}\n`);
 
 const shutdown = () => {
   dreamRunner.stop();

@@ -131,16 +131,16 @@ litebuddy 会自动检测本地智能体 CLI，在顶栏选择器中把已安装
 
 ACP 智能体通过 MCP 继承 litebuddy 的浏览器 / 电脑 / 文件工具，通过 `session/request_permission` 请求确认，切换智能体或模型时保留同一个会话。配置、权限流程、故障排查和如何接入新 ACP 智能体见[智能体指南](docs/agents.md)。
 
-## 安装 v0.1.9
+## 安装 v0.1.10
 
 从 [Releases](https://github.com/warm3snow/litebuddy/releases/latest) 选择对应系统的安装包：
 
 | 平台 | 文件 |
 | --- | --- |
-| macOS（Apple Silicon / arm64） | `litebuddy-0.1.9-macos-arm64.dmg` |
-| macOS（Intel / x86_64） | `litebuddy-0.1.9-macos-x64.dmg` |
-| Linux（x86_64） | `litebuddy-0.1.9-linux-x64.deb` 或 `litebuddy-0.1.9-linux-x64.AppImage` |
-| Windows（x86_64） | `litebuddy-0.1.9-windows-x64-setup.exe` |
+| macOS（Apple Silicon / arm64） | `litebuddy-0.1.10-macos-arm64.dmg` |
+| macOS（Intel / x86_64） | `litebuddy-0.1.10-macos-x64.dmg` |
+| Linux（x86_64） | `litebuddy-0.1.10-linux-x64.deb` 或 `litebuddy-0.1.10-linux-x64.AppImage` |
+| Windows（x86_64） | `litebuddy-0.1.10-windows-x64-setup.exe` |
 
 1. 安装对应包（macOS 上把 litebuddy 拖进「应用程序」；采用 ad-hoc 签名，首次打开若 Gatekeeper 拦截请右键 → 打开）。
 2. macOS 上在「系统设置 → 隐私与安全性」中授予 **辅助功能（Accessibility）**、**屏幕录制** 和 **通知** 权限。

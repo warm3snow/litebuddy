@@ -1,10 +1,13 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { augmentedEnv, findExecutable } from '../bin-path';
+import { augmentedEnv, findExecutable, readVersion } from '../bin-path';
+import { paths } from '../paths';
+import { readJson, writeJsonAtomic } from '../store';
 import type { ProviderDetect } from '../protocol';
 import { getProvider, listProviders } from './registry';
 import { runtimeInfoFor, type RuntimeInfo } from './runtime-info';
+import type { AgentProvider } from './types';
 
 const PROVIDER_PRIORITY: Record<string, number> = { codebuddy: 0, claude: 1, codex: 2, gemini: 3, pi: 4 };
 const latestVersionCache = new Map<string, string>();
@@ -81,16 +84,29 @@ function hasAuthFile(file: string): boolean {
   }
 }
 
-function probeLoginCommand(bin: string, args: string[], timeoutMs = 1800): string | null {
+async function probeLoginCommand(bin: string, args: string[], timeoutMs = 1800): Promise<string | null> {
   try {
-    const proc = Bun.spawnSync({
+    const proc = Bun.spawn({
       cmd: [bin, ...args],
+      stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
-      timeout: timeoutMs,
       env: augmentedEnv(),
     });
-    return `${proc.stdout.toString()}\n${proc.stderr.toString()}`;
+    const timer = setTimeout(() => {
+      try {
+        proc.kill();
+      } catch {
+        /* already exited */
+      }
+    }, timeoutMs);
+    const [out, err] = await Promise.all([
+      new Response(proc.stdout as ReadableStream<Uint8Array>).text().catch(() => ''),
+      new Response(proc.stderr as ReadableStream<Uint8Array>).text().catch(() => ''),
+      proc.exited.catch(() => 0),
+    ]);
+    clearTimeout(timer);
+    return `${out}\n${err}`;
   } catch {
     return null;
   }
@@ -124,10 +140,10 @@ export function isGeminiLoggedIn(home: string, env: Record<string, string | unde
 }
 
 /** Best-effort read of each CLI's own login state; never stores or reads credential values. */
-function detectLoginStatus(id: string, info: RuntimeInfo, bin?: string): boolean | undefined {
+async function detectLoginStatus(id: string, info: RuntimeInfo, bin?: string): Promise<boolean | undefined> {
   const home = homedir();
   if (id === 'claude' && bin) {
-    const output = probeLoginCommand(bin, ['auth', 'status']);
+    const output = await probeLoginCommand(bin, ['auth', 'status']);
     if (output) {
       try {
         const parsed = JSON.parse(output.trim()) as { loggedIn?: unknown };
@@ -142,7 +158,7 @@ function detectLoginStatus(id: string, info: RuntimeInfo, bin?: string): boolean
     return hasAuthFile(join(home, '.claude', '.credentials.json'));
   }
   if (id === 'codex' && bin) {
-    const output = probeLoginCommand(bin, ['login', 'status'], 1500);
+    const output = await probeLoginCommand(bin, ['login', 'status'], 1500);
     if (output) {
       const lower = output.toLowerCase();
       if (/not logged in|logged out|login required/.test(lower)) return false;
@@ -224,7 +240,8 @@ function normalizeVersion(raw: string | undefined): string | undefined {
   return version ? version.slice(0, 40) : undefined;
 }
 
-function enrichDetection(detection: ProviderDetect, info: RuntimeInfo): ProviderDetect {
+/** Derive fields that need no subprocess probing (description, install plan, update flags). */
+function withDerived(detection: ProviderDetect, info: RuntimeInfo): ProviderDetect {
   const latestVersion = info.npmPackage ? latestVersionCache.get(info.npmPackage) : undefined;
   const version = normalizeVersion(detection.version ?? (detection.path ? versionFromPath(detection.path) : undefined));
   const updateAvailable = Boolean(
@@ -233,11 +250,6 @@ function enrichDetection(detection: ProviderDetect, info: RuntimeInfo): Provider
   const plan = resolveInstallCommand(detection.id, info, detection);
   const loginRequired = info.loginRequired !== false;
   const { loggedIn: previousLoggedIn, ...base } = detection;
-  let loggedIn = previousLoggedIn;
-  if (detection.installed && loginRequired) {
-    const status = detectLoginStatus(detection.id, info, detection.path);
-    if (status !== undefined) loggedIn = status;
-  }
   return {
     ...base,
     description: info.description,
@@ -249,8 +261,42 @@ function enrichDetection(detection: ProviderDetect, info: RuntimeInfo): Provider
     loginRequired,
     ...(info.loginCommand ? { loginCommand: info.loginCommand } : {}),
     ...(info.loginHint ? { loginHint: info.loginHint } : {}),
-    ...(detection.installed && loginRequired && loggedIn !== undefined ? { loggedIn } : {}),
+    ...(detection.installed && loginRequired && previousLoggedIn !== undefined ? { loggedIn: previousLoggedIn } : {}),
   };
+}
+
+async function enrichDetection(detection: ProviderDetect, info: RuntimeInfo, provider: AgentProvider): Promise<ProviderDetect> {
+  let next: ProviderDetect = { ...detection };
+  if (next.installed && next.path) {
+    const version = await readVersion(next.path, 2500);
+    if (version) next.version = version;
+  }
+  const loginRequired = info.loginRequired !== false;
+  if (next.installed && loginRequired) {
+    const status = await detectLoginStatus(next.id, info, next.path);
+    if (status !== undefined) next.loggedIn = status;
+  }
+  if (next.installed && next.path && provider.probe) {
+    try {
+      next = { ...next, ...(await provider.probe(next.path)) };
+    } catch {
+      /* optional metadata failure must not hide the provider */
+    }
+  }
+  return withDerived(next, info);
+}
+
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
 }
 
 function sortProviders(list: ProviderDetect[]): ProviderDetect[] {
@@ -265,10 +311,65 @@ function sortProviders(list: ProviderDetect[]): ProviderDetect[] {
   });
 }
 
+interface CachedProviders {
+  ts: number;
+  providers: ProviderDetect[];
+}
+
 let detectionCache: ProviderDetect[] | null = null;
 let detectionPending: Promise<ProviderDetect[]> | null = null;
+let fastPending: Promise<ProviderDetect[]> | null = null;
 
-/** Detect local agent CLIs; results stay cached until an explicit install / login refresh. */
+function saveDetectionCache(list: ProviderDetect[]): void {
+  try {
+    writeJsonAtomic(paths.providerCacheFile(), { ts: Date.now(), providers: list } satisfies CachedProviders);
+  } catch {
+    /* cache write failure is non-fatal */
+  }
+}
+
+/** Load the last detection result from disk so the UI has Agents immediately at startup. */
+export function loadCachedProviders(): ProviderDetect[] {
+  if (detectionCache) return [...detectionCache];
+  const cached = readJson<CachedProviders>(paths.providerCacheFile());
+  if (cached && Array.isArray(cached.providers)) {
+    detectionCache = sortProviders(cached.providers.filter((p) => p && typeof p.id === 'string'));
+    return [...detectionCache];
+  }
+  return [];
+}
+
+/** Fast filesystem-only detection, merged with cached version/login details; never spawns a CLI. */
+export async function detectProvidersFast(): Promise<ProviderDetect[]> {
+  if (fastPending) return fastPending;
+  const previous = new Map((detectionCache ?? []).map((p) => [p.id, p]));
+  const run = (async () => {
+    const detected = await Promise.all(
+      listProviders().map(async (provider) => {
+        const base = await provider.detect();
+        const info = runtimeInfoFor(provider.id, provider.displayName);
+        const prev = previous.get(provider.id);
+        const merged: ProviderDetect = { ...base };
+        if (prev && prev.installed === base.installed && prev.path === base.path) {
+          if (!merged.version && prev.version) merged.version = prev.version;
+          if (merged.loggedIn === undefined && prev.loggedIn !== undefined) merged.loggedIn = prev.loggedIn;
+          if (!merged.models && prev.models) merged.models = prev.models;
+        }
+        return withDerived(merged, info);
+      })
+    );
+    detectionCache = sortProviders(detected);
+    return [...detectionCache];
+  })();
+  fastPending = run;
+  try {
+    return await run;
+  } finally {
+    if (fastPending === run) fastPending = null;
+  }
+}
+
+/** Full detection (CLI version/login probes) with bounded concurrency; results are cached in memory and on disk. */
 export async function detectProviders(fresh = false): Promise<ProviderDetect[]> {
   if (!fresh && detectionCache) return [...detectionCache];
   if (detectionPending) {
@@ -277,13 +378,16 @@ export async function detectProviders(fresh = false): Promise<ProviderDetect[]> 
     return detectProviders(true);
   }
   const run = (async () => {
-    const detected = await Promise.all(
-      listProviders().map(async (provider) => {
-        const base = await provider.detect();
-        return enrichDetection(base, runtimeInfoFor(provider.id, provider.displayName));
-      })
+    const bases = await Promise.all(
+      listProviders().map(async (provider) => ({ provider, detection: await provider.detect() }))
     );
+    const detected = await mapLimit(bases, 4, async ({ provider, detection }) => {
+      const info = runtimeInfoFor(provider.id, provider.displayName);
+      if (!detection.installed) return withDerived(detection, info);
+      return enrichDetection(detection, info, provider);
+    });
     detectionCache = sortProviders(detected);
+    saveDetectionCache(detectionCache);
     return [...detectionCache];
   })();
   detectionPending = run;
@@ -302,22 +406,9 @@ export function getDetectedProviders(): ProviderDetect[] {
 export function applyLatestVersions(): ProviderDetect[] {
   if (!detectionCache) return [];
   detectionCache = sortProviders(
-    detectionCache.map((detection) => {
-      const info = runtimeInfoFor(detection.id, detection.displayName);
-      const latestVersion = info.npmPackage ? latestVersionCache.get(info.npmPackage) : undefined;
-      const updateAvailable = Boolean(
-        detection.installed && latestVersion && detection.version && compareVersions(latestVersion, detection.version) > 0
-      );
-      const plan = resolveInstallCommand(detection.id, info, detection);
-      return {
-        ...detection,
-        ...(latestVersion ? { latestVersion } : {}),
-        updateAvailable,
-        canUpdate: Boolean(updateAvailable && plan),
-        canDownload: Boolean(!detection.installed && plan),
-      };
-    })
+    detectionCache.map((detection) => withDerived(detection, runtimeInfoFor(detection.id, detection.displayName)))
   );
+  saveDetectionCache(detectionCache);
   return [...detectionCache];
 }
 
@@ -329,7 +420,7 @@ export async function refreshProviderLogin(id: string): Promise<ProviderDetect |
   if (!current) return null;
   const info = runtimeInfoFor(id, provider.displayName);
   const loginRequired = info.loginRequired !== false;
-  const status = current.installed && loginRequired ? detectLoginStatus(id, info, current.path) : undefined;
+  const status = current.installed && loginRequired ? await detectLoginStatus(id, info, current.path) : undefined;
   const nextLoggedIn = status !== undefined ? status : current.loggedIn;
   const { loggedIn: _previousLoggedIn, ...base } = current;
   const updated: ProviderDetect = {
@@ -337,7 +428,10 @@ export async function refreshProviderLogin(id: string): Promise<ProviderDetect |
     loginRequired,
     ...(current.installed && loginRequired && nextLoggedIn !== undefined ? { loggedIn: nextLoggedIn } : {}),
   };
-  if (detectionCache) detectionCache = detectionCache.map((p) => (p.id === id ? updated : p));
+  if (detectionCache) {
+    detectionCache = detectionCache.map((p) => (p.id === id ? updated : p));
+    saveDetectionCache(detectionCache);
+  }
   return updated;
 }
 

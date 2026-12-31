@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { buildUserPrompt } from '../attachments';
-import { augmentedEnv, findExecutable, readVersion } from '../bin-path';
+import { augmentedEnv, findExecutable } from '../bin-path';
 import { describeTool } from '../describe';
 import { textToHtml } from '../html';
 import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
@@ -62,18 +62,30 @@ function piSessionId(id: string): string {
   return clean || 'lb-session';
 }
 
-function readModels(bin: string): string[] | undefined {
+async function readModels(bin: string): Promise<string[] | undefined> {
   try {
-    const proc = Bun.spawnSync({
+    const proc = Bun.spawn({
       cmd: [bin, '--list-models'],
+      stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
-      timeout: 3000,
       env: augmentedEnv(),
     });
-    if (proc.exitCode !== 0) return undefined;
+    const timer = setTimeout(() => {
+      try {
+        proc.kill();
+      } catch {
+        /* already exited */
+      }
+    }, 3000);
+    const [out, exitCode] = await Promise.all([
+      new Response(proc.stdout as ReadableStream<Uint8Array>).text().catch(() => ''),
+      proc.exited.catch(() => -1),
+    ]);
+    clearTimeout(timer);
+    if (exitCode !== 0) return undefined;
     const models: string[] = [];
-    for (const line of proc.stdout.toString().split('\n')) {
+    for (const line of out.split('\n')) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith('provider')) continue;
       const [provider, model] = trimmed.split(/\s+/);
@@ -111,18 +123,19 @@ class PiProvider implements AgentProvider {
   async detect(): Promise<ProviderDetect> {
     const bin = findExecutable('pi');
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    const version = readVersion(bin, 2000);
     const loggedIn = existsSync(join(homedir(), '.pi', 'agent', 'auth.json'));
-    const models = readModels(bin);
     return {
       id: this.id,
       displayName: this.displayName,
       installed: true,
-      version,
       path: bin,
       ...(loggedIn ? { loggedIn: true } : {}),
-      ...(models?.length ? { models } : {}),
     };
+  }
+
+  async probe(bin: string): Promise<Partial<ProviderDetect>> {
+    const models = await readModels(bin);
+    return models?.length ? { models } : {};
   }
 
   buildTurn(t: TurnContext): { cmd: string[]; env?: Record<string, string>; stdin?: string; keepStdinOpen?: boolean; sessionId?: string } {

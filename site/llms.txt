@@ -15,7 +15,7 @@ litebuddy has no sign-up, no subscription, no vendor-hosted cloud VM and no prop
 - **Safety model:** routine actions auto-allow, hard rules silently deny, high-risk actions ask for confirmation in an in-chat card; every decision is written to `~/.litebuddy/audit.jsonl`.
 - **macOS-only features:** native app control through the Accessibility tree and screen capture. The panel, files, browser use and agent CLI tools work on Linux and Windows too.
 - **License:** MIT.
-- **Current version:** 0.1.9.
+- **Current version:** 0.1.10.
 
 ## Primary links
 

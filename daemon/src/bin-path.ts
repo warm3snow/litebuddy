@@ -80,18 +80,29 @@ export function findExecutable(
   return null;
 }
 
-/** Run `--version` with the augmented PATH so `#!/usr/bin/env node` scripts can find node */
-export function readVersion(bin: string, timeoutMs = 5000): string | undefined {
+/** Run `--version` asynchronously with the augmented PATH so `#!/usr/bin/env node` scripts can find node */
+export async function readVersion(bin: string, timeoutMs = 5000): Promise<string | undefined> {
   try {
-    const proc = Bun.spawnSync({
+    const proc = Bun.spawn({
       cmd: [bin, '--version'],
+      stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
-      timeout: timeoutMs,
       env: augmentedEnv(),
     });
-    const out = proc.stdout.toString().trim();
-    return out.split('\n')[0] || undefined;
+    const timer = setTimeout(() => {
+      try {
+        proc.kill();
+      } catch {
+        /* already exited */
+      }
+    }, timeoutMs);
+    const [out] = await Promise.all([
+      new Response(proc.stdout as ReadableStream<Uint8Array>).text().catch(() => ''),
+      proc.exited.catch(() => 0),
+    ]);
+    clearTimeout(timer);
+    return out.trim().split('\n')[0] || undefined;
   } catch {
     return undefined;
   }

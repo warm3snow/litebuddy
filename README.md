@@ -131,16 +131,16 @@ litebuddy auto-detects local agent CLIs, lists installed/ready agents first in t
 
 ACP agents inherit litebuddy's browser/computer/file tools through MCP, ask for confirmation through `session/request_permission`, and keep the same conversation when you switch agent or model. See the [agent guide](docs/agents.md) for setup, permission flow, troubleshooting, and how to add another ACP spec.
 
-## Install (v0.1.9)
+## Install (v0.1.10)
 
 Pick the package for your system from [Releases](https://github.com/warm3snow/litebuddy/releases/latest):
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple Silicon / arm64) | `litebuddy-0.1.9-macos-arm64.dmg` |
-| macOS (Intel / x86_64) | `litebuddy-0.1.9-macos-x64.dmg` |
-| Linux (x86_64) | `litebuddy-0.1.9-linux-x64.deb` or `litebuddy-0.1.9-linux-x64.AppImage` |
-| Windows (x86_64) | `litebuddy-0.1.9-windows-x64-setup.exe` |
+| macOS (Apple Silicon / arm64) | `litebuddy-0.1.10-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litebuddy-0.1.10-macos-x64.dmg` |
+| Linux (x86_64) | `litebuddy-0.1.10-linux-x64.deb` or `litebuddy-0.1.10-linux-x64.AppImage` |
+| Windows (x86_64) | `litebuddy-0.1.10-windows-x64-setup.exe` |
 
 1. Install the package (on macOS, drag litebuddy into Applications; ad-hoc signed, so right-click → Open the first time if Gatekeeper asks).
 2. On macOS, grant **Accessibility**, **Screen Recording**, and **Notifications** in System Settings → Privacy & Security.

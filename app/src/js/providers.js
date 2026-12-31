@@ -78,6 +78,10 @@ export function initProviders({ onSelect, onSelectModel, getModel, onInstall, on
   }
 
   function renderAgents() {
+    if (!providers.length) {
+      pop.innerHTML = '<div class="ap-label">Agent</div><div class="pv-empty">Detecting Agents…</div>';
+      return;
+    }
     const installed = providers.filter((p) => p.installed);
     const readyList = providers.filter(isReady);
     const footer = `<button class="pv-manage" type="button" data-view="runtimes">

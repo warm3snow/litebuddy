@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { buildUserPrompt } from '../attachments';
-import { findExecutable, readVersion } from '../bin-path';
+import { findExecutable } from '../bin-path';
 import { describeTool } from '../describe';
 import { textToHtml } from '../html';
 import { PolicyGuard, stripMcp, type ToolKind } from '../policy';
@@ -73,14 +73,11 @@ class CodeBuddyProvider implements AgentProvider {
   async detect(): Promise<ProviderDetect> {
     const bin = findExecutable(['codebuddy', 'cbc']);
     if (!bin) return { id: this.id, displayName: this.displayName, installed: false };
-    const raw = readVersion(bin, 2000);
-    const version = raw ? raw.replace(/^.*?(\d+\.\d+\.\d+.*)$/, '$1') || raw : undefined;
     const loggedIn = existsSync(join(homedir(), '.codebuddy'));
     return {
       id: this.id,
       displayName: this.displayName,
       installed: true,
-      version,
       path: bin,
       loggedIn,
       models: [
