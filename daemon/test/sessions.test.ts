@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
@@ -41,6 +41,12 @@ function makeFakeProvider(turns: TurnContext[], script: string, id = 'fake'): Ag
     encodeHookDecision: (d, r) => codebuddyProvider.encodeHookDecision(d, r),
   };
 }
+
+const prevHome = process.env.LITEBUDDY_HOME;
+afterEach(() => {
+  if (prevHome === undefined) delete process.env.LITEBUDDY_HOME;
+  else process.env.LITEBUDDY_HOME = prevHome;
+});
 
 function setup(
   script = OK_SCRIPT,
