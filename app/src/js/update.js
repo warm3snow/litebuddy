@@ -1,4 +1,4 @@
-const CHECK_TITLE = 'Check for updates';
+import { t } from './locale.js';
 
 function errorMessage(err) {
   if (err && typeof err === 'object' && 'message' in err) return String(err.message || '');
@@ -42,21 +42,21 @@ export function initUpdate({ send, toast }) {
     let text = '';
     let showProgress = false;
     let busy = false;
-    let title = CHECK_TITLE;
+    let title = t('update.check');
 
     if (phase === 'checking') {
       busy = true;
-      title = 'Checking for updates…';
+      title = t('update.checking');
     } else if (phase === 'downloading') {
       showProgress = true;
       busy = true;
-      text = state.total ? `Downloading ${latest} · ${percent}%` : `Downloading ${latest}…`;
-      title = `Downloading LiteBuddy ${latest}`;
+      text = state.total ? t('update.downloading', { version: latest, percent }) : t('update.downloadingNoTotal', { version: latest });
+      title = t('update.downloadingTitle', { version: latest });
     } else if (phase === 'installing') {
       showProgress = true;
       busy = true;
-      text = restarting ? `Restarting ${latest}…` : `Installing ${latest}…`;
-      title = `Installing LiteBuddy ${latest}`;
+      text = restarting ? t('update.restarting', { version: latest }) : t('update.installing', { version: latest });
+      title = t('update.installingTitle', { version: latest });
     }
 
     statusEl.hidden = !text;
@@ -78,18 +78,18 @@ export function initUpdate({ send, toast }) {
     installToast = null;
     state = { ...state, status: 'error', error: message };
     render();
-    showToast({ kind: 'error', title: 'Update failed', body: message, autoDismiss: 12000 });
+    showToast({ kind: 'error', title: t('update.failed'), body: message, autoDismiss: 12000 });
   }
 
   async function startInstall() {
     if (installing) return;
     if (!state.assetPath || !state.latestVersion) {
-      failInstall('Downloaded update package is missing');
+      failInstall(t('update.missingPackage'));
       return;
     }
     const tauri = window.__TAURI__;
     if (!tauri?.core?.invoke) {
-      failInstall('Automatic install is only available in the LiteBuddy desktop app');
+      failInstall(t('update.desktopOnly'));
       return;
     }
     const label = versionLabel(state.latestVersion);
@@ -98,8 +98,8 @@ export function initUpdate({ send, toast }) {
     render();
     installToast = showToast({
       kind: 'info',
-      title: `Installing LiteBuddy ${label}`,
-      body: 'LiteBuddy will restart automatically when installation finishes.',
+      title: t('update.installingTitle', { version: label }),
+      body: t('update.willRestart'),
       autoDismiss: 0,
     });
     try {
@@ -107,7 +107,7 @@ export function initUpdate({ send, toast }) {
       restarting = true;
       render();
     } catch (err) {
-      failInstall(errorMessage(err) || 'Installation failed');
+      failInstall(errorMessage(err) || t('update.installFailed'));
     }
   }
 
@@ -124,25 +124,25 @@ export function initUpdate({ send, toast }) {
       return;
     }
     if (next.status === 'up_to_date' && prevStatus !== 'up_to_date') {
-      const label = next.currentVersion ? `v${next.currentVersion}` : 'the latest version';
+      const label = next.currentVersion ? `v${next.currentVersion}` : t('update.latestVersion');
       showToast({
         kind: 'info',
-        title: 'LiteBuddy is up to date',
-        body: `You are already on ${label}.`,
+        title: t('update.upToDate'),
+        body: t('update.alreadyOn', { version: label }),
         autoDismiss: 5000,
       });
     } else if (next.status === 'downloading' && prevStatus !== 'downloading') {
       showToast({
         kind: 'info',
-        title: 'Update available',
-        body: `Downloading LiteBuddy ${versionLabel(next.latestVersion)}…`,
+        title: t('update.available'),
+        body: t('update.downloadingToast', { version: versionLabel(next.latestVersion) }),
         autoDismiss: 4000,
       });
     } else if (next.status === 'error' && (prevStatus !== 'error' || prevError !== next.error)) {
       showToast({
         kind: 'error',
-        title: 'Update failed',
-        body: next.error || 'Could not check for updates.',
+        title: t('update.failed'),
+        body: next.error || t('update.checkFailed'),
         autoDismiss: 12000,
       });
     }
@@ -157,5 +157,5 @@ export function initUpdate({ send, toast }) {
   });
 
   render();
-  return { handleState };
+  return { handleState, refresh: render };
 }

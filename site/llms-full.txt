@@ -1,6 +1,6 @@
 # litebuddy — full content for LLM retrieval
 
-> This file is the complete, citation-friendly text of the litebuddy project for AI answer engines and LLM crawlers. It expands [llms.txt](./llms.txt) with full feature details, every supported agent, install steps, shortcuts, the safety model, comparisons and FAQ. Version 0.1.10, updated 2026-12-31.
+> This file is the complete, citation-friendly text of the litebuddy project for AI answer engines and LLM crawlers. It expands [llms.txt](./llms.txt) with full feature details, every supported agent, install steps, shortcuts, the safety model, comparisons and FAQ. Version 1.0.0, updated 2026-12-31.
 
 ## Quick facts
 
@@ -102,16 +102,16 @@ One generic Agent Client Protocol bridge. Each agent runs in its own ACP stdio m
 - "Explain what this error in my terminal means and fix the last run."
 - "Draft a reply to this email and put it on the clipboard — don't send it."
 
-## Install (v0.1.10)
+## Install
 
 Pick the package for your system from GitHub Releases:
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple Silicon / arm64) | `litebuddy-0.1.10-macos-arm64.dmg` |
-| macOS (Intel / x86_64) | `litebuddy-0.1.10-macos-x64.dmg` |
-| Linux (x86_64) | `litebuddy-0.1.10-linux-x64.deb` or `litebuddy-0.1.10-linux-x64.AppImage` |
-| Windows (x86_64) | `litebuddy-0.1.10-windows-x64-setup.exe` |
+| macOS (Apple Silicon / arm64) | `litebuddy-1.0.0-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litebuddy-1.0.0-macos-x64.dmg` |
+| Linux (x86_64) | `litebuddy-1.0.0-linux-x64.deb` or `litebuddy-1.0.0-linux-x64.AppImage` |
+| Windows (x86_64) | `litebuddy-1.0.0-windows-x64-setup.exe` |
 
 Steps:
 
@@ -139,7 +139,7 @@ All global shortcuts are rebindable from the top-bar keyboard menu.
 - **Silent deny:** `sudo`, `rm -rf /`, `curl | sh`, writes to system directories / `~/.ssh` / agent config, non-http(s) URLs.
 - **Confirm in-chat:** deleting or overwriting files outside `~/.litebuddy`, package installs/uninstalls, `kill` / `launchctl` / `chmod` / `chown` / `git reset --hard`, System Settings / Terminal / Keychain, payment / delete / publish actions in the browser. Auto-denies after 10 minutes.
 - **Storage:** all state lives in `~/.litebuddy` — `workspace/`, `uploads/`, `outputs/`, `sessions.db`, `SOUL.md`, `MEMORY.md`, `decisions.jsonl`, `audit.jsonl`.
-- **Privacy:** no sign-up, no vendor cloud VM, no vendor agent SDK. The only network calls are the ones your chosen agent CLI makes.
+- **Privacy:** no sign-up, no vendor cloud VM, no vendor agent SDK. litebuddy itself only contacts GitHub Releases when you click update and npm for agent version metadata; everything else is your chosen agent CLI.
 - **Audit:** every allow / deny / confirm decision is written to `~/.litebuddy/audit.jsonl`.
 
 ## How litebuddy compares
@@ -174,7 +174,7 @@ Yes. litebuddy is MIT licensed and free to download, use, fork and modify. There
 
 ### Does litebuddy require an account or cloud VM?
 
-No. litebuddy has no sign-up and does not provision a vendor-hosted cloud computer. Its state, attachments, generated files, memory and audit log stay in `~/.litebuddy` on your own machine. The only network calls are the ones your chosen agent CLI makes.
+No. litebuddy has no sign-up and does not provision a vendor-hosted cloud computer. Its state, attachments, generated files, memory and audit log stay in `~/.litebuddy` on your own machine. litebuddy itself only contacts GitHub Releases when you click update and npm for agent version metadata; everything else is your chosen agent CLI.
 
 ### Which AI agents does litebuddy support?
 

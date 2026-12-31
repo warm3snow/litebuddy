@@ -18,12 +18,12 @@ jobs:
             target: x86_64-apple-darwin
             bun_target: bun-darwin-x64
             swift_target: x86_64-apple-macosx13.0
-            asset: litebuddy-0.1.10-macos-x64.dmg
+            asset: litebuddy-1.0.0-macos-x64.dmg
           - runner: macos-15-intel
             target: aarch64-apple-darwin
             bun_target: bun-darwin-arm64
             swift_target: arm64-apple-macosx13.0
-            asset: litebuddy-0.1.10-macos-arm64.dmg
+            asset: litebuddy-1.0.0-macos-arm64.dmg
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -109,9 +109,9 @@ jobs:
         run: |
           mkdir -p release
           cp "$(find app/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | head -1)" \
-            release/litebuddy-0.1.10-linux-x64.deb
+            release/litebuddy-1.0.0-linux-x64.deb
           cp "$(find app/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | head -1)" \
-            release/litebuddy-0.1.10-linux-x64.AppImage
+            release/litebuddy-1.0.0-linux-x64.AppImage
           ls -lh release
       - uses: actions/upload-artifact@v4
         with:
@@ -145,7 +145,7 @@ jobs:
         run: |
           mkdir -p release
           cp "$(find app/src-tauri/target/release/bundle/nsis -maxdepth 1 -type f -name '*-setup.exe' | head -1)" \
-            release/litebuddy-0.1.10-windows-x64-setup.exe
+            release/litebuddy-1.0.0-windows-x64-setup.exe
           ls -lh release
       - uses: actions/upload-artifact@v4
         with:

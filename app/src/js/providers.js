@@ -1,4 +1,5 @@
 import { esc } from './render.js';
+import { t } from './locale.js';
 
 function isReady(p) {
   return Boolean(p && p.installed && (p.loginRequired === false || p.loggedIn === true));
@@ -43,8 +44,19 @@ export function initProviders({ onSelect, onSelectModel, getModel, onInstall, on
   function renderHeader() {
     const cur = providers.find((p) => p.id === selected);
     const model = modelOf(selected);
-    if (label) label.textContent = selected ? `${selected} · ${model ? shortModel(model) : 'default'}` : 'Detecting Agent…';
-    if (chip) chip.title = selected ? `Agent: ${cur?.displayName || selected} · Model: ${model || 'Agent default'}` : 'Detecting available Agents';
+    if (label) {
+      label.textContent = selected
+        ? `${selected} · ${model ? shortModel(model) : t('providers.default')}`
+        : t('providers.detecting');
+    }
+    if (chip) {
+      chip.title = selected
+        ? t('providers.agentTitle', {
+            name: cur?.displayName || selected,
+            model: model || t('providers.agentDefault'),
+          })
+        : t('providers.detectingAvailable');
+    }
     if (dot) dot.classList.toggle('off', cur ? !isReady(cur) : false);
   }
 
@@ -54,16 +66,18 @@ export function initProviders({ onSelect, onSelectModel, getModel, onInstall, on
     const models = Array.isArray(p?.models) ? p.models : [];
     pop.innerHTML = `
       <div class="pv-head">
-        <button class="pv-back" type="button" title="Back to Agent list" data-view="agents">‹</button>
+        <button class="pv-back" type="button" title="${esc(t('providers.backToAgents'))}" data-view="agents">‹</button>
         <div>
-          <div class="pv-head-title">Select model</div>
-          <div class="pv-head-sub">${esc(p?.displayName || p?.id || '')} · defaults to Agent setting</div>
+          <div class="pv-head-title">${esc(t('providers.selectModel'))}</div>
+          <div class="pv-head-sub">${esc(t('providers.defaultsToAgent', { name: p?.displayName || p?.id || '' }))}</div>
         </div>
       </div>
-      <div class="ap-label">Model</div>
+      <div class="ap-label">${esc(t('providers.model'))}</div>
       <button class="pv-item pv-model ${!curModel ? 'on' : ''}" type="button" data-model="" role="menuitemradio">
         <span class="pv-dot ${isReady(p) ? '' : 'off'}"></span>
-        <span><span class="pv-name">Default (follow Agent settings)</span><br><span class="pv-meta">No model flag; let ${esc(p?.id || 'Agent')} choose its default</span></span>
+        <span><span class="pv-name">${esc(t('providers.defaultFollow'))}</span><br><span class="pv-meta">${esc(
+          t('providers.noModelFlag', { id: p?.id || t('providers.agent') })
+        )}</span></span>
         <span class="pv-right">${!curModel ? '✓' : ''}</span>
       </button>
       ${models
@@ -74,29 +88,29 @@ export function initProviders({ onSelect, onSelectModel, getModel, onInstall, on
           </button>`
         )
         .join('')}
-      ${models.length ? '' : '<div class="pv-empty">This Agent provides no model list; use the default.</div>'}`;
+      ${models.length ? '' : `<div class="pv-empty">${esc(t('providers.noModelList'))}</div>`}`;
   }
 
   function renderAgents() {
     if (!providers.length) {
-      pop.innerHTML = '<div class="ap-label">Agent</div><div class="pv-empty">Detecting Agents…</div>';
+      pop.innerHTML = `<div class="ap-label">${esc(t('providers.agent'))}</div><div class="pv-empty">${esc(t('providers.detectingAgents'))}</div>`;
       return;
     }
     const installed = providers.filter((p) => p.installed);
     const readyList = providers.filter(isReady);
     const footer = `<button class="pv-manage" type="button" data-view="runtimes">
-      <span>More agents</span>
-      <span class="pv-manage-meta">${installed.length}/${providers.length} installed</span>
+      <span>${esc(t('providers.moreAgents'))}</span>
+      <span class="pv-manage-meta">${esc(t('providers.installedOf', { installed: installed.length, total: providers.length }))}</span>
     </button>`;
     if (!readyList.length) {
-      pop.innerHTML = `<div class="ap-label">Agent</div><div class="pv-empty">No ready Agents. Open More agents to install or sign in.</div>${footer}`;
+      pop.innerHTML = `<div class="ap-label">${esc(t('providers.agent'))}</div><div class="pv-empty">${esc(t('providers.noReady'))}</div>${footer}`;
       return;
     }
     pop.innerHTML =
-      '<div class="ap-label">Agent · ready</div>' +
+      `<div class="ap-label">${esc(t('providers.agentReady'))}</div>` +
       sortProviders(readyList)
         .map((p) => {
-          const meta = p.version ? `v${p.version}` : 'Ready';
+          const meta = p.version ? `v${p.version}` : t('providers.ready');
           return `<button class="pv-item ${p.id === selected ? 'on' : ''}" type="button" data-id="${esc(p.id)}" role="menuitemradio">
             <span class="pv-dot"></span>
             <span><span class="pv-name">${esc(p.displayName || p.id)}</span><br><span class="pv-meta">${esc(meta)}</span></span>
@@ -115,39 +129,41 @@ export function initProviders({ onSelect, onSelectModel, getModel, onInstall, on
     const tags = [];
     tags.push(
       `<span class="pv-tag ${p.installed ? 'ok' : 'muted'}"><i class="pv-dot ${p.installed ? '' : 'off'}"></i>${
-        p.installed ? 'Installed' : 'Not installed'
+        p.installed ? t('providers.installed') : t('providers.notInstalled')
       }</span>`
     );
     if (p.installed && p.version) tags.push(`<span class="pv-tag mono">v${esc(p.version)}</span>`);
-    if (p.installed && loginRequired && p.loggedIn === true) tags.push('<span class="pv-tag ok">Signed in</span>');
-    if (p.installed && loginRequired && p.loggedIn === false) tags.push('<span class="pv-tag warn">Sign in required</span>');
+    if (p.installed && loginRequired && p.loggedIn === true) tags.push(`<span class="pv-tag ok">${esc(t('providers.signedIn'))}</span>`);
+    if (p.installed && loginRequired && p.loggedIn === false) tags.push(`<span class="pv-tag warn">${esc(t('providers.signInRequired'))}</span>`);
 
     let actions = '';
     if (showSignIn) {
       if (loginOpened.has(p.id)) {
         actions += `<button class="pv-btn" type="button" data-act="recheck" data-id="${esc(p.id)}" title="${esc(
           p.loginHint || p.loginCommand
-        )}"${loginBusy ? ' disabled' : ''}>${loginBusy ? 'Checking…' : 'Recheck'}</button>`;
+        )}"${loginBusy ? ' disabled' : ''}>${esc(loginBusy ? t('providers.checking') : t('providers.recheck'))}</button>`;
       } else {
         actions += `<button class="pv-btn primary" type="button" data-act="login" data-id="${esc(p.id)}" title="${esc(
           p.loginHint || p.loginCommand
-        )}">Sign in</button>`;
+        )}">${esc(t('providers.signIn'))}</button>`;
       }
     }
     if (busy) {
-      actions += `<span class="pv-btn busy">${p.installed ? 'Updating…' : 'Installing…'}</span>`;
+      actions += `<span class="pv-btn busy">${esc(p.installed ? t('providers.updating') : t('providers.installing'))}</span>`;
     } else if (p.installed && p.updateAvailable && p.canUpdate) {
-      actions += `<button class="pv-btn update" type="button" data-act="install" data-id="${esc(p.id)}" title="Update ${esc(
-        p.displayName
-      )} to v${esc(p.latestVersion || '')}">→ v${esc(p.latestVersion || '')}</button>`;
+      actions += `<button class="pv-btn update" type="button" data-act="install" data-id="${esc(p.id)}" title="${esc(
+        t('providers.updateTitle', { name: p.displayName, version: p.latestVersion || '' })
+      )}">→ v${esc(p.latestVersion || '')}</button>`;
     } else if (!p.installed && p.canDownload) {
-      actions += `<button class="pv-btn download" type="button" data-act="install" data-id="${esc(p.id)}" title="Download and install ${esc(
-        p.displayName
-      )}">${p.latestVersion ? `Download v${esc(p.latestVersion)}` : 'Download'}</button>`;
+      actions += `<button class="pv-btn download" type="button" data-act="install" data-id="${esc(p.id)}" title="${esc(
+        t('providers.downloadInstall', { name: p.displayName })
+      )}">${p.latestVersion ? esc(t('providers.downloadVersion', { version: p.latestVersion })) : esc(t('providers.download'))}</button>`;
     }
 
     const desc = p.description ? `<div class="pv-runtime-desc">${esc(p.description)}</div>` : '';
-    const loginLine = showSignIn ? `<div class="pv-runtime-login">Official sign-in: <code>${esc(p.loginCommand)}</code></div>` : '';
+    const loginLine = showSignIn
+      ? `<div class="pv-runtime-login">${t('providers.officialSignIn', { command: `<code>${esc(p.loginCommand)}</code>` })}</div>`
+      : '';
     return `<div class="pv-runtime" data-id="${esc(p.id)}">
       <div class="pv-runtime-main">
         <div class="pv-runtime-title"><span class="pv-name">${esc(p.displayName)}</span>${tags.join('')}</div>
@@ -162,10 +178,10 @@ export function initProviders({ onSelect, onSelectModel, getModel, onInstall, on
     const installedCount = providers.filter((p) => p.installed).length;
     pop.innerHTML = `
       <div class="pv-head">
-        <button class="pv-back" type="button" title="Back to Agents" data-view="agents">‹</button>
+        <button class="pv-back" type="button" title="${esc(t('providers.backToAgentsTitle'))}" data-view="agents">‹</button>
         <div>
-          <div class="pv-head-title">More agents</div>
-          <div class="pv-head-sub">${installedCount} of ${providers.length} installed · sign in with each CLI's official command</div>
+          <div class="pv-head-title">${esc(t('providers.moreAgentsTitle'))}</div>
+          <div class="pv-head-sub">${esc(t('providers.moreAgentsSub', { installed: installedCount, total: providers.length }))}</div>
         </div>
       </div>
       ${error ? `<div class="pv-note err">${esc(error)}</div>` : ''}
@@ -199,9 +215,9 @@ export function initProviders({ onSelect, onSelectModel, getModel, onInstall, on
       await onInstall?.(id);
       const updated = providers.find((x) => x.id === id);
       if (updated) {
-        notice = `${updated.displayName} ${wasInstalled ? 'updated' : 'installed'}${
-          updated.version ? ` · v${updated.version}` : ''
-        }.`;
+        const state = t(wasInstalled ? 'providers.updatedWord' : 'providers.installedWord');
+        const version = updated.version ? ` · v${updated.version}` : '';
+        notice = t('providers.installNotice', { name: updated.displayName, state, version });
       }
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
@@ -222,7 +238,7 @@ export function initProviders({ onSelect, onSelectModel, getModel, onInstall, on
       notice =
         typeof message === 'string' && message
           ? message
-          : `Opened Terminal for ${p.displayName} sign-in. Complete it there, then click Recheck.`;
+          : t('chat.providerLoginOpened', { name: p.displayName });
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     }
@@ -239,7 +255,9 @@ export function initProviders({ onSelect, onSelectModel, getModel, onInstall, on
     try {
       await onRefreshLogin?.(id);
       const updated = providers.find((x) => x.id === id);
-      notice = updated?.loggedIn ? `${p.displayName} signed in.` : `${p.displayName} is not signed in yet.`;
+      notice = updated?.loggedIn
+        ? t('providers.signedInNotice', { name: p.displayName })
+        : t('providers.notSignedIn', { name: p.displayName });
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     } finally {
@@ -318,6 +336,9 @@ export function initProviders({ onSelect, onSelectModel, getModel, onInstall, on
     },
     setSelected(id) {
       selected = id;
+      render();
+    },
+    refresh() {
       render();
     },
     get selected() {

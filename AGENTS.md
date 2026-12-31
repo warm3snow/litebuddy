@@ -10,6 +10,7 @@ Instructions for coding agents working on litebuddy.
 - Desktop form factor is **Tauri 2 + Rust shell + local Bun/TypeScript daemon sidecar + Swift macOS helper**. Do not turn it into a browser web app.
 - All state lives in `~/.litebuddy` (`workspace/`, `uploads/`, `outputs/`, `updates/`, `sessions.db`, `SOUL.md`, `MEMORY.md`, `decisions.jsonl`, `audit.jsonl`, `traces/`). Copy user files into uploads/outputs instead of mutating originals.
 - Safety model is **implicit policy, no permission UI**: routine actions auto-allow, hard rules silently deny, high-risk actions ask via an in-chat confirmation card (auto-deny after timeout). Never loosen policy, path confinement, or the approval checks; log every decision to `audit.jsonl`.
+- UI and landing site support English (default) and Simplified Chinese through the shared generic i18n core (`app/src/js/i18n.js`, `site/i18n.js`) with dictionaries in `locales/en.js` and `locales/zh.js`; new UI strings need both locales, and the `language` config field persists the choice.
 - Memory is Orca-style: `SOUL.md` free-text principles, `MEMORY.md` dated one-line facts (newest first). No `DECISIONS.md`, no legacy-format migration; `MEMORY.md` is not shown in the UI.
 - Trajectory recording (`/trace`) is off by default; it exists to distill training data and exports with litebuddy's system prompt and normalized tool names.
 - Do not hardcode a Demo/mock Agent as a verification substitute for real behavior. Browser-side e2e may use the mock daemon, but runtime/provider checks need a real installed CLI (e.g. `codebuddy`).
@@ -37,7 +38,7 @@ Instructions for coding agents working on litebuddy.
 - `helper/` — Swift macOS helper (`Sources/AX.swift`, `Capture.swift`, `Input.swift`, `main.swift`); `build.sh` compiles it.
 - `scripts/` — `build.sh` (helper + daemon sidecar + Tauri app + DMG), `dev-server.ts`, `e2e.mjs` (Playwright against mock daemon), `mock-daemon.ts`, `export-trajectories.ts`, screenshot/OG capture scripts.
 - `site/` — GitHub Pages website, screenshots, `llms.txt`, `llms-full.txt`, `sitemap.xml`, `robots.txt` (deployed by `.github/workflows/pages.yml`).
-- `docs/agents.md` — agent guide (native providers, ACP agents, permissions, adding an ACP spec, troubleshooting).
+- `docs/` — `agents.md` (agent guide), `security.md` (threat model, audit, data removal), `protocol.md` (WebSocket + hook routes), `development.md` (architecture, migrations, conventions, terminology), `releasing.md`, `comparison.md`. Root: `SECURITY.md`, `CONTRIBUTING.md`.
 - Root docs: `README.md`, `README.zh-CN.md`, `CHANGELOG.md`, `LICENSE`. Keep `site/llms.txt` / `site/llms-full.txt` and both READMEs in sync when behavior or versions change.
 
 ## Commands (run from repo root)
@@ -45,6 +46,8 @@ Instructions for coding agents working on litebuddy.
 - `bun install` — root dev dependency (Playwright for e2e).
 - `(cd daemon && bun install)` — daemon deps.
 - `bun run test:daemon` — daemon tests (`cd daemon && bun test`).
+- `bun run test:app` — frontend unit tests (`app/test`).
+- `bun run check:versions` — version consistency across code/docs/site/CI.
 - `cd daemon && bunx tsc --noEmit` — daemon typecheck (the frontend is plain JS with no typecheck step).
 - `bun run dev:daemon` — run daemon from TypeScript source (`daemon/src/main.ts`).
 - `bun run dev:web` — static frontend against `scripts/mock-daemon.ts` via `scripts/dev-server.ts`.
@@ -72,10 +75,9 @@ Instructions for coding agents working on litebuddy.
 
 ## Release checklist (SemVer, e.g. `0.1.9`)
 
-- Update versions in: root `package.json`, `daemon/package.json`, `app/package.json`, `app/src-tauri/tauri.conf.json`, `app/src-tauri/Cargo.toml` (lockfile updates on build), `daemon/src/protocol.ts` (`VERSION`), and `daemon/src/mcp-server.ts` (`serverInfo.version`).
-- Update hardcoded asset names/version text in `scripts/build.sh` (DMG name) and `.github/workflows/release.yml` (asset names).
+- Bump all version strings with `bun run scripts/release.ts bump <x.y.z> --date YYYY-MM-DD` (covers root/daemon/app `package.json`, `tauri.conf.json`, `Cargo.toml`/`Cargo.lock`, `protocol.ts` `VERSION`, `mcp-server.ts`, `build.sh`, `release.yml`, `app/src/index.html`, both READMEs, `site/*` and inserts the CHANGELOG section); then `bun run check:versions`. See `docs/releasing.md`.
 - Add a dated `## [x.y.z]` section to `CHANGELOG.md` (including release artifact names); CI builds release notes from it.
-- Update download links/version text in `README.md`, `README.zh-CN.md`, `site/index.html`, `site/llms.txt`, `site/llms-full.txt`, `site/sitemap.xml`, and structured data in `site/index.html`.
+- Review download links/version text in `README.md`, `README.zh-CN.md`, `site/index.html`, `site/llms.txt`, `site/llms-full.txt`, `site/sitemap.xml`, and structured data in `site/index.html` (the bump script updates version strings; `check:versions` verifies them).
 - Tag and push `vX.Y.Z`; the Release workflow builds macOS x64/arm64 DMG, Linux deb/AppImage, Windows NSIS and publishes the GitHub Release. Pushing site changes also deploys Pages.
 - Never edit build artifacts into git (`dist/`, `target/`, `helper/bin/`, `app/src-tauri/binaries/`, `app/src-tauri/resources/bin/`); they are local build output only.
 

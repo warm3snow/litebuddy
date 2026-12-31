@@ -1,5 +1,6 @@
 import type { ServerWebSocket } from 'bun';
-import { VERSION, encodeServerMsg, parseClientMsg, type ClientMsg, type ProviderDetect, type ServerMsg } from './protocol';
+import { safeEqual } from './auth';
+import { PROTOCOL_VERSION, VERSION, encodeServerMsg, parseClientMsg, type ClientMsg, type ProviderDetect, type ServerMsg } from './protocol';
 
 interface ClientData {
   authed: boolean;
@@ -23,13 +24,6 @@ export interface ServerHandle {
   broadcast: (msg: ServerMsg) => void;
   send: (ws: ClientSocket, msg: ServerMsg) => void;
   clientCount: () => number;
-}
-
-function safeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }
 
 export function startServer(opts: ServerOptions): ServerHandle {
@@ -71,7 +65,12 @@ export function startServer(opts: ServerOptions): ServerHandle {
           }
           ws.data.authed = true;
           sockets.add(ws);
-          send(ws, { type: 'hello.ok', version: opts.version ?? VERSION, providers: opts.providers?.() ?? [] });
+          send(ws, {
+            type: 'hello.ok',
+            version: opts.version ?? VERSION,
+            protocolVersion: PROTOCOL_VERSION,
+            providers: opts.providers?.() ?? [],
+          });
           opts.onConnect?.(ws);
           return;
         }
@@ -82,6 +81,10 @@ export function startServer(opts: ServerOptions): ServerHandle {
           return;
         }
         if (parsed.type === 'hello') return;
+        if (parsed.type === 'ping') {
+          send(ws, { type: 'pong' });
+          return;
+        }
         opts.handle(ws, parsed);
       },
       close(ws) {

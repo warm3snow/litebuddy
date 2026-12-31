@@ -410,6 +410,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 .appearance-pop{position:absolute;top:calc(100% + 8px);right:40px;z-index:20;width:200px;padding:5px;border-radius:var(--radius-xl);border:1px solid var(--line);background:var(--surface-raised);box-shadow:var(--shadow-menu);display:none;flex-direction:column;gap:2px}
 .appearance-pop.open{display:flex;animation:rise .16s ease both}
 .ap-label{font:500 10.5px var(--mono);letter-spacing:.06em;color:var(--muted);padding:5px 9px 4px;text-transform:uppercase}
+.ap-label-sep{margin-top:6px;border-top:1px solid var(--line);padding-top:10px}
 .ap-item{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:var(--radius-md);font-size:13px;color:var(--ink-dim);text-align:left;width:100%;transition:background .15s,color .15s}
 .ap-item svg{color:var(--muted);flex:none}
 .ap-item:hover{background:var(--surface-hover);color:var(--ink)}
@@ -626,3 +627,6 @@ body.maximized .panel{border-radius:0;border-color:transparent;box-shadow:none}
 .art-download:hover{background:var(--surface-hover);color:var(--ink)}
 .art-del{font-size:17px;line-height:1}
 .art-del:hover{background:color-mix(in oklab,var(--danger) 10%,transparent);color:var(--danger)}
+
+.load-earlier{align-self:center;margin:4px auto 8px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);font:inherit;font-size:11px;cursor:pointer}
+.load-earlier:hover{color:var(--ink);background:var(--surface-hover)}

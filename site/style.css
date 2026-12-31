@@ -147,6 +147,28 @@ kbd {
 }
 .nav-links a:hover { color: var(--ink); background: var(--hover); }
 .nav-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.lang-switch button {
+  height: 1.5rem;
+  padding: 0 0.55rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.lang-switch button:hover { color: var(--ink); }
+.lang-switch button.on { background: var(--inverse); color: var(--inverse-ink); }
 .gh-link {
   display: inline-flex;
   align-items: center;

@@ -1,6 +1,7 @@
 import type { AgentProvider } from './providers/types';
 import { buildUserPrompt } from './attachments';
 import { augmentedEnv } from './bin-path';
+import { log } from './log';
 import { buildSystemPrompt, detectResponseLanguage } from './system-prompt';
 import { collectTurnArtifacts, snapshotOutputFiles } from './artifacts';
 import { MAX_SESSION_QUEUE, type Artifact, type Attachment, type AuditEntry, type QueueItem, type QueueMode, type RunTrace, type ServerMsg, type TraceStep } from './protocol';
@@ -73,6 +74,8 @@ function plainText(content: string): string {
 }
 
 const MAX_REPLAY_CHARS = 12000;
+const MAX_CONCURRENT_RUNS = Math.max(1, Number(process.env.LITEBUDDY_MAX_RUNS) || 6);
+const RUN_TIMEOUT_MS = Math.max(0, Number(process.env.LITEBUDDY_RUN_TIMEOUT_MS) || 0);
 
 const CONTINUE_PROMPT =
   'The previous run was interrupted by an app restart. Continue the task from where it stopped.';
@@ -225,6 +228,14 @@ export class SessionManager {
       broadcast({ type: 'error', code: 'busy', message: 'This session is already running' });
       return sid;
     }
+    if (this.running.size >= MAX_CONCURRENT_RUNS) {
+      broadcast({
+        type: 'error',
+        code: 'too_many_runs',
+        message: `Too many running tasks (max ${MAX_CONCURRENT_RUNS}); wait for one to finish`,
+      });
+      return sid;
+    }
 
     if (requestedProvider && requestedProvider !== session.provider) {
       const next = this.opts.providers.get(requestedProvider);
@@ -349,6 +360,14 @@ export class SessionManager {
       broadcast({ type: 'error', code: 'busy', message: 'This session is already running' });
       return sessionId;
     }
+    if (this.running.size >= MAX_CONCURRENT_RUNS) {
+      broadcast({
+        type: 'error',
+        code: 'too_many_runs',
+        message: `Too many running tasks (max ${MAX_CONCURRENT_RUNS}); wait for one to finish`,
+      });
+      return sessionId;
+    }
     if (session.runState !== 'interrupted') {
       broadcast({ type: 'error', code: 'invalid_state', message: 'Session is not interrupted' });
       return sessionId;
@@ -401,7 +420,9 @@ export class SessionManager {
     let resultOk: boolean | null = null;
     let resultError: string | undefined;
     let aborted = false;
+    let timedOut = false;
     let abortProc: (() => void) | null = null;
+    let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
     let initialUserSeen = false;
     const midSegments: Array<{ role: 'user' | 'assistant'; content: string }> = [];
     // Guard the session as running synchronously so concurrent sends can't double-start it.
@@ -471,6 +492,18 @@ export class SessionManager {
 
       abortProc = () => proc.kill();
       if (aborted) abortProc();
+      if (RUN_TIMEOUT_MS > 0) {
+        timeoutTimer = setTimeout(() => {
+          timedOut = true;
+          aborted = true;
+          try {
+            abortProc?.();
+          } catch {
+            /* already exited */
+          }
+        }, RUN_TIMEOUT_MS);
+        timeoutTimer.unref?.();
+      }
 
       if (turn.sessionId && !session.nativeSessionId) {
         session.nativeSessionId = turn.sessionId;
@@ -633,7 +666,9 @@ export class SessionManager {
 
       const ok = !aborted && exitCode === 0 && resultOk !== false && !resultError;
       const error = aborted
-        ? 'Cancelled'
+        ? timedOut
+          ? `Timed out after ${Math.round(RUN_TIMEOUT_MS / 1000)}s`
+          : 'Cancelled'
         : resultError || (ok ? undefined : exitCode !== 0 ? stderrTail.trim() || `Process exited with code ${exitCode}` : 'Run failed');
 
       const sessionExists = Boolean(this.opts.store.get(sid));
@@ -681,6 +716,7 @@ export class SessionManager {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       aborted = true;
+      log('error', 'session run failed', { sessionId: sid, provider: providerId, error: message });
       const durationMs = Date.now() - t0;
       traceRun?.finish({ exitCode: -1, ok: false, aborted: true, error: message, durationMs });
       finishThinking();
@@ -699,6 +735,7 @@ export class SessionManager {
         this.opts.notifier.notify({ kind: 'error', sessionId: sid, taskTitle: session.title, title: 'Task failed', body: message.slice(0, 200) });
       }
     } finally {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
       this.running.delete(sid);
       this.opts.store.setRunState(sid, 'idle');
       queueMicrotask(() => this.drainNext(sid));

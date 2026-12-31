@@ -9,8 +9,9 @@ use std::os::raw::c_char;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(target_os = "macos")]
 #[link(name = "ApplicationServices", kind = "framework")]
@@ -122,6 +123,8 @@ struct DaemonInfo(Mutex<Option<String>>);
 
 #[derive(Default)]
 struct DaemonChild(Mutex<Option<Child>>);
+
+static DAEMON_STOPPING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct HotkeyState(Mutex<HashMap<String, (String, Shortcut)>>);
@@ -499,6 +502,77 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
     Ok(child)
 }
 
+/// Start the daemon and keep it alive: if it crashes, restart with backoff using the same token.
+fn start_daemon_supervisor(app: AppHandle, token: String) {
+    DAEMON_STOPPING.store(false, Ordering::SeqCst);
+    match spawn_daemon(&app, &token) {
+        Ok(child) => {
+            if let Ok(mut guard) = app.state::<DaemonChild>().0.lock() {
+                *guard = Some(child);
+            }
+        }
+        Err(err) => eprintln!("{err}"),
+    }
+    std::thread::spawn(move || {
+        let mut backoff = Duration::from_millis(500);
+        let mut started_at = Instant::now();
+        loop {
+            std::thread::sleep(Duration::from_millis(500));
+            if DAEMON_STOPPING.load(Ordering::SeqCst) {
+                return;
+            }
+            let exited = {
+                let state = app.state::<DaemonChild>();
+                let mut guard = match state.0.lock() {
+                    Ok(g) => g,
+                    Err(_) => return,
+                };
+                match guard.as_mut() {
+                    None => true,
+                    Some(child) => match child.try_wait() {
+                        Ok(Some(status)) => {
+                            eprintln!("[litebuddy] daemon exited: {status}");
+                            *guard = None;
+                            true
+                        }
+                        Ok(None) => false,
+                        Err(err) => {
+                            eprintln!("[litebuddy] daemon wait failed: {err}");
+                            *guard = None;
+                            true
+                        }
+                    },
+                }
+            };
+            if !exited {
+                continue;
+            }
+            if DAEMON_STOPPING.load(Ordering::SeqCst) {
+                return;
+            }
+            // Reset backoff after a healthy run; otherwise back off to avoid crash loops.
+            if started_at.elapsed() > Duration::from_secs(10) {
+                backoff = Duration::from_millis(500);
+            } else {
+                backoff = (backoff * 2).min(Duration::from_secs(10));
+            }
+            std::thread::sleep(backoff);
+            if DAEMON_STOPPING.load(Ordering::SeqCst) {
+                return;
+            }
+            match spawn_daemon(&app, &token) {
+                Ok(child) => {
+                    if let Ok(mut guard) = app.state::<DaemonChild>().0.lock() {
+                        *guard = Some(child);
+                    }
+                    started_at = Instant::now();
+                }
+                Err(err) => eprintln!("[litebuddy] daemon restart failed: {err}"),
+            }
+        }
+    });
+}
+
 #[tauri::command]
 fn daemon_info(state: State<'_, DaemonInfo>) -> Option<String> {
     state.0.lock().ok().and_then(|g| g.clone())
@@ -745,6 +819,7 @@ async fn download_artifact(app: AppHandle, path: String, name: Option<String>) -
 }
 
 fn stop_daemon(app: &AppHandle) {
+    DAEMON_STOPPING.store(true, Ordering::SeqCst);
     if let Ok(mut guard) = app.state::<DaemonChild>().0.lock() {
         if let Some(mut child) = guard.take() {
             let _ = child.kill();
@@ -1321,16 +1396,9 @@ fn main() {
             }
             let _tray = tray_builder.build(app)?;
 
-            // Start daemon
+            // Start daemon (supervised: restarts on crash with backoff)
             let token = random_token();
-            match spawn_daemon(app.handle(), &token) {
-                Ok(child) => {
-                    if let Ok(mut guard) = app.state::<DaemonChild>().0.lock() {
-                        *guard = Some(child);
-                    }
-                }
-                Err(err) => eprintln!("{err}"),
-            }
+            start_daemon_supervisor(app.handle().clone(), token);
 
             Ok(())
         })

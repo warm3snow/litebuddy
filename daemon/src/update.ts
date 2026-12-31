@@ -1,4 +1,5 @@
-import { closeSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { paths } from './paths';
 import { VERSION, type ServerMsg, type UpdateState } from './protocol';
@@ -129,6 +130,40 @@ export interface DownloadOptions {
   onProgress?: (info: { downloaded: number; total: number; percent: number }) => void;
 }
 
+const REDIRECT_HOSTS = new Set([
+  'github.com',
+  'api.github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'github-releases.githubusercontent.com',
+  'codeload.github.com',
+]);
+
+/** Follow redirects manually and validate every hop (HTTPS + allow-listed host). */
+async function fetchUpdatePackage(
+  url: string,
+  init: RequestInit,
+  fetchImpl: typeof fetch,
+  allowInsecure?: boolean
+): Promise<Response> {
+  const initialHost = new URL(url).hostname.toLowerCase();
+  let current = url;
+  for (let hop = 0; hop <= 5; hop++) {
+    const res = await fetchImpl(current, { ...init, redirect: 'manual' });
+    if (res.status < 300 || res.status >= 400) return res;
+    const location = res.headers.get('location');
+    if (!location) throw new Error('Update download redirect is missing a location');
+    const next = new URL(location, current);
+    if (next.protocol !== 'https:' && !allowInsecure) throw new Error('Update download redirect must use HTTPS');
+    const host = next.hostname.toLowerCase();
+    if (!allowInsecure && host !== initialHost && !REDIRECT_HOSTS.has(host)) {
+      throw new Error(`Update download redirected to an unexpected host: ${host}`);
+    }
+    current = next.toString();
+  }
+  throw new Error('Too many update download redirects');
+}
+
 export async function downloadReleaseAsset(opts: DownloadOptions): Promise<{ path: string; bytes: number; sha256: string }> {
   const { asset, destDir, version } = opts;
   const url = String(asset.browser_download_url || '');
@@ -153,11 +188,15 @@ export async function downloadReleaseAsset(opts: DownloadOptions): Promise<{ pat
   const fetchImpl = opts.fetchImpl ?? fetch;
   let res: Response;
   try {
-    res = await fetchImpl(url, {
-      headers: { 'User-Agent': `litebuddy/${version}`, Accept: 'application/octet-stream' },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-    });
+    res = await fetchUpdatePackage(
+      url,
+      {
+        headers: { 'User-Agent': `litebuddy/${version}`, Accept: 'application/octet-stream' },
+        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+      },
+      fetchImpl,
+      opts.allowInsecure
+    );
   } catch (err) {
     throw new Error(`Download failed: ${errorMessage(err)}`);
   }
@@ -176,7 +215,7 @@ export async function downloadReleaseAsset(opts: DownloadOptions): Promise<{ pat
     .trim()
     .toLowerCase();
   const hasher = new Bun.CryptoHasher('sha256');
-  const fd = openSync(part, 'w', 0o644);
+  const fd = await open(part, 'w', 0o644);
   let downloaded = 0;
   let lastPercent = -1;
   let lastEmit = 0;
@@ -196,7 +235,8 @@ export async function downloadReleaseAsset(opts: DownloadOptions): Promise<{ pat
       if (!chunk.length) continue;
       let offset = 0;
       while (offset < chunk.length) {
-        offset += writeSync(fd, chunk, offset, chunk.length - offset);
+        const { bytesWritten } = await fd.write(chunk, offset, chunk.length - offset, null);
+        offset += bytesWritten;
       }
       hasher.update(chunk);
       downloaded += chunk.length;
@@ -204,11 +244,11 @@ export async function downloadReleaseAsset(opts: DownloadOptions): Promise<{ pat
     }
     report(true);
   } catch (err) {
-    closeSync(fd);
+    await fd.close().catch(() => {});
     rmSync(part, { force: true });
     throw new Error(`Download failed: ${errorMessage(err)}`);
   }
-  closeSync(fd);
+  await fd.close();
 
   try {
     if (Number.isFinite(assetSize) && assetSize > 0 && downloaded !== assetSize) {
@@ -218,6 +258,9 @@ export async function downloadReleaseAsset(opts: DownloadOptions): Promise<{ pat
       throw new Error(`Download incomplete (${downloaded} of ${total} bytes)`);
     }
     const sha256 = hasher.digest('hex');
+    if (!expectedDigest.startsWith('sha256:') && !opts.allowInsecure) {
+      throw new Error('Update package has no checksum digest');
+    }
     if (expectedDigest.startsWith('sha256:')) {
       const expected = expectedDigest.slice('sha256:'.length);
       if (expected && expected !== sha256) throw new Error('Update checksum mismatch');

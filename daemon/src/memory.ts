@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { MemoryCategory, MemoryEntry } from './protocol';
 import { paths } from './paths';
@@ -120,11 +120,38 @@ function serialize(entries: MemoryEntry[]): string {
   return lines.join('\n').replace(/\n+$/, '\n');
 }
 
+const fileTextCache = new Map<string, { sig: string; text: string }>();
+
+function fileSignature(file: string): string {
+  try {
+    const st = statSync(file);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return 'missing';
+  }
+}
+
+/** Read a memory file, reusing the last content while its mtime/size is unchanged. */
+function readCachedText(file: string): string | null {
+  const sig = fileSignature(file);
+  const cached = fileTextCache.get(file);
+  if (cached && cached.sig === sig) return cached.text;
+  try {
+    const text = readFileSync(file, 'utf8');
+    fileTextCache.set(file, { sig, text });
+    return text;
+  } catch {
+    fileTextCache.delete(file);
+    return null;
+  }
+}
+
 function writeAtomic(file: string, content: string): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, content, { mode: 0o600 });
   renameSync(tmp, file);
+  fileTextCache.set(file, { sig: fileSignature(file), text: content });
 }
 
 interface MemoryStoreOptions {
@@ -157,19 +184,12 @@ export class MemoryStore {
   }
 
   soul(): string {
-    try {
-      return readFileSync(this.soulFile, 'utf8');
-    } catch {
-      return DEFAULT_SOUL;
-    }
+    return readCachedText(this.soulFile) ?? DEFAULT_SOUL;
   }
 
   list(): MemoryEntry[] {
-    try {
-      return parseMarkdown(readFileSync(this.memoryFile, 'utf8'));
-    } catch {
-      return [];
-    }
+    const text = readCachedText(this.memoryFile);
+    return text === null ? [] : parseMarkdown(text);
   }
 
   state(): { soul: string; entries: MemoryEntry[] } {

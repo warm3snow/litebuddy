@@ -5,6 +5,31 @@ All notable changes to litebuddy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.0.0] - 2026-12-31
+
+### Added
+
+- **Bilingual UI and website** — the panel and landing site now support English (default) and Simplified Chinese via a shared, extensible i18n core (`app/src/js/i18n.js`, `site/i18n.js`) with dictionary files per locale, `data-i18n` DOM binding and a persisted `language` config field. The appearance menu in the app and the nav switch on the site toggle languages instantly; READMEs remain bilingual with English as the default entry point.
+- **Security documentation and contribution guides** — added `SECURITY.md`, `docs/security.md` (threat model, policy boundaries, audit format, data removal, update chain), `docs/protocol.md` (WebSocket messages and hook HTTP routes), `docs/development.md`, `docs/releasing.md`, `CONTRIBUTING.md`, `docs/comparison.md`, and GitHub issue/PR templates. READMEs gained a table of contents, feature support matrix, troubleshooting, privacy/data-flow details and documentation links.
+- **CI quality gate** — new `.github/workflows/ci.yml` runs daemon typecheck and tests, frontend unit tests, browser e2e (mock daemon), `cargo check` and shellcheck on pushes and pull requests.
+- **Release helper** — `scripts/release.ts` (`bun run release bump <x.y.z>` / `bun run check:versions`) keeps versions in sync across code, docs, site and CI; frontend unit tests live in `app/test/`.
+
+### Security
+
+- **Frontend rendering hardening** — daemon/agent HTML is sanitized through `app/src/js/sanitize.js` (tag/attribute allow-list, strips scripts, event handlers and unsafe URLs) before insertion; Tauri webview now enforces a strict CSP (`script-src 'self'`, no remote content).
+- **Hook server hardening** — constant-time token comparison shared with the WebSocket server, query-string tokens rejected, 1 MB JSON body limit (8 MB for `/live/frame`), unknown provider ids return 404.
+- **Policy bypass resistance** — shell rules now catch long-form/spaced flags (`rm --recursive --force /`), `find -delete` on root/home and `xargs rm`; symlink-aware path resolution was already enforced for writes; memory approval decisions are now written to `audit.jsonl`.
+- **Update verification** — redirects are followed manually with HTTPS + host allow-list checks on every hop, SHA-256 digest is required (missing digest aborts), and package writes are asynchronous.
+
+### Changed
+
+- **Daemon supervision and logs** — the Rust shell monitors the daemon and restarts it with exponential backoff on unexpected exit; the daemon writes structured JSON logs to `~/.litebuddy/logs/daemon.log` (5 MB rotation) and records uncaught errors.
+- **Storage and caching** — SQLite sessions run in WAL mode with `idx_messages_session`; audit artifact collection is cached; config and long-term memory reads are cached by file signature; trace writes are buffered; stale temp/update files are swept on startup.
+- **Frontend responsiveness** — session list updates in place instead of rebuilding DOM; long histories load the latest 60 messages with a "show earlier" control; streaming re-render interval adapts to answer length; transport adds heartbeat ping/pong, jittered reconnect backoff, stops reconnecting on auth/protocol failure, and validates `protocolVersion`.
+- **Run limits** — concurrent runs are capped (default 6, `LITEBUDDY_MAX_RUNS`) and an optional per-run timeout is available (`LITEBUDDY_RUN_TIMEOUT_MS`); approval timeout text reflects the configured duration.
+
 ## [0.1.10] - 2026-12-31
 
 ### Added
@@ -154,3 +179,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Computer use (macOS accessibility tree, input, screenshots), built-in Playwright browser, filesystem tools, and artifact cards.
 - Implicit policy guard with in-chat confirmation cards and `~/.litebuddy/audit.jsonl`.
 - Long-term memory with a decision log and nightly 03:00 Dream distillation into `MEMORY.md`.
+
+[Unreleased]: https://github.com/warm3snow/litebuddy/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/warm3snow/litebuddy/compare/v0.1.10...v1.0.0
+[0.1.10]: https://github.com/warm3snow/litebuddy/compare/v0.1.9...v0.1.10

@@ -1,4 +1,5 @@
 import type { AgentProvider } from './providers/types';
+import { safeEqual } from './auth';
 import { describeTool } from './describe';
 import type { ApprovalQueue } from './approvals';
 import type { PolicyGuard } from './policy';
@@ -69,6 +70,23 @@ function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 }
 
+class PayloadTooLarge extends Error {}
+
+/** Parse a JSON object body with a hard byte limit (rejects oversized chunked uploads too). */
+async function readJsonBody(req: Request, maxBytes = 1_000_000): Promise<Record<string, unknown>> {
+  const declared = Number(req.headers.get('content-length') || 0);
+  if (Number.isFinite(declared) && declared > maxBytes) throw new PayloadTooLarge();
+  const text = await req.text();
+  if (Buffer.byteLength(text, 'utf8') > maxBytes) throw new PayloadTooLarge();
+  if (!text.trim()) return {};
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
 function defaultEncode(decision: 'allow' | 'deny', reason: string): Record<string, unknown> {
   return {
     hookSpecificOutput: {
@@ -123,16 +141,18 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
     hostname: '127.0.0.1',
     port: opts.port ?? 0,
     async fetch(req) {
+      try {
       const url = new URL(req.url);
-      const token = req.headers.get('x-lb-token') ?? url.searchParams.get('token');
-      if (token !== opts.token) return json({ error: 'unauthorized' }, 401);
+      const token = req.headers.get('x-lb-token') ?? '';
+      if (!token || !safeEqual(token, opts.token)) return json({ error: 'unauthorized' }, 401);
       if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
       if (url.pathname.startsWith('/hook/')) {
         const providerId = decodeURIComponent(url.pathname.slice('/hook/'.length));
-        const raw = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        const raw = await readJsonBody(req);
         const payload = normalizeHookPayload(raw);
         const provider = opts.getProvider?.(providerId);
+        if (opts.getProvider && !provider) return json({ error: 'unknown_provider' }, 404);
         const eventName = payload.event ?? '';
 
         if (APPROVAL_EVENTS.has(eventName)) {
@@ -154,7 +174,7 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
       }
 
       if (url.pathname === '/mcp/authorize') {
-        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        const body = await readJsonBody(req);
         const providerId = typeof body.provider === 'string' && body.provider ? body.provider : 'unknown';
         const sessionId = typeof body.sessionId === 'string' ? body.sessionId : undefined;
         const tool = typeof body.tool === 'string' ? body.tool : '';
@@ -166,7 +186,7 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
       if (url.pathname === '/memory/propose') {
         if (!opts.memory) return json({ ok: false, reason: 'Memory system is not enabled' }, 503);
         const mem = opts.memory;
-        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        const body = await readJsonBody(req);
         const providerId = typeof body.provider === 'string' && body.provider ? body.provider : 'unknown';
         const sessionId = typeof body.sessionId === 'string' && body.sessionId ? body.sessionId : 'unknown';
         const action = typeof body.action === 'string' ? body.action.trim().toLowerCase() : '';
@@ -249,7 +269,7 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
 
       if (url.pathname === '/decision/record') {
         if (!opts.decisions) return json({ ok: false, reason: 'Decision log is not enabled' }, 503);
-        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        const body = await readJsonBody(req);
         const providerId = typeof body.provider === 'string' && body.provider ? body.provider : 'unknown';
         const sessionId = typeof body.sessionId === 'string' ? body.sessionId : undefined;
         try {
@@ -271,7 +291,7 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
       }
 
       if (url.pathname === '/live/frame') {
-        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        const body = await readJsonBody(req, 8_000_000);
         const kind = body.kind === 'screen' ? 'screen' : 'browser';
         const dataUrl = typeof body.dataUrl === 'string' ? body.dataUrl : '';
         const caption = typeof body.caption === 'string' ? body.caption : '';
@@ -281,7 +301,7 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
 
       if (url.pathname === '/browser/call') {
         if (!opts.browserTool) return json({ ok: false, reason: 'Browser tools are not enabled' }, 503);
-        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        const body = await readJsonBody(req);
         const name = typeof body.name === 'string' ? body.name : '';
         const args = body.args && typeof body.args === 'object' ? (body.args as Record<string, unknown>) : {};
         try {
@@ -293,6 +313,10 @@ export function startHookServer(opts: HookServerOptions): HookServerHandle {
       }
 
       return json({ error: 'not_found' }, 404);
+      } catch (err) {
+        if (err instanceof PayloadTooLarge) return json({ error: 'payload_too_large' }, 413);
+        return json({ error: 'bad_request', detail: err instanceof Error ? err.message : String(err) }, 400);
+      }
     },
   });
 

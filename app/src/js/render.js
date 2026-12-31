@@ -1,4 +1,6 @@
 import { mdToHtml } from './markdown.js';
+import { sanitizeHtml } from './sanitize.js';
+import { t } from './locale.js';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -16,7 +18,10 @@ function fmtDur(ms) {
   return ms < 60000 ? (ms / 1000).toFixed(1) + 's' : Math.floor(ms / 60000) + 'm ' + Math.round((ms % 60000) / 1000) + 's';
 }
 
-const STEP_VERBS = { running: 'Executing', done: 'Executed', waiting: 'Waiting', denied: 'Denied', error: 'Failed' };
+const STEP_VERB_KEYS = { running: 'step.executing', done: 'step.executed', waiting: 'step.waiting', denied: 'step.denied', error: 'step.failed' };
+function stepVerb(status) {
+  return t(STEP_VERB_KEYS[status] || 'step.executing');
+}
 const STEP_GLYPHS = { done: '✓', denied: '✕', error: '✕', waiting: '…' };
 
 function fmtStepDur(ms) {
@@ -40,7 +45,7 @@ function stepNode(step) {
     <span class="step-ico">${esc(thinking ? 'think' : step.code || 'think')}</span>
     <div class="step-body">
       <div class="step-line">
-        <span class="step-verb">${esc(thinking ? (status === 'running' ? 'Thinking' : 'Thought') : STEP_VERBS[status] || 'Executing')}</span>
+        <span class="step-verb">${esc(thinking ? t(status === 'running' ? 'step.thinking' : 'step.thought') : stepVerb(status))}</span>
         <span class="step-dur">${esc(durLabel(step.durationMs))}</span>
         <span class="step-title">${esc(step.title ?? '')}</span>
         <span class="step-meta">${esc(step.meta ?? '')}</span>
@@ -86,8 +91,11 @@ export function createTraceBlock(trace) {
   run.className = 'run done';
   const head = document.createElement('div');
   head.className = 'run-head';
-  head.title = 'Expand / collapse process';
-  head.innerHTML = runHeadHtml(ok, `${ok ? 'Done' : 'Failed'} · ${toolCount || steps.length} steps · ${fmtDur(trace.durationMs ?? 0)}`);
+  head.title = t('trace.expandToggle');
+  head.innerHTML = runHeadHtml(
+    ok,
+    `${t(ok ? 'trace.done' : 'trace.failed')} · ${t('trace.steps', { count: toolCount || steps.length })} · ${fmtDur(trace.durationMs ?? 0)}`
+  );
   const box = document.createElement('div');
   box.className = 'steps';
   for (const s of steps) box.append(stepNode({ ...s, status: s.status || 'done' }));
@@ -159,7 +167,7 @@ export function appendUser(chat, text, atts = [], opts = {}) {
     ? `<div class="att-row">${atts.map((a) => `<span class="att">${attIcon(a)}<span>${esc(a.name)}</span></span>`).join('')}</div>`
     : '';
   const rewindHtml = opts.onRewind
-    ? '<button class="rewind-btn" type="button" title="Rewind to before this message">↺ Rewind</button>'
+    ? `<button class="rewind-btn" type="button" title="${esc(t('chat.rewindTitle'))}">${esc(t('chat.rewind'))}</button>`
     : '';
   wrap.innerHTML = `<div class="user-col">${attHtml}${text ? `<div class="bubble">${esc(text)}</div>` : ''}${rewindHtml}</div>`;
   if (opts.onRewind) {
@@ -170,18 +178,18 @@ export function appendUser(chat, text, atts = [], opts = {}) {
       if (!armed) {
         armed = true;
         btn.classList.add('confirm');
-        btn.textContent = 'Confirm rewind?';
+        btn.textContent = t('chat.confirmRewind');
         timer = setTimeout(() => {
           armed = false;
           btn.classList.remove('confirm');
-          btn.textContent = '↺ Rewind';
+          btn.textContent = t('chat.rewind');
         }, 3000);
         return;
       }
       clearTimeout(timer);
       armed = false;
       btn.classList.remove('confirm');
-      btn.textContent = '↺ Rewind';
+      btn.textContent = t('chat.rewind');
       opts.onRewind();
     });
   }
@@ -242,12 +250,12 @@ export function renderWelcome(chat) {
       <div class="empty-logo">
         <svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
       </div>
-      <h3>What can I help with?</h3>
-      <p>Drop files or screenshots here, or just tell me what to do.</p>
+      <h3>${esc(t('chat.welcomeTitle'))}</h3>
+      <p>${esc(t('chat.welcomeSubtitle'))}</p>
       <div class="starter-row">
-        <button class="starter" type="button" data-prompt="Open Notes and create today's todo list">Open Notes, add today's todos</button>
-        <button class="starter" type="button" data-prompt="Take a screenshot and summarize what's on screen">Summarize my screen</button>
-        <button class="starter" type="button" data-prompt="Find PDFs in Downloads and organize them into a folder">Organize PDFs in Downloads</button>
+        <button class="starter" type="button" data-prompt="${esc(t('chat.starter1Prompt'))}">${esc(t('chat.starter1Label'))}</button>
+        <button class="starter" type="button" data-prompt="${esc(t('chat.starter2Prompt'))}">${esc(t('chat.starter2Label'))}</button>
+        <button class="starter" type="button" data-prompt="${esc(t('chat.starter3Prompt'))}">${esc(t('chat.starter3Label'))}</button>
       </div>
     </div>`;
 }
@@ -420,13 +428,13 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
       <div class="agent-head">
         <span class="agent-name">LiteBuddy</span>
         <span class="agent-time">${nowHM()}</span>
-        <span class="agent-badge" style="display:none">Done</span>
+        <span class="agent-badge" style="display:none">${esc(t('trace.answerBadge'))}</span>
       </div>
       <div class="run open">
-        <div class="run-head" role="button" tabindex="0" title="Expand / collapse process">
+        <div class="run-head" role="button" tabindex="0" title="${esc(t('trace.expandToggle'))}">
           <span class="run-caret" aria-hidden="true">▸</span>
           <span class="run-ico"><span class="spinner"></span></span>
-          <span class="run-status">Running · working</span>
+          <span class="run-status">${esc(t('trace.runRunning'))}</span>
           <span class="run-model">${esc(model)}</span>
         </div>
         <div class="steps"></div>
@@ -468,7 +476,7 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
     el.classList.remove('running');
     el.classList.add('done');
     const verb = el.querySelector('.step-verb');
-    if (verb) verb.textContent = 'Thought';
+    if (verb) verb.textContent = t('step.thought');
     const st = el.querySelector('.step-state');
     if (st) st.textContent = '✓';
     const detail = el.querySelector('.step-detail');
@@ -540,7 +548,7 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
         if (meta) meta.textContent = ev.meta;
       }
       const verb = n.querySelector('.step-verb');
-      if (verb) verb.textContent = STEP_VERBS[status] || 'Executing';
+      if (verb) verb.textContent = stepVerb(status);
       const st = n.querySelector('.step-state');
       if (st) st.textContent = STEP_GLYPHS[status] ?? '';
       const dur = n.querySelector('.step-dur');
@@ -564,7 +572,9 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
       }
       streamRaw += text;
       if (!streamTimer) {
-        streamTimer = setTimeout(renderStream, 40);
+        // Keep streaming cheap for long answers by rendering less often as the text grows.
+        const delay = streamRaw.length > 24_000 ? 200 : streamRaw.length > 8_000 ? 90 : 40;
+        streamTimer = setTimeout(renderStream, delay);
       }
     },
     setHtml(html) {
@@ -577,7 +587,7 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
       streamRaw = '';
       lastHtml = html || '';
       const a = ensureAnswer();
-      a.innerHTML = lastHtml;
+      a.innerHTML = sanitizeHtml(lastHtml);
       followBottom(chat);
     },
     addSteerMessage(text, atts = []) {
@@ -619,20 +629,20 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
           </div>
           <div class="live-body">
             <div class="live-stage" tabindex="0">
-              <img class="live-frame" alt="Live preview" draggable="false">
+              <img class="live-frame" alt="${esc(t('live.previewAlt'))}" draggable="false">
               <img class="live-frame" alt="" draggable="false" aria-hidden="true">
             </div>
             <div class="live-controls" hidden>
               <div class="live-keys">
-                <input class="live-input" type="text" placeholder="Type text to send to the page" autocomplete="off" spellcheck="false">
-                <button type="button" class="lbtn primary" data-act="send-text">Send</button>
+                <input class="live-input" type="text" placeholder="${esc(t('live.inputPlaceholder'))}" autocomplete="off" spellcheck="false">
+                <button type="button" class="lbtn primary" data-act="send-text">${esc(t('common.send'))}</button>
               </div>
               <div class="live-keys">
                 <button type="button" class="lbtn" data-key="Backspace">⌫</button>
                 <button type="button" class="lbtn" data-key="Enter">Enter</button>
                 <button type="button" class="lbtn" data-key="Tab">Tab</button>
-                <span class="live-hint">Click or drag inside the page</span>
-                <button type="button" class="lbtn" data-act="window">Open in window</button>
+                <span class="live-hint">${esc(t('live.hint'))}</span>
+                <button type="button" class="lbtn" data-act="window">${esc(t('live.openWindow'))}</button>
               </div>
             </div>
           </div>`;
@@ -645,8 +655,9 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
       const controls = live.querySelector('.live-controls');
       if (controls) controls.hidden = !interactive;
       live.querySelector('.live-url').textContent = frame.caption || '';
-      live.querySelector('.live-tag').textContent =
-        frame.kind === 'screen' ? 'screen · live' : interactive ? 'browser · login' : 'browser · live';
+      live.querySelector('.live-tag').textContent = t(
+        frame.kind === 'screen' ? 'live.tagScreen' : interactive ? 'live.tagLogin' : 'live.tagBrowser'
+      );
       applyLiveFrame(live, frame.dataUrl);
       if (!interactive || created || toggled) followBottom(chat);
     },
@@ -667,10 +678,10 @@ export function createAgentMessage(chat, { model = '', liveControl = {} } = {}) 
           ? '<span class="run-ok" style="color:var(--warn)">■</span>'
           : '<span class="run-ok" style="color:var(--danger)">✕</span>';
       runStatus.textContent = ok
-        ? `Done · ${steps ?? stepCount} steps · ${fmtDur(durationMs)}`
+        ? t('trace.finishedDone', { steps: steps ?? stepCount, duration: fmtDur(durationMs) })
         : cancelled
-          ? `Stopped · ${steps ?? stepCount} steps · ${fmtDur(durationMs)}`
-          : `Failed · ${error || 'Run failed'}`;
+          ? t('trace.finishedStopped', { steps: steps ?? stepCount, duration: fmtDur(durationMs) })
+          : t('trace.finishedFailed', { error: error || t('trace.runFailed') });
       if (!userToggledRun) runEl.classList.remove('open');
       if (ok) badge.style.display = '';
     },
@@ -683,16 +694,16 @@ export function createApprovalCard(req, onRespond) {
   wrap.innerHTML = `<div class="perm ${isMemory ? 'memory' : 'risk'}">
     <div class="perm-top">
       <span class="perm-ico">${isMemory ? 'M' : '!'}</span>
-      <span class="perm-heading">${isMemory ? 'Long-term memory' : 'High-risk action'}</span>
-      <span class="perm-sub">needs your confirmation</span>
+      <span class="perm-heading">${esc(t(isMemory ? 'approval.memoryTitle' : 'approval.riskTitle'))}</span>
+      <span class="perm-sub">${esc(t('approval.needsConfirm'))}</span>
       <span class="perm-tool">${esc(isMemory ? 'memory' : req.tool)}</span>
     </div>
     <div class="perm-title">${esc(req.title)}</div>
     ${req.target ? `<div class="perm-target">${esc(req.target)}</div>` : ''}
     ${req.detail ? `<div class="perm-detail">${esc(req.detail)}</div>` : ''}
     <div class="perm-actions">
-      <button class="pbtn ghost" type="button" data-act="deny">${isMemory ? 'Ignore' : 'Deny'}</button>
-      <button class="pbtn primary" type="button" data-act="allow">${isMemory ? 'Approve write' : 'Allow'}</button>
+      <button class="pbtn ghost" type="button" data-act="deny">${esc(t(isMemory ? 'approval.ignore' : 'approval.deny'))}</button>
+      <button class="pbtn primary" type="button" data-act="allow">${esc(t(isMemory ? 'approval.approveWrite' : 'approval.allow'))}</button>
     </div>
   </div>`;
   const card = wrap.firstElementChild;
@@ -711,18 +722,12 @@ export function resolveApprovalCard(card, action) {
   const resolved = document.createElement('div');
   resolved.className = 'perm-resolved' + (allow ? '' : ' deny');
   const label = allow
-    ? isMemory
-      ? 'Memory write approved'
-      : 'Allowed'
+    ? t(isMemory ? 'approval.memoryApproved' : 'approval.allowed')
     : action === 'timeout'
-      ? isMemory
-        ? 'Timed out; memory unchanged'
-        : 'Timed out; denied'
+      ? t(isMemory ? 'approval.timeoutMemory' : 'approval.timeoutDenied')
       : action === 'cancelled'
-        ? 'Cancelled'
-        : isMemory
-          ? 'Ignored; memory unchanged'
-          : 'Denied';
+        ? t('approval.cancelled')
+        : t(isMemory ? 'approval.ignoredMemory' : 'approval.denied');
   resolved.innerHTML = `<span>${allow ? '✓' : '✕'}</span>${label}: ${esc(card.__req?.title ?? '')}`;
   card.replaceWith(resolved);
 }
@@ -754,10 +759,10 @@ function fmtWhen(ms) {
   const t = Number(ms);
   if (!Number.isFinite(t) || t <= 0) return '';
   const diff = Date.now() - t;
-  if (diff < 60_000) return 'just now';
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}d ago`;
+  if (diff < 60_000) return t('artifacts.justNow');
+  if (diff < 3_600_000) return t('artifacts.minutesAgo', { n: Math.floor(diff / 60_000) });
+  if (diff < 86_400_000) return t('artifacts.hoursAgo', { n: Math.floor(diff / 3_600_000) });
+  if (diff < 7 * 86_400_000) return t('artifacts.daysAgo', { n: Math.floor(diff / 86_400_000) });
   const d = new Date(t);
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
@@ -794,14 +799,14 @@ export function renderArtifactList(container, items, handlers = {}) {
     card.dataset.path = a.path;
     card.setAttribute('role', 'button');
     card.tabIndex = 0;
-    card.title = `Open ${name}`;
+    card.title = t('artifacts.openTitle', { name });
     card.innerHTML = `<span class="art-badge kind-${esc(kind)}">${esc(badge)}</span>
       <div class="art-main">
         <div class="art-name">${esc(name)}</div>
         <div class="art-meta">${esc([size, when].filter(Boolean).join(' · '))}</div>
       </div>
-      <button class="art-download" type="button" title="Download ${esc(name)}" aria-label="Download ${esc(name)}">${DOWNLOAD_ICON}</button>
-      <button class="art-del" type="button" title="Delete ${esc(name)}" aria-label="Delete ${esc(name)}">×</button>`;
+      <button class="art-download" type="button" title="${esc(t('artifacts.downloadTitle', { name }))}" aria-label="${esc(t('artifacts.downloadTitle', { name }))}">${DOWNLOAD_ICON}</button>
+      <button class="art-del" type="button" title="${esc(t('artifacts.deleteTitle', { name }))}" aria-label="${esc(t('artifacts.deleteTitle', { name }))}">×</button>`;
     const open = () => handlers.open?.(a);
     card.addEventListener('click', (e) => {
       if (e.target.closest('.art-download')) {

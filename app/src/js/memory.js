@@ -1,3 +1,5 @@
+import { t } from './locale.js';
+
 export function initMemory({ send }) {
   const btn = document.getElementById('memoryBtn');
   const pop = document.getElementById('memoryPop');
@@ -23,16 +25,16 @@ export function initMemory({ send }) {
 
   function renderStatus() {
     if (!status) return;
-    const parts = ['Auto Dream nightly at 03:00'];
+    const parts = [t('memory.autoDream')];
     const pending = Number(state.pendingDecisions || 0);
-    if (pending > 0) parts.push(`Pending decisions: ${pending}`);
+    if (pending > 0) parts.push(t('memory.pending', { count: pending }));
     const d = state.lastDream;
     if (d) {
-      const changes = [`Added ${d.added}`, `Updated ${d.updated}`];
-      if (d.unchanged) changes.push(`Unchanged ${d.unchanged}`);
-      if (d.skippedOneOff) changes.push(`Skipped one-off ${d.skippedOneOff}`);
-      if (d.skippedFull) changes.push(`Skipped full ${d.skippedFull}`);
-      parts.push(`Last ${fmtDreamTime(d.at)}: ${changes.join(' · ')}`);
+      const changes = [t('memory.added', { count: d.added }), t('memory.updated', { count: d.updated })];
+      if (d.unchanged) changes.push(t('memory.unchanged', { count: d.unchanged }));
+      if (d.skippedOneOff) changes.push(t('memory.skippedOneOff', { count: d.skippedOneOff }));
+      if (d.skippedFull) changes.push(t('memory.skippedFull', { count: d.skippedFull }));
+      parts.push(t('memory.lastDream', { time: fmtDreamTime(d.at), changes: changes.join(' · ') }));
     }
     status.textContent = parts.join(' · ');
   }
@@ -88,9 +90,9 @@ export function initMemory({ send }) {
     send({ type: 'memory.soul.set', text });
     soulDirty = false;
     lastSoul = text;
-    soulSave.textContent = 'Saved';
+    soulSave.textContent = t('memory.saved');
     setTimeout(() => {
-      soulSave.textContent = 'Save principles';
+      soulSave.textContent = t('memory.save');
     }, 1200);
   });
   soulBox?.addEventListener('toggle', () => {
@@ -118,6 +120,12 @@ export function initMemory({ send }) {
     open() {
       soulDirty = false;
       pop.classList.add('open');
+      render();
+    },
+    refresh() {
+      if (!soulSave || soulSave.textContent !== t('memory.saved')) {
+        if (soulSave) soulSave.textContent = t('memory.save');
+      }
       render();
     },
     close() {

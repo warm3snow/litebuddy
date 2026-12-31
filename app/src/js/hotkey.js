@@ -7,7 +7,12 @@ const DEFAULT_HOTKEYS = {
   sessions: 'Alt+Shift+L',
   artifacts: 'Alt+Shift+A',
 };
-const ACTION_LABELS = { toggle: 'Toggle panel', screenshot: 'Capture screen', file: 'Add file', newChat: 'New chat', sessions: 'Session list', artifacts: 'Session artifacts' };
+import { t, applyTranslations } from './locale.js';
+
+const ACTION_KEYS = { toggle: 'hotkey.toggle', screenshot: 'hotkey.screenshot', file: 'hotkey.file', newChat: 'hotkey.newChat', sessions: 'hotkey.sessions', artifacts: 'hotkey.artifacts' };
+function actionLabel(action) {
+  return t(ACTION_KEYS[action] || 'hotkey.toggle');
+}
 const CONFIG_KEYS = {
   toggle: 'hotkey',
   screenshot: 'screenshotHotkey',
@@ -126,23 +131,24 @@ export function initHotkey({ saveHotkey }) {
 
   function restoreHint() {
     hint.innerHTML = DEFAULT_HINT_HTML;
+    applyTranslations(hint);
     hint.className = 'hk-hint';
   }
 
   function updateTitles() {
     const shot = document.getElementById('btnShot');
-    if (shot) shot.title = `Capture screen (${formatHotkey(current.screenshot)})`;
+    if (shot) shot.title = t('hotkey.captureTitle', { key: formatHotkey(current.screenshot) });
     const file = document.getElementById('btnFile');
-    if (file) file.title = `Add file (${formatHotkey(current.file)})`;
+    if (file) file.title = t('hotkey.addFileTitle', { key: formatHotkey(current.file) });
     const expand = document.getElementById('expandBtn');
     if (expand) {
       const expanded = document.body.dataset.mode === 'expanded';
-      expand.title = expanded ? `Hide sessions (${formatHotkey(current.sessions)})` : `Show sessions (${formatHotkey(current.sessions)})`;
+      expand.title = t(expanded ? 'hotkey.hideSessionsTitle' : 'hotkey.showSessionsTitle', { key: formatHotkey(current.sessions) });
     }
     const newChat = document.getElementById('newChat');
-    if (newChat) newChat.title = `New chat (⌘N / ${formatHotkey(current.newChat)})`;
+    if (newChat) newChat.title = t('hotkey.newChatTitle', { key: formatHotkey(current.newChat) });
     const artifacts = document.getElementById('artifactsBtn');
-    if (artifacts) artifacts.title = `Session artifacts (${formatHotkey(current.artifacts)})`;
+    if (artifacts) artifacts.title = t('hotkey.artifactsTitle', { key: formatHotkey(current.artifacts) });
   }
 
   function render() {
@@ -153,7 +159,7 @@ export function initHotkey({ saveHotkey }) {
       const action = b.dataset.action || 'toggle';
       const active = recordingAction === action;
       b.classList.toggle('recording', active);
-      b.textContent = active ? 'Press keys…' : 'Record';
+      b.textContent = active ? t('hotkey.recording') : t('hotkey.record');
     }
     updateTitles();
   }
@@ -167,13 +173,13 @@ export function initHotkey({ saveHotkey }) {
   async function apply(action, accel) {
     const res = await saveHotkey(action, accel);
     if (res && res.ok === false) {
-      setHint(res.error || 'Shortcut unavailable', 'error');
+      setHint(res.error || t('hotkey.unavailable'), 'error');
       render();
       return false;
     }
     current[action] = accel;
     render();
-    setHint(`Saved: ${ACTION_LABELS[action]} ${formatHotkey(accel)}`);
+    setHint(t('hotkey.saved', { action: actionLabel(action), key: formatHotkey(accel) }));
     return true;
   }
 
@@ -189,11 +195,11 @@ export function initHotkey({ saveHotkey }) {
     if (isModifierKey(e.key)) return;
     const parsed = acceleratorFromEvent(e);
     if (!parsed) {
-      setHint('Unsupported key; please try another', 'warn');
+      setHint(t('hotkey.unsupportedKey'), 'warn');
       return;
     }
     if (parsed.mods.length === 0) {
-      setHint('At least one modifier key is required (⌥ / ⌘ / ⌃ / ⇧)', 'warn');
+      setHint(t('hotkey.needModifier'), 'warn');
       return;
     }
     const hasStrongMod = parsed.mods.includes('Cmd') || parsed.mods.includes('Ctrl');
@@ -201,7 +207,7 @@ export function initHotkey({ saveHotkey }) {
     stopRecording(false);
     apply(action, parsed.accelerator).then((ok) => {
       if (ok && riskyLetter) {
-        setHint('Saved. Note: ⇧ / ⌥ + letter captures normal typing of that letter; combine with ⌘ or ⌃ instead.', 'warn');
+        setHint(t('hotkey.riskyLetter'), 'warn');
       }
     });
   }
@@ -217,7 +223,7 @@ export function initHotkey({ saveHotkey }) {
       const action = b.dataset.action || 'toggle';
       recordingAction = action;
       render();
-      setHint(`Press the new shortcut for "${ACTION_LABELS[action]}"… Esc to cancel`);
+      setHint(t('hotkey.pressFor', { action: actionLabel(action) }));
     });
   }
   resetBtn.addEventListener('click', async (e) => {
@@ -236,7 +242,7 @@ export function initHotkey({ saveHotkey }) {
         }
       } catch (err) {
         const msg = err && typeof err === 'object' && 'message' in err ? err.message : err;
-        setHint(String(msg || 'Failed to restore default shortcuts'), 'error');
+        setHint(String(msg || t('hotkey.restoreFailed')), 'error');
         return;
       }
     } else {
@@ -246,7 +252,7 @@ export function initHotkey({ saveHotkey }) {
       await saveHotkey(action, current[action]);
     }
     render();
-    setHint('Restored default shortcuts');
+    setHint(t('hotkey.restored'));
   });
   pop.addEventListener('click', (e) => e.stopPropagation());
   document.addEventListener('click', (e) => {
@@ -271,6 +277,10 @@ export function initHotkey({ saveHotkey }) {
     },
     refreshTitles() {
       updateTitles();
+    },
+    refresh() {
+      render();
+      if (!recordingAction) restoreHint();
     },
     async syncFromConfig(cfg) {
       const tauri = window.__TAURI__;

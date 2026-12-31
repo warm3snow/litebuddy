@@ -170,6 +170,8 @@ export class TraceRun {
   private readonly file: string;
   private finished = false;
   private failed = false;
+  private pending: Buffer[] = [];
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(file: string, runId: string, header: Record<string, unknown>) {
     this.file = file;
@@ -185,7 +187,27 @@ export class TraceRun {
   private append(obj: Record<string, unknown>): void {
     if (this.failed) return;
     try {
-      appendFileSync(this.file, gzipSync(Buffer.from(JSON.stringify(obj) + '\n')), { mode: 0o600 });
+      this.pending.push(gzipSync(Buffer.from(JSON.stringify(obj) + '\n')));
+      if (this.pending.length >= 16) this.flush();
+      else if (!this.flushTimer) {
+        this.flushTimer = setTimeout(() => this.flush(), 1000);
+        this.flushTimer.unref?.();
+      }
+    } catch {
+      this.failed = true;
+    }
+  }
+
+  private flush(): void {
+    if (this.flushTimer) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
+    if (this.failed || !this.pending.length) return;
+    const batch = Buffer.concat(this.pending);
+    this.pending = [];
+    try {
+      appendFileSync(this.file, batch, { mode: 0o600 });
     } catch {
       this.failed = true;
     }
@@ -210,6 +232,7 @@ export class TraceRun {
     if (this.finished) return;
     this.finished = true;
     this.append({ t: 'end', ts: Date.now(), ...redactDeep(meta) });
+    this.flush();
   }
 }
 

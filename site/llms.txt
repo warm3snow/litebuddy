@@ -2,7 +2,7 @@
 
 > litebuddy is an open-source, local-first desktop AI agent for macOS, Linux and Windows. It lives in the menu bar, opens with the global hotkey ⌥⇧Space as a small floating panel, and drives native apps, a real browser and local files using the agent CLI you already signed in to.
 
-litebuddy has no sign-up, no subscription, no vendor-hosted cloud VM and no proprietary agent SDK. It is MIT licensed. All state, attachments, generated outputs, memory and audit logs stay in `~/.litebuddy` on your machine; the only network calls are the ones your chosen agent CLI makes.
+litebuddy has no sign-up, no subscription, no vendor-hosted cloud VM and no proprietary agent SDK. It is MIT licensed. All state, attachments, generated outputs, memory and audit logs stay in `~/.litebuddy` on your machine; litebuddy itself only contacts GitHub Releases on update and npm for agent version metadata; everything else is your chosen agent CLI.
 
 ## Key facts
 
@@ -15,7 +15,7 @@ litebuddy has no sign-up, no subscription, no vendor-hosted cloud VM and no prop
 - **Safety model:** routine actions auto-allow, hard rules silently deny, high-risk actions ask for confirmation in an in-chat card; every decision is written to `~/.litebuddy/audit.jsonl`.
 - **macOS-only features:** native app control through the Accessibility tree and screen capture. The panel, files, browser use and agent CLI tools work on Linux and Windows too.
 - **License:** MIT.
-- **Current version:** 0.1.10.
+- **Current version:** 1.0.0.
 
 ## Primary links
 

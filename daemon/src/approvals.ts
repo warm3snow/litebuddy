@@ -89,13 +89,17 @@ export class ApprovalQueue {
     if (entry.timer) clearTimeout(entry.timer);
     this.opts.broadcast?.({ type: 'approval.resolved', id, action });
     if (action === 'timeout') {
+      const minutes = Math.max(1, Math.round(this.timeoutMs / 60_000));
       this.opts.notifier?.notify({
         kind: 'error',
         sessionId: entry.req.sessionId,
         approvalId: id,
         taskTitle: entry.req.title,
         title: entry.req.kind === 'memory' ? 'Memory confirmation timed out' : 'High-risk confirmation timed out',
-        body: entry.req.kind === 'memory' ? 'No confirmation after 10 minutes; memory was not modified.' : 'No confirmation after 10 minutes; automatically denied.',
+        body:
+          entry.req.kind === 'memory'
+            ? `No confirmation after ${minutes} minute${minutes === 1 ? '' : 's'}; memory was not modified.`
+            : `No confirmation after ${minutes} minute${minutes === 1 ? '' : 's'}; automatically denied.`,
       });
     }
     try {

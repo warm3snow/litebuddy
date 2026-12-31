@@ -1,4 +1,8 @@
+import { readdirSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { startServer, type ServerHandle } from './server';
+import { log } from './log';
+import { paths } from './paths';
 import { startHookServer } from './hooks';
 import { getProvider } from './providers/registry';
 import { applyLatestVersions, detectProviders, detectProvidersFast, getDetectedProviders, installProvider, loadCachedProviders, prefetchLatestVersions, refreshProviderLogin } from './providers/runtime';
@@ -19,7 +23,7 @@ import { writeGeminiSessionConfig, writePiSessionConfig, writeSessionHookConfig 
 import { appendTraceSignal } from './trace';
 import { UpdateService } from './update';
 import { BrowserSession, buildBrowserTools } from './tools/browser';
-import type { Artifact, ClientMsg, RunTrace, ServerMsg, SessionSummary } from './protocol';
+import { VERSION, type Artifact, type ClientMsg, type RunTrace, type ServerMsg, type SessionSummary } from './protocol';
 
 function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -36,6 +40,35 @@ const broadcast = (msg: ServerMsg): void => {
 
 const workspace = new Workspace();
 workspace.ensure();
+
+/** Remove stale temp files and old downloaded update packages so disk usage stays bounded. */
+function cleanupOldData(): void {
+  const now = Date.now();
+  const sweep = (dir: string, maxAgeMs: number) => {
+    let removed = 0;
+    try {
+      for (const name of readdirSync(dir)) {
+        const file = join(dir, name);
+        try {
+          const st = statSync(file);
+          if (st.isFile() && now - st.mtimeMs > maxAgeMs) {
+            rmSync(file, { force: true });
+            removed++;
+          }
+        } catch {
+          /* skip unreadable entry */
+        }
+      }
+    } catch {
+      /* directory may not exist */
+    }
+    return removed;
+  };
+  const removedTmp = sweep(paths.tmpDir(), 24 * 60 * 60 * 1000);
+  const removedUpdates = sweep(paths.updatesDir(), 7 * 24 * 60 * 60 * 1000);
+  if (removedTmp || removedUpdates) log('info', 'cleanup removed stale files', { removedTmp, removedUpdates });
+}
+cleanupOldData();
 
 const initialConfig = loadConfig();
 const extraDeny = ((initialConfig as unknown as { policy?: { extraDeny?: string[] } }).policy?.extraDeny ?? []).filter((x) => typeof x === 'string');
@@ -64,7 +97,18 @@ const approvals = new ApprovalQueue({
   notifier,
   broadcast,
   onUserDecision: (req, action) => {
-    if (req.kind === 'memory') return;
+    if (req.kind === 'memory') {
+      appendAudit({
+        ts: Date.now(),
+        sessionId: req.sessionId,
+        provider: req.provider,
+        tool: req.tool,
+        summary: `${req.title}: ${req.target}`.slice(0, 200),
+        decision: action === 'allow' ? 'allow' : 'deny',
+        source: 'high-risk-user',
+      });
+      return;
+    }
     decisions.append({
       source: 'approval',
       sessionId: req.sessionId,
@@ -75,6 +119,18 @@ const approvals = new ApprovalQueue({
       context: 'High-risk action decision made by the user in the confirmation card',
     });
     broadcast(memoryStateMsg());
+  },
+  onResolved: (req, action) => {
+    if (req.kind !== 'memory' || (action !== 'timeout' && action !== 'cancelled')) return;
+    appendAudit({
+      ts: Date.now(),
+      sessionId: req.sessionId,
+      provider: req.provider,
+      tool: req.tool,
+      summary: `${req.title}: ${req.target}`.slice(0, 200),
+      decision: 'deny',
+      source: action === 'timeout' ? 'high-risk-timeout' : 'high-risk-cancelled',
+    });
   },
 });
 
@@ -139,6 +195,9 @@ function sessionSummaries(): SessionSummary[] {
   return sessions.list().map((s) => ({ id: s.id, provider: s.provider, title: s.title, running: sessions.isRunning(s.id), runState: s.runState, createdAt: s.createdAt, updatedAt: s.updatedAt }));
 }
 
+const artifactCache = new Map<string, { ts: number; items: Artifact[] }>();
+const ARTIFACT_CACHE_TTL_MS = 5000;
+
 function sessionHistoryMsg(sessionId: string): ServerMsg {
   const rows = store.messages(sessionId);
   const msgs: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }> = rows.map((m) => ({
@@ -149,10 +208,16 @@ function sessionHistoryMsg(sessionId: string): ServerMsg {
   }));
   // Session-level artifact directory: every file produced or mentioned in this session, once, newest first.
   let artifacts: Artifact[] = [];
-  try {
-    artifacts = collectArtifacts({ sessionId, texts: rows.map((m) => m.content), limit: 100 });
-  } catch {
-    /* ignore collection failure */
+  const cached = artifactCache.get(sessionId);
+  if (cached && Date.now() - cached.ts < ARTIFACT_CACHE_TTL_MS) {
+    artifacts = cached.items;
+  } else {
+    try {
+      artifacts = collectArtifacts({ sessionId, texts: rows.map((m) => m.content), limit: 100 });
+      artifactCache.set(sessionId, { ts: Date.now(), items: artifacts });
+    } catch {
+      /* ignore collection failure */
+    }
   }
   return { type: 'session.messages', sessionId, messages: msgs, artifacts };
 }
@@ -176,7 +241,10 @@ server = startServer({
       case 'chat.send':
         sessions
           .send({ sessionId: msg.sessionId, provider: msg.provider, model: msg.model, text: msg.text, attachments: msg.attachments, mode: msg.mode })
-          .catch((err) => broadcast({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err) }));
+          .catch((err) => {
+            log('error', 'chat.send failed', { sessionId: msg.sessionId, error: err instanceof Error ? err.message : String(err) });
+            broadcast({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err) });
+          });
         break;
       case 'run.cancel':
         sessions.cancel(msg.sessionId);
@@ -253,11 +321,13 @@ server = startServer({
       case 'session.delete':
         sessions.cancel(msg.id);
         store.delete(msg.id);
+        artifactCache.delete(msg.id);
         server?.send(ws, { type: 'sessions.state', sessions: sessionSummaries() });
         break;
       case 'session.delete_all':
         for (const s of store.list()) sessions.cancel(s.id);
         store.deleteAll();
+        artifactCache.clear();
         broadcast({ type: 'sessions.state', sessions: sessionSummaries() });
         break;
       case 'memory.get':
@@ -354,6 +424,7 @@ server = startServer({
 });
 
 // Print the connection URLs before any CLI probing so the app can connect immediately.
+log('info', 'daemon started', { version: VERSION });
 process.stdout.write(`LITEBUDDY_WS=${server.url}?token=${token}\n`);
 process.stdout.write(`LITEBUDDY_HOOK=${hookServer.url}\n`);
 
@@ -364,7 +435,7 @@ void detectProvidersFast()
     return detectProviders(true);
   })
   .then((providers) => broadcast({ type: 'providers.state', providers }))
-  .catch(() => {});
+  .catch((err) => log('error', 'provider detection failed', String(err)));
 
 // Check latest runtime versions once at startup, delayed so it does not compete with first paint
 setTimeout(() => {
@@ -374,7 +445,7 @@ setTimeout(() => {
       if (providers.length) broadcast({ type: 'providers.state', providers });
       else return detectProviders(true).then((list) => broadcast({ type: 'providers.state', providers: list }));
     })
-    .catch(() => {});
+    .catch((err) => log('warn', 'latest version prefetch failed', String(err)));
 }, 2500);
 
 // Run Dream memory consolidation at 03:00 local time daily (catches up missed decisions on startup)
@@ -382,6 +453,7 @@ const dreamRunner = new DreamRunner({ memory, decisions, onState: (msg) => broad
 dreamRunner.start();
 
 const shutdown = () => {
+  log('info', 'daemon shutting down');
   dreamRunner.stop();
   server?.stop();
   hookServer.stop();
@@ -390,3 +462,5 @@ const shutdown = () => {
 };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
+process.on('uncaughtException', (err) => log('error', 'uncaught exception', err instanceof Error ? err.stack || err.message : String(err)));
+process.on('unhandledRejection', (reason) => log('error', 'unhandled rejection', reason instanceof Error ? reason.stack || reason.message : String(reason)));

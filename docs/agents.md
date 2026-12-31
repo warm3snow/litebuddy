@@ -2,6 +2,8 @@
 
 litebuddy does not ship a vendor agent SDK. It drives the local agent CLI you already installed and signed in to, and exposes every agent through the same chat panel, session history, policy guard, and approval cards.
 
+> This guide is currently English-only; the project README is available in [English](../README.md) and [简体中文](../README.zh-CN.md). For the security model see [security.md](security.md), and for the wire contract see [protocol.md](protocol.md).
+
 There are two integration paths:
 
 - **Native streaming providers** — built-in JSON/stream parsers with hooks, MCP config, and resume support.

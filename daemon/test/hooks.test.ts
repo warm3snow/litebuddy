@@ -219,3 +219,25 @@ describe('hook endpoint', () => {
     });
   });
 });
+
+describe('hook endpoint hardening', () => {
+  test('rejects query-string tokens, unknown providers and oversized bodies', async () => {
+    const { srv } = setup();
+    try {
+      const queryToken = await fetch(`${srv.url}/hook/codebuddy?token=tok`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
+      expect(queryToken.status).toBe(401);
+
+      const unknown = await post(`${srv.url}/hook/not-a-provider`, { hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {} });
+      expect(unknown.status).toBe(404);
+
+      const huge = await post(`${srv.url}/hook/codebuddy`, { hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { pad: 'x'.repeat(1_200_000) } });
+      expect(huge.status).toBe(413);
+    } finally {
+      srv.stop();
+    }
+  });
+});

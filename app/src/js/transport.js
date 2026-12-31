@@ -1,3 +1,7 @@
+const SUPPORTED_PROTOCOL_VERSION = 1;
+const HEARTBEAT_MS = 20_000;
+const HEARTBEAT_TIMEOUT_MS = 45_000;
+
 export function createTransport() {
   const listeners = new Map();
   let ws = null;
@@ -7,6 +11,8 @@ export function createTransport() {
   let manualClose = false;
   let connected = false;
   const queue = [];
+  let heartbeatTimer = null;
+  let lastPong = 0;
 
   function safe(fn, arg) {
     try {
@@ -45,10 +51,43 @@ export function createTransport() {
     queue.push(msg);
   }
 
+  function stopHeartbeat() {
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
+  function startHeartbeat() {
+    stopHeartbeat();
+    lastPong = Date.now();
+    heartbeatTimer = setInterval(() => {
+      if (!ws || ws.readyState !== WebSocket.OPEN || !connected) return;
+      if (Date.now() - lastPong > HEARTBEAT_TIMEOUT_MS) {
+        try {
+          ws.close();
+        } catch {
+          /* ignore */
+        }
+        return;
+      }
+      rawSend({ type: 'ping' });
+    }, HEARTBEAT_MS);
+  }
+
+  function scheduleReconnect() {
+    if (manualClose) return;
+    attempts = Math.min(attempts + 1, 5);
+    const base = Math.min(500 * 2 ** (attempts - 1), 8000);
+    const delay = Math.round(base * (0.5 + Math.random() * 0.5));
+    setTimeout(() => {
+      if (!manualClose) open();
+    }, delay);
+  }
+
   function open() {
     ws = new WebSocket(currentUrl);
     ws.onopen = () => {
-      attempts = 0;
       rawSend({ type: 'hello', token });
     };
     ws.onmessage = (e) => {
@@ -58,24 +97,45 @@ export function createTransport() {
       } catch {
         return;
       }
+      if (msg.type === 'pong') {
+        lastPong = Date.now();
+        return;
+      }
       if (msg.type === 'hello.ok') {
+        if (typeof msg.protocolVersion === 'number' && msg.protocolVersion !== SUPPORTED_PROTOCOL_VERSION) {
+          manualClose = true;
+          connected = false;
+          emit({
+            type: 'error',
+            code: 'protocol_mismatch',
+            message: `Daemon protocol v${msg.protocolVersion} is not supported by this app (expected v${SUPPORTED_PROTOCOL_VERSION}). Update the app.`,
+          });
+          try {
+            ws.close();
+          } catch {
+            /* ignore */
+          }
+          return;
+        }
+        attempts = 0;
         connected = true;
+        startHeartbeat();
         emit(msg);
         while (queue.length) rawSend(queue.shift());
         return;
       }
       emit(msg);
     };
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       connected = false;
-      emit({ type: 'connection', state: 'disconnected' });
-      if (!manualClose) {
-        attempts = Math.min(attempts + 1, 5);
-        const delay = Math.min(500 * 2 ** (attempts - 1), 8000);
-        setTimeout(() => {
-          if (!manualClose) open();
-        }, delay);
+      stopHeartbeat();
+      if (!manualClose) emit({ type: 'connection', state: 'disconnected' });
+      if (ev?.code === 4001) {
+        manualClose = true;
+        emit({ type: 'error', code: 'unauthorized', message: 'Daemon rejected the session token. Restart the app to reconnect.' });
+        return;
       }
+      scheduleReconnect();
     };
     ws.onerror = () => {};
   }
@@ -83,6 +143,7 @@ export function createTransport() {
   function connect(url) {
     currentUrl = url;
     manualClose = false;
+    attempts = 0;
     try {
       token = new URL(url).searchParams.get('token') ?? '';
     } catch {
@@ -94,6 +155,7 @@ export function createTransport() {
   function close() {
     manualClose = true;
     connected = false;
+    stopHeartbeat();
     try {
       ws?.close();
     } catch {

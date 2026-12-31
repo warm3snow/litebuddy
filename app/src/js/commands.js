@@ -1,38 +1,43 @@
+import { t } from './locale.js';
+
 const COMMANDS = {
-  help: { usage: '/help', desc: 'List slash commands and keyboard shortcuts' },
-  model: { usage: '/model [name]', desc: 'Show current model, or switch model for the current Agent' },
-  trace: { usage: '/trace [on|off]', desc: 'Record run trajectories for model post-training (default off)' },
-  stop: { usage: '/stop', desc: 'Stop the currently running task' },
-  undo: { usage: '/undo', desc: 'Rewind the conversation to before the last message' },
-  clear: { usage: '/clear', desc: 'Clear the conversation context' },
+  help: { usage: '/help', descKey: 'commands.helpDesc' },
+  model: { usage: '/model [name]', descKey: 'commands.modelDesc' },
+  trace: { usage: '/trace [on|off]', descKey: 'commands.traceDesc' },
+  stop: { usage: '/stop', descKey: 'commands.stopDesc' },
+  undo: { usage: '/undo', descKey: 'commands.undoDesc' },
+  clear: { usage: '/clear', descKey: 'commands.clearDesc' },
 };
 
-export const SLASH_COMMANDS = Object.entries(COMMANDS).map(([name, c]) => ({ name, ...c }));
+export function getSlashCommands() {
+  return Object.entries(COMMANDS).map(([name, c]) => ({ name, usage: c.usage, desc: t(c.descKey) }));
+}
+
 export const SLASH_COMMAND_NAMES = new Set(Object.keys(COMMANDS));
 
 const SHORTCUTS = [
-  { code: '⌘.', desc: 'Stop the current task' },
-  { code: '⌘/', desc: 'Show commands and shortcuts' },
-  { code: '⌘N', desc: 'New chat' },
-  { code: '⌘L', desc: 'Show or hide the session list' },
-  { code: '⌘W', desc: 'Hide window' },
-  { code: 'Esc', desc: 'Close popover / command menu, or hide window' },
-  { code: '⏎ / ⇧⏎', desc: 'Send / newline' },
-  { code: '⏎ / ⌥⏎', desc: 'While running: steer now / queue a follow-up (max 5)' },
-  { code: '/', desc: 'Open slash command suggestions' },
+  { code: '⌘.', descKey: 'sc.stop' },
+  { code: '⌘/', descKey: 'sc.help' },
+  { code: '⌘N', descKey: 'sc.newChat' },
+  { code: '⌘L', descKey: 'sc.sessions' },
+  { code: '⌘W', descKey: 'sc.hideWindow' },
+  { code: 'Esc', descKey: 'sc.esc' },
+  { code: '⏎ / ⇧⏎', descKey: 'sc.send' },
+  { code: '⏎ / ⌥⏎', descKey: 'sc.queue' },
+  { code: '/', descKey: 'sc.slash' },
 ];
 
 export function showHelp(ctx) {
   ctx.appendCard({
-    label: 'COMMANDS',
-    title: 'Slash commands',
-    rows: Object.values(COMMANDS).map((c) => ({ code: c.usage, desc: c.desc })),
+    label: t('help.commandsLabel'),
+    title: t('help.commandsTitle'),
+    rows: getSlashCommands().map((c) => ({ code: c.usage, desc: c.desc })),
   });
   ctx.appendCard({
-    label: 'SHORTCUTS',
-    title: 'Keyboard shortcuts',
-    rows: SHORTCUTS,
-    footer: 'Global shortcuts are configurable from the keyboard button in the top bar.',
+    label: t('help.shortcutsLabel'),
+    title: t('help.shortcutsTitle'),
+    rows: SHORTCUTS.map((s) => ({ code: s.code, desc: t(s.descKey) })),
+    footer: t('help.shortcutsFooter'),
   });
 }
 
@@ -49,8 +54,8 @@ function resolveModel(models, arg) {
     return tail === arg || tail.split(':').pop() === arg;
   });
   if (matches.length === 1) return { model: matches[0] };
-  if (matches.length > 1) return { error: `Ambiguous model "${arg}". Matches: ${matches.join(', ')}` };
-  return { error: `Unknown model "${arg}". Available: ${models.join(', ')}` };
+  if (matches.length > 1) return { error: t('commands.ambiguousModel', { arg, matches: matches.join(', ') }) };
+  return { error: t('commands.unknownModel', { arg, models: models.join(', ') }) };
 }
 
 export function runSlashCommand(cmd, ctx) {
@@ -61,32 +66,28 @@ export function runSlashCommand(cmd, ctx) {
     }
     case 'trace': {
       const arg = cmd.arg.toLowerCase();
-      const label = (on) => (on ? 'on' : 'off');
+      const label = (on) => t(on ? 'commands.traceOn' : 'commands.traceOff');
       if (!arg) {
         const on = Boolean(ctx.traceEnabled?.());
-        ctx.appendSystem(`Trajectory recording is ${label(on)}. Use /trace on or /trace off.`);
+        ctx.appendSystem(t('commands.traceState', { state: label(on) }));
         return true;
       }
       if (arg !== 'on' && arg !== 'off') {
-        ctx.appendSystem('Usage: /trace on | /trace off', true);
+        ctx.appendSystem(t('commands.traceUsage'), true);
         return true;
       }
       const next = arg === 'on';
       ctx.setTraceEnabled?.(next);
-      ctx.appendSystem(
-        next
-          ? 'Trajectory recording is on. Runs will be saved to ~/.litebuddy/traces/.'
-          : 'Trajectory recording is off.'
-      );
+      ctx.appendSystem(t(next ? 'commands.traceEnabled' : 'commands.traceDisabled'));
       return true;
     }
     case 'stop': {
       if (!ctx.isRunning()) {
-        ctx.appendSystem('No task is running.');
+        ctx.appendSystem(t('commands.noTask'));
         return true;
       }
       ctx.stopTask();
-      ctx.appendSystem('Stopping current task…');
+      ctx.appendSystem(t('commands.stopping'));
       return true;
     }
     case 'undo': {
@@ -104,36 +105,36 @@ export function runSlashCommand(cmd, ctx) {
       const current = ctx.currentModelId(providerId);
       if (!cmd.arg) {
         ctx.appendCard({
-          label: 'MODEL',
-          title: `${providerId} · ${current || 'default'}`,
+          label: t('commands.modelLabel'),
+          title: `${providerId} · ${current || t('providers.default')}`,
           subtitle: models.length
-            ? `Available models for ${providerId}:`
-            : 'This Agent exposes no model list and uses its own default.',
+            ? t('commands.availableModels', { provider: providerId })
+            : t('commands.noModelList'),
           chips: models.length
-            ? [{ value: '', name: 'Default' }, ...models.map((m) => ({ value: m, name: m }))]
+            ? [{ value: '', name: t('commands.defaultChip') }, ...models.map((m) => ({ value: m, name: m }))]
             : undefined,
           activeValue: current || '',
           onPick: models.length
             ? (value) => {
                 ctx.selectModel(providerId, value);
-                return `${providerId} · ${value || 'default'}`;
+                return `${providerId} · ${value || t('providers.default')}`;
               }
             : undefined,
-          footer: 'Click a model or use /model <name>; /model default follows Agent settings.',
+          footer: t('commands.modelFooter'),
         });
         return true;
       }
       if (cmd.arg === 'default') {
         ctx.selectModel(providerId, '');
         ctx.appendCard({
-          label: 'MODEL',
-          title: `${providerId} · default`,
-          subtitle: 'Model reset to follow Agent settings.',
+          label: t('commands.modelLabel'),
+          title: `${providerId} · ${t('providers.default')}`,
+          subtitle: t('commands.modelReset'),
         });
         return true;
       }
       if (!models.length) {
-        ctx.appendSystem(`Agent ${providerId} exposes no model list; keeping its default.`, true);
+        ctx.appendSystem(t('commands.noModelListShort', { provider: providerId }), true);
         return true;
       }
       const resolved = resolveModel(models, cmd.arg);
@@ -143,9 +144,9 @@ export function runSlashCommand(cmd, ctx) {
       }
       ctx.selectModel(providerId, resolved.model);
       ctx.appendCard({
-        label: 'MODEL',
+        label: t('commands.modelLabel'),
         title: `${providerId} · ${resolved.model}`,
-        subtitle: 'Model switched for this Agent.',
+        subtitle: t('commands.modelSwitched'),
       });
       return true;
     }

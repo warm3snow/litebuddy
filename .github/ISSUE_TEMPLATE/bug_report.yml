@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a problem with litebuddy
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for reporting! For security issues, use the private advisory flow in SECURITY.md instead."
+  - type: input
+    id: version
+    attributes:
+      label: litebuddy version
+      placeholder: "0.1.10"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      placeholder: "macOS 15 arm64 / Ubuntu 24.04 x64 / Windows 11"
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent CLI and version
+      placeholder: "codebuddy 2.x / claude 1.x / ..."
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the exact prompt or action if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or trace excerpt
+      description: "`~/.litebuddy/logs/daemon.log`, `audit.jsonl`, or `/trace on` output (redact secrets)."
+      render: text

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,34 +13,34 @@
   <div class="stage" id="stage">
     <div class="launcher" id="launcher">
       <div class="launcher-bar">
-        <div class="traffic-lights" aria-label="Window controls">
-          <button class="traffic-light close" data-win="close" type="button" title="Close" aria-label="Close"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M3.2 3.2l5.6 5.6M8.8 3.2L3.2 8.8" fill="none" stroke="#4d0000" stroke-width="1.5" stroke-linecap="round"/></svg></button>
-          <button class="traffic-light min" data-win="minimize" type="button" title="Minimize" aria-label="Minimize"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M3 6h6" fill="none" stroke="#955700" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-          <button class="traffic-light max" data-win="maximize" type="button" title="Zoom" aria-label="Zoom"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M2.5 2.5h4.6L2.5 7.1zM9.5 9.5H4.9l4.6-4.6z" fill="#0b650d"/></svg></button>
+        <div class="traffic-lights" aria-label="Window controls" data-i18n-aria-label="win.controls">
+          <button class="traffic-light close" data-win="close" type="button" title="Close" aria-label="Close" data-i18n-title="win.close" data-i18n-aria-label="win.close"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M3.2 3.2l5.6 5.6M8.8 3.2L3.2 8.8" fill="none" stroke="#4d0000" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+          <button class="traffic-light min" data-win="minimize" type="button" title="Minimize" aria-label="Minimize" data-i18n-title="win.minimize" data-i18n-aria-label="win.minimize"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M3 6h6" fill="none" stroke="#955700" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+          <button class="traffic-light max" data-win="maximize" type="button" title="Zoom" aria-label="Zoom" data-i18n-title="win.zoom" data-i18n-aria-label="win.zoom"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M2.5 2.5h4.6L2.5 7.1zM9.5 9.5H4.9l4.6-4.6z" fill="#0b650d"/></svg></button>
         </div>
         <span class="launcher-ico" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
         </span>
-        <input id="launcherInput" type="text" placeholder="What should LiteBuddy do?" autocomplete="off" spellcheck="false">
-        <button class="launcher-btn" id="launcherShot" type="button" title="Capture screen">
+        <input id="launcherInput" type="text" placeholder="What should LiteBuddy do?" data-i18n-placeholder="launcher.placeholder" autocomplete="off" spellcheck="false">
+        <button class="launcher-btn" id="launcherShot" type="button" title="Capture screen" data-i18n-title="launcher.capture">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2M9 9h6v6H9z"/></svg>
         </button>
-        <button class="launcher-btn" id="launcherFile" type="button" title="Add file">
+        <button class="launcher-btn" id="launcherFile" type="button" title="Add file" data-i18n-title="launcher.addFile">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.5 8.5a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5"/></svg>
         </button>
-        <button class="launcher-btn" id="launcherExpand" type="button" title="Expand full panel">
+        <button class="launcher-btn" id="launcherExpand" type="button" title="Expand full panel" data-i18n-title="launcher.expand">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
         </button>
       </div>
     </div>
     <div class="panel" id="panel">
       <header class="topbar" data-tauri-drag-region>
-        <div class="traffic-lights" aria-label="Window controls">
-          <button class="traffic-light close" data-win="close" type="button" title="Close" aria-label="Close"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M3.2 3.2l5.6 5.6M8.8 3.2L3.2 8.8" fill="none" stroke="#4d0000" stroke-width="1.5" stroke-linecap="round"/></svg></button>
-          <button class="traffic-light min" data-win="minimize" type="button" title="Minimize" aria-label="Minimize"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M3 6h6" fill="none" stroke="#955700" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-          <button class="traffic-light max" data-win="maximize" type="button" title="Zoom" aria-label="Zoom"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M2.5 2.5h4.6L2.5 7.1zM9.5 9.5H4.9l4.6-4.6z" fill="#0b650d"/></svg></button>
+        <div class="traffic-lights" aria-label="Window controls" data-i18n-aria-label="win.controls">
+          <button class="traffic-light close" data-win="close" type="button" title="Close" aria-label="Close" data-i18n-title="win.close" data-i18n-aria-label="win.close"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M3.2 3.2l5.6 5.6M8.8 3.2L3.2 8.8" fill="none" stroke="#4d0000" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+          <button class="traffic-light min" data-win="minimize" type="button" title="Minimize" aria-label="Minimize" data-i18n-title="win.minimize" data-i18n-aria-label="win.minimize"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M3 6h6" fill="none" stroke="#955700" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+          <button class="traffic-light max" data-win="maximize" type="button" title="Zoom" aria-label="Zoom" data-i18n-title="win.zoom" data-i18n-aria-label="win.zoom"><svg width="7" height="7" viewBox="0 0 12 12"><path d="M2.5 2.5h4.6L2.5 7.1zM9.5 9.5H4.9l4.6-4.6z" fill="#0b650d"/></svg></button>
         </div>
-        <button class="icon-btn sidebar-toggle" id="expandBtn" type="button" title="Show sessions (⌥⇧L)" aria-label="Toggle sessions">
+        <button class="icon-btn sidebar-toggle" id="expandBtn" type="button" title="Show sessions (⌥⇧L)" aria-label="Toggle sessions" data-i18n-title="topbar.showSessions" data-i18n-aria-label="topbar.toggleSessions">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="4" width="18" height="16" rx="3.2"/>
             <path d="M9.5 4v16"/>
@@ -51,19 +51,19 @@
           <svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>
         </div>
         <span class="brand" data-tauri-drag-region>LiteBuddy</span>
-        <span class="brand-sub" data-tauri-drag-region>v0.1.10</span>
+        <span class="brand-sub" data-tauri-drag-region>v1.0.0</span>
         <div class="top-spacer" data-tauri-drag-region></div>
-        <button class="chip" id="providerChip" type="button" title="Select Agent · click to switch">
+        <button class="chip" id="providerChip" type="button" title="Select Agent · click to switch" data-i18n-title="topbar.selectAgent">
           <span class="live-dot" id="providerDot"></span><span id="providerChipLabel">codebuddy</span>
         </button>
-        <button class="chip art-chip" id="artifactsBtn" type="button" title="Session files (⌥⇧A)" aria-label="Session files (⌥⇧A)" aria-haspopup="true">
+        <button class="chip art-chip" id="artifactsBtn" type="button" title="Session files (⌥⇧A)" aria-label="Session files (⌥⇧A)" data-i18n-title="topbar.sessionFiles" data-i18n-aria-label="topbar.sessionFiles" aria-haspopup="true">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
           <span class="art-count" id="artifactsCount" hidden></span>
         </button>
-        <button class="icon-btn mem-btn" id="memoryBtn" type="button" title="Long-term memory" aria-haspopup="true">
+        <button class="icon-btn mem-btn" id="memoryBtn" type="button" title="Long-term memory" data-i18n-title="topbar.memory" aria-haspopup="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0-1 5.8V15a4 4 0 0 0 5 3.9V21h2v-2.1A4 4 0 0 0 19 15v-1.2A3 3 0 0 0 18 8V7a4 4 0 0 0-4-4z"/><path d="M12 7v10M9 10h3M12 14h3"/></svg>
         </button>
-        <button class="icon-btn" id="hotkeyBtn" type="button" title="Global shortcuts" aria-haspopup="true">
+        <button class="icon-btn" id="hotkeyBtn" type="button" title="Global shortcuts" data-i18n-title="topbar.shortcuts" aria-haspopup="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
         </button>
         <button class="icon-btn" id="appearanceBtn" type="button" title="Appearance: System" aria-haspopup="true">
@@ -71,96 +71,103 @@
         </button>
 
         <div class="appearance-pop" id="appearancePop" role="menu" aria-label="Appearance">
-          <div class="ap-label">Appearance</div>
+          <div class="ap-label" data-i18n="topbar.appearanceMenu">Appearance</div>
           <button class="ap-item" type="button" data-mode="system" role="menuitemradio">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
-            System <span class="ap-check">✓</span>
+            <span data-i18n="appearance.system">System</span> <span class="ap-check">✓</span>
           </button>
           <button class="ap-item" type="button" data-mode="light" role="menuitemradio">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-            Light <span class="ap-check">✓</span>
+            <span data-i18n="appearance.light">Light</span> <span class="ap-check">✓</span>
           </button>
           <button class="ap-item" type="button" data-mode="dark" role="menuitemradio">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z"/></svg>
-            Dark <span class="ap-check">✓</span>
+            <span data-i18n="appearance.dark">Dark</span> <span class="ap-check">✓</span>
+          </button>
+          <div class="ap-label ap-label-sep" data-i18n="topbar.languageMenu">Language</div>
+          <button class="ap-item lang-item" type="button" data-lang="en" role="menuitemradio">
+            <span data-i18n="topbar.languageEn">English</span> <span class="ap-check">✓</span>
+          </button>
+          <button class="ap-item lang-item" type="button" data-lang="zh" role="menuitemradio">
+            <span data-i18n="topbar.languageZh">简体中文</span> <span class="ap-check">✓</span>
           </button>
         </div>
 
         <div class="hotkey-pop" id="hotkeyPop" role="menu" aria-label="Shortcuts">
-          <div class="ap-label">Shortcuts</div>
+          <div class="ap-label" data-i18n="hotkey.menuLabel">Shortcuts</div>
           <div class="hk-row">
-            <div class="hk-row-info"><span class="hk-row-name">Toggle panel</span><span class="hk-row-key" id="hotkeyLabel">⌥⇧Space</span></div>
-            <button class="ap-item hk-rec-btn" id="hotkeyRecord" data-action="toggle" type="button">Record</button>
+            <div class="hk-row-info"><span class="hk-row-name" data-i18n="hotkey.toggle">Toggle panel</span><span class="hk-row-key" id="hotkeyLabel">⌥⇧Space</span></div>
+            <button class="ap-item hk-rec-btn" id="hotkeyRecord" data-action="toggle" type="button" data-i18n="hotkey.record">Record</button>
           </div>
           <div class="hk-row">
-            <div class="hk-row-info"><span class="hk-row-name">Capture screen</span><span class="hk-row-key" id="hotkeyScreenshotLabel">⌥⇧S</span></div>
-            <button class="ap-item hk-rec-btn" data-action="screenshot" type="button">Record</button>
+            <div class="hk-row-info"><span class="hk-row-name" data-i18n="hotkey.screenshot">Capture screen</span><span class="hk-row-key" id="hotkeyScreenshotLabel">⌥⇧S</span></div>
+            <button class="ap-item hk-rec-btn" data-action="screenshot" type="button" data-i18n="hotkey.record">Record</button>
           </div>
           <div class="hk-row">
-            <div class="hk-row-info"><span class="hk-row-name">Add file</span><span class="hk-row-key" id="hotkeyFileLabel">⌥⇧F</span></div>
-            <button class="ap-item hk-rec-btn" data-action="file" type="button">Record</button>
+            <div class="hk-row-info"><span class="hk-row-name" data-i18n="hotkey.file">Add file</span><span class="hk-row-key" id="hotkeyFileLabel">⌥⇧F</span></div>
+            <button class="ap-item hk-rec-btn" data-action="file" type="button" data-i18n="hotkey.record">Record</button>
           </div>
           <div class="hk-row">
-            <div class="hk-row-info"><span class="hk-row-name">New chat</span><span class="hk-row-key" id="hotkeyNewChatLabel">⌥⇧N</span></div>
-            <button class="ap-item hk-rec-btn" data-action="newChat" type="button">Record</button>
+            <div class="hk-row-info"><span class="hk-row-name" data-i18n="hotkey.newChat">New chat</span><span class="hk-row-key" id="hotkeyNewChatLabel">⌥⇧N</span></div>
+            <button class="ap-item hk-rec-btn" data-action="newChat" type="button" data-i18n="hotkey.record">Record</button>
           </div>
           <div class="hk-row">
-            <div class="hk-row-info"><span class="hk-row-name">Session list</span><span class="hk-row-key" id="hotkeySessionsLabel">⌥⇧L</span></div>
-            <button class="ap-item hk-rec-btn" data-action="sessions" type="button">Record</button>
+            <div class="hk-row-info"><span class="hk-row-name" data-i18n="hotkey.sessions">Session list</span><span class="hk-row-key" id="hotkeySessionsLabel">⌥⇧L</span></div>
+            <button class="ap-item hk-rec-btn" data-action="sessions" type="button" data-i18n="hotkey.record">Record</button>
           </div>
           <div class="hk-row">
-            <div class="hk-row-info"><span class="hk-row-name">Session artifacts</span><span class="hk-row-key" id="hotkeyArtifactsLabel">⌥⇧A</span></div>
-            <button class="ap-item hk-rec-btn" data-action="artifacts" type="button">Record</button>
+            <div class="hk-row-info"><span class="hk-row-name" data-i18n="hotkey.artifacts">Session artifacts</span><span class="hk-row-key" id="hotkeyArtifactsLabel">⌥⇧A</span></div>
+            <button class="ap-item hk-rec-btn" data-action="artifacts" type="button" data-i18n="hotkey.record">Record</button>
           </div>
           <button class="ap-item" id="hotkeyReset" type="button">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-            Restore defaults (all)
+            <span data-i18n="hotkey.restoreAll">Restore defaults (all)</span>
           </button>
-          <div class="hk-hint" id="hotkeyHint"><span>Click <b>Record</b>, then press the new shortcut. <b>Esc</b> cancels.</span><span>Defaults: ⌥⇧Space panel · ⌥⇧S screenshot · ⌥⇧F file · ⌥⇧N new chat · ⌥⇧L sessions · ⌥⇧A artifacts.</span><span>In window: ⌘N new chat · ⌘L session list.</span></div>
+          <div class="hk-hint" id="hotkeyHint"><span data-i18n-html="hotkey.hint1">Click <b>Record</b>, then press the new shortcut. <b>Esc</b> cancels.</span><span data-i18n="hotkey.hint2">Defaults: ⌥⇧Space panel · ⌥⇧S screenshot · ⌥⇧F file · ⌥⇧N new chat · ⌥⇧L sessions · ⌥⇧A artifacts.</span><span data-i18n="hotkey.hint3">In window: ⌘N new chat · ⌘L session list.</span></div>
         </div>
 
-        <div class="provider-pop" id="providerPop" role="menu" aria-label="Agent"></div>
+        <div class="provider-pop" id="providerPop" role="menu" aria-label="Agent" data-i18n-aria-label="providers.agent"></div>
 
-        <div class="memory-pop artifacts-pop" id="artifactsPop" role="dialog" aria-label="Session files">
+        <div class="memory-pop artifacts-pop" id="artifactsPop" role="dialog" aria-label="Session files" data-i18n-aria-label="topbar.sessionFiles">
           <div class="mp-head">
-            <span class="mp-title">Files</span>
+            <span class="mp-title" data-i18n="artifacts.title">Files</span>
             <span class="art-pop-count" id="artifactsPopCount" hidden></span>
-            <button class="mp-close" id="artifactsClose" type="button" title="Close">×</button>
+            <button class="mp-close" id="artifactsClose" type="button" title="Close" data-i18n-title="common.close">×</button>
           </div>
           <div id="artifactsList"></div>
-          <div class="mp-empty" id="artifactsEmpty">No files in this session yet.</div>
+          <div class="mp-empty" id="artifactsEmpty" data-i18n="artifacts.empty">No files in this session yet.</div>
         </div>
 
-        <div class="memory-pop" id="memoryPop" role="dialog" aria-label="Long-term memory">
+        <div class="memory-pop" id="memoryPop" role="dialog" aria-label="Long-term memory" data-i18n-aria-label="memory.title">
           <div class="mp-head">
-            <span class="mp-title">Long-term memory</span>
-            <button class="mp-close" id="memoryClose" type="button" title="Close">×</button>
+            <span class="mp-title" data-i18n="memory.title">Long-term memory</span>
+            <button class="mp-close" id="memoryClose" type="button" title="Close" data-i18n-title="common.close">×</button>
           </div>
-          <div class="mp-hint">Working principles (SOUL.md) shape every session. Long-term memory (MEMORY.md) stays in the background: decisions from chat are distilled by Dream at 03:00 every night.</div>
+          <div class="mp-hint" data-i18n="memory.hint">Working principles (SOUL.md) shape every session. Long-term memory (MEMORY.md) stays in the background: decisions from chat are distilled by Dream at 03:00 every night.</div>
           <div class="mp-status" id="memoryStatus"></div>
           <div class="mp-err" id="memoryError" hidden></div>
           <details class="mp-soul" id="memorySoulBox">
-            <summary>Working principles (SOUL.md)</summary>
+            <summary data-i18n="memory.soulSummary">Working principles (SOUL.md)</summary>
             <textarea id="memorySoul" rows="7" spellcheck="false"></textarea>
-            <div class="mp-soul-actions"><button class="pbtn primary" id="memorySoulSave" type="button">Save principles</button></div>
+            <div class="mp-soul-actions"><button class="pbtn primary" id="memorySoulSave" type="button" data-i18n="memory.save">Save principles</button></div>
           </details>
         </div>
       </header>
 
       <div class="panel-body">
         <aside class="sidebar" id="sidebar">
-          <button class="new-chat" id="newChat" type="button" title="New chat (⌘N)">
+          <button class="new-chat" id="newChat" type="button" title="New chat (⌘N)" data-i18n-title="sidebar.newChatTitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-            New chat <kbd>⌘N</kbd>
+            <span data-i18n="sidebar.newChat">New chat</span> <kbd>⌘N</kbd>
           </button>
           <div class="sb-head">
-            <div class="sb-label">Sessions</div>
-            <button class="sb-clear" id="clearSessions" type="button" title="Delete all sessions">Clear</button>
+            <div class="sb-label" data-i18n="sidebar.sessions">Sessions</div>
+            <button class="sb-clear" id="clearSessions" type="button" title="Delete all sessions" data-i18n-title="sidebar.clearTitle" data-i18n="sidebar.clear">Clear</button>
           </div>
           <div class="session-list" id="sessionList"></div>
           <div class="sb-foot">
             <div class="sb-foot-row">
-              <button class="sb-update" id="updateBtn" type="button" title="Check for updates" aria-label="Check for updates">
+              <button class="sb-update" id="updateBtn" type="button" title="Check for updates" aria-label="Check for updates" data-i18n-title="sidebar.updateCheck" data-i18n-aria-label="sidebar.updateCheck">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M16 16h5v5"/></svg>
               </button>
               <div class="sb-quota" id="providerHint">Connecting…</div>
@@ -179,26 +186,26 @@
             <div class="pending-queue" id="pendingQueue" hidden></div>
             <div class="att-queue" id="attQueue"></div>
             <div class="input-wrap">
-              <textarea id="input" rows="1" placeholder="Ask LiteBuddy to do something…"></textarea>
-              <button class="tool-btn" id="btnShot" type="button" title="Capture screen">
+              <textarea id="input" rows="1" placeholder="Ask LiteBuddy to do something…" data-i18n-placeholder="composer.placeholder"></textarea>
+              <button class="tool-btn" id="btnShot" type="button" title="Capture screen" data-i18n-title="composer.capture">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2M9 9h6v6H9z"/></svg>
               </button>
-              <button class="tool-btn" id="btnFile" type="button" title="Add file">
+              <button class="tool-btn" id="btnFile" type="button" title="Add file" data-i18n-title="composer.addFile">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.5 8.5a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5"/></svg>
               </button>
               <input type="file" id="fileInput" multiple hidden>
-              <button class="send-btn" id="sendBtn" type="button" title="Send (⏎)" disabled>
+              <button class="send-btn" id="sendBtn" type="button" title="Send (⏎)" data-i18n-title="composer.send" disabled>
                 <svg class="ico-send" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
                 <svg class="ico-stop" width="13" height="13" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg>
               </button>
             </div>
             <div class="composer-hint">
-              <span><kbd>⏎</kbd> send / steer · <kbd>⌥⏎</kbd> queue · <kbd>⇧⏎</kbd> newline · /help</span>
+              <span data-i18n-html="composer.hint"><kbd>⏎</kbd> send / steer · <kbd>⌥⏎</kbd> queue · <kbd>⇧⏎</kbd> newline · /help</span>
               <div class="social-links">
-                <a class="social-link" id="starLink" href="https://github.com/warm3snow/litebuddy" target="_blank" rel="noopener noreferrer" title="Star litebuddy on GitHub" aria-label="Star litebuddy on GitHub">
+                <a class="social-link" id="starLink" href="https://github.com/warm3snow/litebuddy" target="_blank" rel="noopener noreferrer" title="Star litebuddy on GitHub" aria-label="Star litebuddy on GitHub" data-i18n-title="composer.starTitle" data-i18n-aria-label="composer.starTitle">
                   <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
                 </a>
-                <a class="social-link" id="xLink" href="https://x.com/warm2snow" target="_blank" rel="noopener noreferrer" title="Follow on X" aria-label="Follow on X">
+                <a class="social-link" id="xLink" href="https://x.com/warm2snow" target="_blank" rel="noopener noreferrer" title="Follow on X" aria-label="Follow on X" data-i18n-title="composer.xTitle" data-i18n-aria-label="composer.xTitle">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
                 </a>
               </div>
@@ -208,8 +215,8 @@
       </div>
 
       <div class="drop-overlay">
-        <strong>Drop to add to chat</strong>
-        <span>Supports images, PDFs, any files · paths attached automatically</span>
+        <strong data-i18n="drop.title">Drop to add to chat</strong>
+        <span data-i18n="drop.subtitle">Supports images, PDFs, any files · paths attached automatically</span>
       </div>
     </div>
   </div>

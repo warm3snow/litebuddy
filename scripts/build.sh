@@ -49,7 +49,7 @@ echo "== [5/5] sign with stable designated requirement + build dmg =="
 codesign --force --sign - --requirements '=designated => identifier "com.litebuddy.app"' "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
-DMG="app/src-tauri/target/release/bundle/dmg/litebuddy_0.1.10_x64.dmg"
+DMG="app/src-tauri/target/release/bundle/dmg/litebuddy_1.0.0_x64.dmg"
 mkdir -p "$(dirname "$DMG")"
 rm -f "$DMG"
 STAGE="$(mktemp -d)"

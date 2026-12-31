@@ -1,5 +1,6 @@
 import { esc, attIconHtml } from './render.js';
-import { SLASH_COMMANDS } from './commands.js';
+import { getSlashCommands } from './commands.js';
+import { t } from './locale.js';
 
 export function initComposer({ onSend, onShot, onPick, onStop }) {
   const input = document.getElementById('input');
@@ -19,7 +20,7 @@ export function initComposer({ onSend, onShot, onPick, onStop }) {
     attQueue.innerHTML = attachments
       .map(
         (a, i) =>
-          `<span class="att">${attIconHtml(a)}<span>${esc(a.name)}</span><button class="x" type="button" data-i="${i}" title="Remove">×</button></span>`
+          `<span class="att">${attIconHtml(a)}<span>${esc(a.name)}</span><button class="x" type="button" data-i="${i}" title="${esc(t('common.remove'))}">×</button></span>`
       )
       .join('');
     updateSend();
@@ -27,15 +28,13 @@ export function initComposer({ onSend, onShot, onPick, onStop }) {
 
   function updateSend() {
     sendBtn.classList.toggle('stop', busy);
-    input.placeholder = busy
-      ? 'Steer the task (⏎) or queue a follow-up (⌥⏎)…'
-      : 'Ask LiteBuddy to do something…';
+    input.placeholder = busy ? t('composer.placeholderBusy') : t('composer.placeholder');
     if (busy) {
       sendBtn.disabled = false;
-      sendBtn.title = 'Stop task';
+      sendBtn.title = t('composer.stop');
     } else {
       sendBtn.disabled = !input.value.trim() && attachments.length === 0;
-      sendBtn.title = 'Send (⏎)';
+      sendBtn.title = t('composer.send');
     }
   }
 
@@ -80,7 +79,7 @@ export function initComposer({ onSend, onShot, onPick, onStop }) {
       hideMenu();
       return;
     }
-    const items = SLASH_COMMANDS.filter((c) => c.name.startsWith(query.toLowerCase()));
+    const items = getSlashCommands().filter((c) => c.name.startsWith(query.toLowerCase()));
     if (!items.length) {
       hideMenu();
       return;
@@ -92,7 +91,7 @@ export function initComposer({ onSend, onShot, onPick, onStop }) {
   }
 
   function applyCompletion(name) {
-    const cmd = SLASH_COMMANDS.find((c) => c.name === name);
+    const cmd = getSlashCommands().find((c) => c.name === name);
     if (!cmd) return;
     input.value = '/' + cmd.name + (cmd.usage.includes('[') ? ' ' : '');
     hideMenu();
@@ -233,6 +232,10 @@ export function initComposer({ onSend, onShot, onPick, onStop }) {
       renderQueue();
       autoGrow();
       updateSend();
+    },
+    refresh() {
+      updateSend();
+      if (menuOpen) renderMenu();
     },
     get attachments() {
       return attachments;

@@ -33,6 +33,7 @@ export class SessionStore {
   constructor(file: string = paths.sessionsDb()) {
     if (file !== ':memory:') ensureDir(dirname(file));
     this.db = new Database(file, { create: true });
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;');
     this.discardLegacyDb(file);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS sessions (
@@ -54,6 +55,7 @@ export class SessionStore {
         trace TEXT,
         created_at INTEGER NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, id);
     `);
     try {
       this.db.exec('ALTER TABLE messages ADD COLUMN trace TEXT');
@@ -162,7 +164,8 @@ export class SessionStore {
   }
 
   addMessage(sessionId: string, role: 'user' | 'assistant', content: string, trace?: RunTrace): void {
-    if (!this.get(sessionId)) return;
+    const exists = this.db.query('SELECT 1 AS ok FROM sessions WHERE id = ?').get(sessionId);
+    if (!exists) return;
     const now = Date.now();
     this.db
       .query('INSERT INTO messages (session_id, role, content, trace, created_at) VALUES (?, ?, ?, ?, ?)')

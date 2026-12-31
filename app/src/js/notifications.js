@@ -1,4 +1,5 @@
 import { esc } from './render.js';
+import { t } from './locale.js';
 
 const SPARK_SMALL =
   '<svg width="10" height="10" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>';
@@ -10,14 +11,17 @@ function clipSummary(text, max = 20) {
 
 /** Short system notification summary (<=20 chars): status + task title */
 function notificationSummary(msg) {
-  const status = msg.kind === 'done' ? 'Done' : msg.kind === 'error' ? 'Error' : 'Confirm';
+  const status = t(msg.kind === 'done' ? 'notifications.done' : msg.kind === 'error' ? 'notifications.error' : 'notifications.confirm');
   const raw = String(msg.taskTitle || msg.sessionTitle || '').replace(/\s+/g, ' ').trim();
-  const task =
-    raw && !['Task complete', 'Task failed', 'High-risk action needs your confirmation'].includes(raw)
-      ? raw
-      : msg.kind === 'approval'
-        ? 'approval'
-        : 'task';
+  const generic = [
+    'Task complete',
+    'Task failed',
+    'High-risk action needs your confirmation',
+    t('notifications.taskComplete'),
+    t('notifications.taskFailed'),
+    t('notifications.defaultApproval'),
+  ];
+  const task = raw && !generic.includes(raw) ? raw : msg.kind === 'approval' ? t('notifications.approval') : t('notifications.task');
   return clipSummary(`${status}: ${task}`, 20);
 }
 
@@ -46,6 +50,21 @@ function systemNotify(msg, summary) {
   }
 }
 
+function localizeTitle(title) {
+  if (title === 'Task complete') return t('notifications.taskComplete');
+  if (title === 'Task failed') return t('notifications.taskFailed');
+  if (title === 'High-risk action needs your confirmation') return t('notifications.defaultApproval');
+  return title || '';
+}
+
+function localizeBody(body) {
+  const text = String(body || '');
+  const steps = /^Completed (\d+) steps$/.exec(text);
+  if (steps) return t('notifications.completedSteps', { count: steps[1] });
+  if (text === 'Run failed') return t('trace.runFailed');
+  return text;
+}
+
 export function createNotifier({ onOpenSession, onOpenArtifacts }) {
   const stack = document.getElementById('toastStack');
 
@@ -60,7 +79,7 @@ export function createNotifier({ onOpenSession, onOpenArtifacts }) {
   function pushToast({ kind = 'done', title, body = '', autoDismiss = 0, mainClick = null, action = null }) {
     const node = document.createElement('div');
     node.className = 'toast ' + kind;
-    const label = kind === 'error' ? 'Error' : kind === 'info' ? 'Update' : 'Done';
+    const label = t(kind === 'error' ? 'notifications.error' : kind === 'info' ? 'notifications.update' : 'notifications.done');
     node.innerHTML = `
       <div class="toast-head">
         <span class="toast-logo">${SPARK_SMALL}</span>
@@ -115,20 +134,20 @@ export function createNotifier({ onOpenSession, onOpenArtifacts }) {
       const artifactCount = Number(msg.artifactCount) || 0;
       pushToast({
         kind: 'done',
-        title: msg.title || 'Task complete',
-        body: msg.body || '',
+        title: localizeTitle(msg.title) || t('notifications.taskComplete'),
+        body: localizeBody(msg.body) || '',
         autoDismiss: 6000,
         mainClick: () => onOpenSession(msg.sessionId),
         action:
           artifactCount > 0 && msg.sessionId
-            ? { label: `View artifacts (${artifactCount})`, onClick: () => onOpenArtifacts?.(msg.sessionId) }
+            ? { label: t('notifications.viewArtifacts', { count: artifactCount }), onClick: () => onOpenArtifacts?.(msg.sessionId) }
             : null,
       });
     } else if (msg.kind === 'error') {
       pushToast({
         kind: 'error',
-        title: msg.title || 'Task failed',
-        body: msg.body || '',
+        title: localizeTitle(msg.title) || t('notifications.taskFailed'),
+        body: localizeBody(msg.body) || '',
         autoDismiss: 10000,
         mainClick: () => onOpenSession(msg.sessionId),
       });

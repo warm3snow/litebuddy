@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { ProviderId } from './protocol';
 import { dataDir } from './paths';
 
@@ -68,7 +68,19 @@ function getCommand(input: Record<string, unknown>): string {
 }
 
 function getPath(input: Record<string, unknown>): string {
-  return asString(input.file_path ?? input.filePath ?? input.path ?? input.target_file ?? input.target ?? '').trim();
+  return asString(
+    input.file_path ??
+      input.filePath ??
+      input.path ??
+      input.target_file ??
+      input.target ??
+      input.file ??
+      input.dest ??
+      input.destination ??
+      input.output_path ??
+      input.outputPath ??
+      ''
+  ).trim();
 }
 
 function getApp(input: Record<string, unknown>): string {
@@ -89,6 +101,29 @@ function expandPath(p: string, home: string): string {
   return resolve(s);
 }
 
+/** Resolve symlinks for the path itself or its nearest existing ancestor, so links cannot bypass path rules. */
+function resolveRealPath(p: string): string {
+  const abs = resolve(p);
+  try {
+    return realpathSync(abs);
+  } catch {
+    /* path does not exist yet */
+  }
+  let cur = abs;
+  const tail: string[] = [];
+  while (true) {
+    const parent = dirname(cur);
+    if (parent === cur) return abs;
+    tail.unshift(basename(cur));
+    cur = parent;
+    try {
+      return resolve(realpathSync(cur), ...tail);
+    } catch {
+      /* keep walking up */
+    }
+  }
+}
+
 function isInside(p: string, root: string): boolean {
   const rel = relative(root, p);
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
@@ -100,13 +135,17 @@ function truncate(s: string, n = 80): string {
 
 export class PolicyGuard {
   private readonly home: string;
+  private readonly realHome: string;
   private readonly lbHome: string;
+  private readonly realLbHome: string;
   private readonly exists: (p: string) => boolean;
   private readonly extraDeny: RegExp[];
 
   constructor(opts: PolicyOptions = {}) {
     this.home = opts.home ?? homedir();
+    this.realHome = resolveRealPath(this.home);
     this.lbHome = resolve(opts.litebuddyHome ?? dataDir());
+    this.realLbHome = resolveRealPath(this.lbHome);
     this.exists = opts.exists ?? ((p: string) => existsSync(p));
     this.extraDeny = (opts.extraDeny ?? []).map((src) => new RegExp(src, 'i'));
   }
@@ -155,10 +194,10 @@ export class PolicyGuard {
     }
     if (kind === 'fsWrite') {
       if (!path) return { decision: 'confirm', source: 'high-risk', summary, reason: 'Write target is unclear; confirmation required' };
-      const abs = expandPath(path, this.home);
+      const abs = resolveRealPath(expandPath(path, this.home));
       const deny = this.hardDenyPath(abs);
       if (deny) return { decision: 'deny', source: 'hard-rule', summary, reason: deny };
-      if (!isInside(abs, this.lbHome)) {
+      if (!isInside(abs, this.realLbHome)) {
         if (this.exists(abs)) return { decision: 'confirm', source: 'high-risk', summary, reason: `Will modify an existing file outside ~/.litebuddy: ${abs}` };
         // Creating new files outside ~/.litebuddy is allowed
       }
@@ -199,7 +238,7 @@ export class PolicyGuard {
   private hardDenyShell(command: string): string | null {
     if (!command) return null;
     const rules: Array<{ re: RegExp; reason: string }> = [
-      { re: /\bsudo\b/i, reason: 'Command contains sudo (privilege escalation)' },
+      { re: /\bsudo\b|\bdoas\b/i, reason: 'Command contains sudo (privilege escalation)' },
       { re: /(^|[;&|]\s*)rm\s+-[a-z]*r[a-z]*f?[a-z]*\s+(\/|\*|~|\$HOME|\$\{HOME\})(\s|$|\*)/i, reason: 'Command recursively deletes root or home directory' },
       { re: /\b(curl|wget)\b[^|]*\|\s*(sh|bash|zsh)\b/i, reason: 'Command downloads and executes a script from the network' },
       { re: />\s*(\/etc|\/System|\/usr|\$?HOME\/\.ssh|\$\{HOME\}\/\.ssh|\$?HOME\/\.codebuddy|\$\{HOME\}\/\.codebuddy)\b/i, reason: 'Command writes to system or credential directories' },
@@ -212,20 +251,68 @@ export class PolicyGuard {
     for (const r of rules) {
       if (r.re.test(command)) return r.reason;
     }
+    const destructive = this.hardDenyDestructive(command);
+    if (destructive) return destructive;
     return null;
+  }
+
+  /** Catch long-form / spaced flags and find -delete against root or home that the regexes miss. */
+  private hardDenyDestructive(command: string): string | null {
+    const segments = command.split(/(?:&&|\|\||;|\|)/);
+    for (const seg of segments) {
+      const tokens = seg
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((x) => x.replace(/^['"]|['"]$/g, ''));
+      if (!tokens.length) continue;
+      const head = basename(tokens[0]);
+      if (head === 'rm') {
+        let recursive = false;
+        let force = false;
+        const targets: string[] = [];
+        for (const tok of tokens.slice(1)) {
+          if (tok === '--recursive') recursive = true;
+          else if (tok === '--force') force = true;
+          else if (tok.startsWith('-') && tok.length > 1 && !tok.startsWith('--')) {
+            if (/[rR]/.test(tok.slice(1))) recursive = true;
+            if (/f/.test(tok.slice(1))) force = true;
+          } else if (!tok.startsWith('-')) targets.push(tok);
+        }
+        if (recursive && force && targets.some((t) => this.isDangerousTarget(t))) {
+          return 'Command recursively deletes root or home directory';
+        }
+      }
+      if (head === 'find' && tokens.includes('-delete')) {
+        const roots = tokens.slice(1).filter((t) => !t.startsWith('-'));
+        if (roots.some((t) => this.isDangerousTarget(t))) return 'Command recursively deletes root or home directory';
+      }
+    }
+    return null;
+  }
+
+  private isDangerousTarget(target: string): boolean {
+    const raw = target.trim().replace(/\/\*+$/, '');
+    if (!raw) return false;
+    if (raw === '~' || raw === '$HOME' || raw === '${HOME}') return true;
+    const abs = resolveRealPath(expandPath(raw, this.home));
+    if (abs === '/') return true;
+    if (abs === this.realHome) return true;
+    if (abs === resolve(this.realHome, '..')) return true;
+    return false;
   }
 
   private hardDenyPath(abs: string): string | null {
     for (const root of SYSTEM_ROOTS) {
       if (abs === root || abs.startsWith(root + '/')) return `Cannot write to system directory: ${root}`;
     }
-    const sshDir = join(this.home, '.ssh');
+    const sshDir = join(this.realHome, '.ssh');
     if (isInside(abs, sshDir)) return 'Cannot write to SSH credentials directory (~/.ssh)';
-    const cbDir = join(this.home, '.codebuddy');
+    const cbDir = join(this.realHome, '.codebuddy');
     if (isInside(abs, cbDir)) return 'Cannot write to CodeBuddy credentials directory (~/.codebuddy)';
-    const hooksDir = join(this.lbHome, 'agent-hooks');
+    const hooksDir = join(this.realLbHome, 'agent-hooks');
     if (isInside(abs, hooksDir)) return 'Cannot modify litebuddy internal hook configuration';
-    if (abs === join(this.lbHome, 'SOUL.md') || abs === join(this.lbHome, 'MEMORY.md')) {
+    if (abs === join(this.realLbHome, 'SOUL.md') || abs === join(this.realLbHome, 'MEMORY.md')) {
       return 'Long-term memory can only be changed through the confirmation flow or memory panel; do not write SOUL.md / MEMORY.md directly';
     }
     return null;
@@ -264,14 +351,22 @@ export class PolicyGuard {
           if (!tok.startsWith('-')) targets.push(tok);
         }
       }
+      if (head === 'find' && tokens.includes('-delete')) {
+        for (const tok of tokens.slice(1)) {
+          if (!tok.startsWith('-')) targets.push(tok);
+        }
+      }
+      if (head === 'xargs' && tokens.slice(1).some((t) => ['rm', 'rmdir', 'mv', 'truncate'].includes(basename(t)))) {
+        return 'Will delete/overwrite files via xargs';
+      }
       if (head === 'dd') return 'Will perform raw writes with dd';
       const redirect = trimmed.match(/>>?\s*([^\s;&|]+)/);
       if (redirect) targets.push(redirect[1]);
     }
     if (!targets.length) return null;
     const outside = targets.filter((target) => {
-      const abs = expandPath(target, this.home);
-      return !isInside(abs, this.lbHome) && !abs.startsWith('/dev/');
+      const abs = resolveRealPath(expandPath(target, this.home));
+      return !isInside(abs, this.realLbHome) && !abs.startsWith('/dev/');
     });
     if (!outside.length) return null;
     return `Will delete/overwrite files outside ~/.litebuddy: ${truncate(outside.join(' '), 80)}`;

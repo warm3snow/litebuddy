@@ -1,3 +1,4 @@
+import { initI18n, setLocale, t, onLocaleChange } from './locale.js';
 import { createTransport } from './transport.js';
 import { createStore } from './store.js';
 import {
@@ -18,6 +19,7 @@ import {
   createTraceBlock,
 } from './render.js';
 import { createNotifier } from './notifications.js';
+import { sanitizeHtml } from './sanitize.js';
 import { initAppearance } from './appearance.js';
 import { initHotkey } from './hotkey.js';
 import { initProviders } from './providers.js';
@@ -34,6 +36,7 @@ const panel = $('#panel');
 const stage = $('#stage');
 const store = createStore();
 const transport = createTransport();
+initI18n();
 
 let currentAgent = null;
 let activeSessionId = null;
@@ -51,6 +54,8 @@ let stopRequested = false;
 let rewindPending = false;
 let rewindPendingText = null;
 let clearPending = false;
+let lastHistory = null;
+const connectionState = { state: 'connecting', version: '' };
 const liveAgents = new Map();
 const sessionArtifacts = new Map();
 const sessionQueues = new Map();
@@ -115,7 +120,7 @@ const hotkey = initHotkey({
         await tauri.core.invoke('set_hotkey', { action: act, shortcut: accelerator });
       } catch (err) {
         const msg = err && typeof err === 'object' && 'message' in err ? err.message : err;
-        return { ok: false, error: String(msg || 'Shortcut unavailable') };
+        return { ok: false, error: String(msg || t('hotkey.unavailable')) };
       }
     }
     const key =
@@ -147,7 +152,7 @@ function sendProviderAction(action, id) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       if (pendingProviderActions.delete(key)) {
-        reject(new Error(action === 'install' ? 'Install or update timed out' : 'Sign-in recheck timed out'));
+        reject(new Error(t(action === 'install' ? 'providers.installTimeout' : 'providers.loginTimeout')));
       }
     }, 200_000);
     pendingProviderActions.set(key, { resolve, reject, timer });
@@ -158,15 +163,15 @@ function sendProviderAction(action, id) {
 async function runProviderLogin(provider) {
   const command = String(provider?.loginCommand || '').trim();
   if (!command) {
-    throw new Error(`No official sign-in command is configured for ${provider?.displayName || provider?.id || 'this Agent'}`);
+    throw new Error(t('chat.providerLoginMissing', { name: provider?.displayName || provider?.id || t('providers.agent') }));
   }
   const tauri = window.__TAURI__;
   if (tauri?.core?.invoke) {
     await tauri.core.invoke('run_in_terminal', { command });
-    return `Opened Terminal for ${provider.displayName} sign-in. Complete it there, then click Recheck.`;
+    return t('chat.providerLoginOpened', { name: provider.displayName });
   }
   await navigator.clipboard?.writeText(command).catch(() => {});
-  return `Sign-in command copied: ${command}`;
+  return t('chat.providerLoginCopied', { command });
 }
 
 const providerUI = initProviders({
@@ -235,7 +240,7 @@ function applyLocalMode(next) {
   const expandBtn = $('#expandBtn');
   if (expandBtn) {
     expandBtn.classList.toggle('active', mode === 'expanded');
-    expandBtn.title = mode === 'expanded' ? 'Hide sessions' : 'Show sessions';
+    expandBtn.title = t(mode === 'expanded' ? 'topbar.hideSessions' : 'topbar.showSessions');
   }
   hotkey?.refreshTitles?.();
   if (mode === 'launcher') {
@@ -442,7 +447,7 @@ async function openArtifact(a) {
     await tauri.core.invoke('open_artifact', { path: a.path });
   } catch (err) {
     const msg = err && typeof err === 'object' && 'message' in err ? err.message : err;
-    appendSystem(chat, `Failed to open: ${msg || 'Unable to open file'}`, true);
+    appendSystem(chat, t('chat.failedOpen', { message: msg || t('chat.unableOpen') }), true);
   }
 }
 
@@ -451,10 +456,10 @@ async function downloadArtifact(a) {
   if (!tauri?.core?.invoke) return;
   try {
     const dest = await tauri.core.invoke('download_artifact', { path: a.path, name: a.name });
-    if (dest) appendSystem(chat, `Saved to: ${dest}`);
+    if (dest) appendSystem(chat, t('chat.savedTo', { path: dest }));
   } catch (err) {
     const msg = String(err && typeof err === 'object' && 'message' in err ? err.message : err || '');
-    if (!msg.toLowerCase().includes('cancel')) appendSystem(chat, `Download failed: ${msg || 'Save failed'}`, true);
+    if (!msg.toLowerCase().includes('cancel')) appendSystem(chat, t('chat.downloadFailed', { message: msg || t('chat.saveFailed') }), true);
   }
 }
 
@@ -483,15 +488,15 @@ function renderPendingQueue() {
     return;
   }
   const collapsed = !queueExpanded;
-  const title = collapsed ? `${items.length} queued` : 'Queued';
+  const title = collapsed ? t('queue.queuedCount', { count: items.length }) : t('queue.queued');
   const rows = items
     .map((q) => {
       const steer = q.mode === 'steer';
       const text = q.text || (q.attachments?.length ? q.attachments.map((a) => a.name).join(', ') : '');
-      return `<li class="pq-item ${steer ? 'steer' : 'queue'}" title="${esc(text)}"><span class="pq-ico" aria-hidden="true">${steer ? QUEUE_ICON_STEER : QUEUE_ICON_SEND}</span><p class="pq-text">${esc(text)}</p><button class="pq-del" type="button" data-id="${esc(q.id)}" title="Remove queued message" aria-label="Remove queued message">×</button></li>`;
+      return `<li class="pq-item ${steer ? 'steer' : 'queue'}" title="${esc(text)}"><span class="pq-ico" aria-hidden="true">${steer ? QUEUE_ICON_STEER : QUEUE_ICON_SEND}</span><p class="pq-text">${esc(text)}</p><button class="pq-del" type="button" data-id="${esc(q.id)}" title="${esc(t('queue.remove'))}" aria-label="${esc(t('queue.remove'))}">×</button></li>`;
     })
     .join('');
-  el.innerHTML = `<div class="pq-head"><button class="pq-toggle" type="button" aria-expanded="${!collapsed}" aria-controls="pendingQueueList" title="${collapsed ? 'Show queued messages' : 'Hide queued messages'}"><span class="pq-title">${title}</span><svg class="pq-chevron${collapsed ? '' : ' up'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div><ul class="pq-list" id="pendingQueueList"${collapsed ? ' hidden' : ''}>${rows}</ul>`;
+  el.innerHTML = `<div class="pq-head"><button class="pq-toggle" type="button" aria-expanded="${!collapsed}" aria-controls="pendingQueueList" title="${esc(t(collapsed ? 'queue.show' : 'queue.hide'))}"><span class="pq-title">${title}</span><svg class="pq-chevron${collapsed ? '' : ' up'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div><ul class="pq-list" id="pendingQueueList"${collapsed ? ' hidden' : ''}>${rows}</ul>`;
 }
 
 function setSessionArtifacts(sessionId, items) {
@@ -535,7 +540,9 @@ function renderArtifactsUI() {
   const popCount = $('#artifactsPopCount');
   if (popCount) {
     popCount.hidden = list.length === 0;
-    popCount.textContent = list.length ? `${list.length} file${list.length === 1 ? '' : 's'}` : '';
+    popCount.textContent = list.length
+      ? t(list.length === 1 ? 'artifacts.fileCountOne' : 'artifacts.fileCountMany', { count: list.length })
+      : '';
   }
   const emptyEl = $('#artifactsEmpty');
   if (emptyEl) emptyEl.hidden = list.length > 0;
@@ -568,11 +575,11 @@ function showArtNudge(items) {
   const latest = fresh[0];
   const name = latest.name || String(latest.path).split('/').pop();
   const total = sessionArtifactsFor(activeSessionId).length;
-  const label = `Generated ${fresh.length} file${fresh.length === 1 ? '' : 's'}`;
+  const label = t(fresh.length === 1 ? 'artifacts.generatedOne' : 'artifacts.generatedMany', { count: fresh.length });
   el.innerHTML = `<span class="an-dot" aria-hidden="true"></span>
     <span class="an-text"><b>${esc(label)}</b> · ${esc(name)}</span>
-    <button class="an-all" type="button">View all (${total})</button>
-    <button class="an-close" type="button" title="Dismiss" aria-label="Dismiss">×</button>`;
+    <button class="an-all" type="button">${esc(t('artifacts.viewAll', { count: total }))}</button>
+    <button class="an-close" type="button" title="${esc(t('common.dismiss'))}" aria-label="${esc(t('common.dismiss'))}">×</button>`;
   el.hidden = false;
   el.querySelector('.an-all')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -617,6 +624,7 @@ const liveControl = {
 };
 
 function startNewChat() {
+  lastHistory = null;
   setArtifactsOpen(false);
   hideArtNudge();
   detachActiveAgent();
@@ -641,6 +649,7 @@ function startNewChat() {
 
 function openSessionById(id, force = false) {
   if (!id) return;
+  lastHistory = null;
   if (activeSessionId === id && !force) {
     renderSessions();
     return;
@@ -660,7 +669,7 @@ function openSessionById(id, force = false) {
   renderArtifactsUI();
   renderPendingQueue();
   syncComposerBusy();
-  chat.innerHTML = '<div class="sys-msg">Loading session…</div>';
+  chat.innerHTML = `<div class="sys-msg">${esc(t('chat.loading'))}</div>`;
   transport.send({ type: 'session.resume', id });
 }
 
@@ -676,7 +685,7 @@ function stopActiveRun() {
 function requestRewind(userIndex, text = '') {
   if (!activeSessionId) return;
   if (activeSessionRunning()) {
-    appendSystem(chat, 'Stop the running task before rewinding.', true);
+    appendSystem(chat, t('chat.stopBeforeRewind'), true);
     return;
   }
   rewindPending = true;
@@ -700,14 +709,28 @@ function continueInterruptedRun() {
   transport.send({ type: 'session.continue', sessionId: activeSessionId });
 }
 
-function renderHistory(sessionId, messages, notice = '') {
+const HISTORY_PAGE_SIZE = 60;
+
+function renderHistory(sessionId, messages, notice = '', expanded = false) {
   if (activeSessionId !== sessionId) return;
+  lastHistory = { sessionId, messages, notice, expanded };
   currentAgent = null;
   const live = liveAgents.get(sessionId) || null;
   chat.innerHTML = '';
-  if (!messages.length && !live) appendSystem(chat, notice || 'This session has no messages yet.');
+  if (!messages.length && !live) appendSystem(chat, notice || t('chat.emptyHistory'));
+  const hiddenCount = expanded || messages.length <= HISTORY_PAGE_SIZE ? 0 : messages.length - HISTORY_PAGE_SIZE;
+  const visible = hiddenCount ? messages.slice(hiddenCount) : messages;
   let userIndex = 0;
-  for (const m of messages) {
+  if (hiddenCount) {
+    const earlier = document.createElement('button');
+    earlier.type = 'button';
+    earlier.className = 'load-earlier';
+    earlier.textContent = t(hiddenCount === 1 ? 'chat.showEarlierOne' : 'chat.showEarlierMany', { count: hiddenCount });
+    earlier.addEventListener('click', () => renderHistory(sessionId, messages, notice, true));
+    chat.append(earlier);
+    for (const m of messages.slice(0, hiddenCount)) if (m.role === 'user') userIndex++;
+  }
+  for (const m of visible) {
     if (m.role === 'user') {
       const idx = userIndex++;
       appendUser(chat, m.content, [], { onRewind: () => requestRewind(idx, m.content) });
@@ -724,7 +747,7 @@ function renderHistory(sessionId, messages, notice = '') {
       const traceEl = createTraceBlock(m.trace);
       if (traceEl) body.insertBefore(traceEl, ans);
       const content = String(m.content || '');
-      ans.innerHTML = /^\s*</.test(content) ? content : `<p>${esc(content)}</p>`;
+      ans.innerHTML = /^\s*</.test(content) ? sanitizeHtml(content) : `<p>${esc(content)}</p>`;
       chat.append(wrap);
     }
   }
@@ -755,7 +778,7 @@ function renderHistory(sessionId, messages, notice = '') {
   if (activeSessionRunState() === 'interrupted') {
     const banner = document.createElement('div');
     banner.className = 'interrupted-banner';
-    banner.innerHTML = `<span>上次运行被应用重启中断</span><button type="button" class="interrupted-continue">继续任务</button>`;
+    banner.innerHTML = `<span>${esc(t('chat.interrupted'))}</span><button type="button" class="interrupted-continue">${esc(t('chat.continueTask'))}</button>`;
     banner.querySelector('button')?.addEventListener('click', continueInterruptedRun);
     chat.append(banner);
     followBottom(chat);
@@ -799,38 +822,66 @@ function renderSessions() {
   if (clearBtn) {
     clearBtn.disabled = store.state.sessions.length === 0;
     clearBtn.classList.remove('confirm');
-    clearBtn.textContent = 'Clear';
+    clearBtn.textContent = t('sidebar.clear');
   }
   if (!store.state.sessions.length) {
-    list.innerHTML = '<div class="grants-empty" style="padding:6px 8px">No sessions yet</div>';
+    list.innerHTML = `<div class="grants-empty" style="padding:6px 8px">${esc(t('sidebar.noSessions'))}</div>`;
     return;
   }
   const sessions = [...store.state.sessions].sort(
     (a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0)
   );
-  list.innerHTML = sessions
-    .map(
-      (s) => `<div class="session ${s.id === activeSessionId ? 'active' : ''}" data-id="${esc(s.id)}">
-        <span class="s-ico">✦</span>
-        <div class="s-main"><div class="s-title">${esc(s.title)}</div><div class="s-meta">${esc(s.provider)}${s.running ? ' · running' : s.runState === 'interrupted' ? ' · interrupted' : ''}</div></div>
-        <button class="s-del" type="button" data-id="${esc(s.id)}" title="Delete session">×</button>
-      </div>`
-    )
-    .join('');
+  if (!sessions.length) {
+    list.innerHTML = `<div class="grants-empty" style="padding:6px 8px">${esc(t('sidebar.noSessions'))}</div>`;
+    return;
+  }
+  // Reuse existing rows so the list updates in place without rebuilding the whole DOM.
+  const existing = new Map();
+  for (const el of [...list.children]) {
+    const id = el.dataset?.id;
+    if (id && el.classList.contains('session')) existing.set(id, el);
+    else el.remove();
+  }
+  const keep = new Set(sessions.map((s) => s.id));
+  for (const [id, el] of existing) if (!keep.has(id)) el.remove();
+  sessions.forEach((s, index) => {
+    let el = existing.get(s.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'session';
+      el.dataset.id = s.id;
+      el.innerHTML = `<span class="s-ico">✦</span>
+        <div class="s-main"><div class="s-title"></div><div class="s-meta"></div></div>
+        <button class="s-del" type="button" title="${esc(t('sidebar.deleteSession'))}">×</button>`;
+    }
+    el.classList.toggle('active', s.id === activeSessionId);
+    el.querySelector('.s-title').textContent = s.title ?? '';
+    el.querySelector('.s-meta').textContent = `${s.provider}${
+      s.running
+        ? ` · ${t('sidebar.sessionRunning')}`
+        : s.runState === 'interrupted'
+          ? ` · ${t('sidebar.sessionInterrupted')}`
+          : ''
+    }`;
+    const del = el.querySelector('.s-del');
+    if (del) del.dataset.id = s.id;
+    const at = list.children[index];
+    if (at !== el) list.insertBefore(el, at ?? null);
+  });
 }
 
 function undoLastTurn() {
   if (activeSessionRunning()) {
-    appendSystem(chat, 'Stop the running task before rewinding.', true);
+    appendSystem(chat, t('chat.stopBeforeRewind'), true);
     return;
   }
   if (!activeSessionId) {
-    appendSystem(chat, 'Nothing to undo.');
+    appendSystem(chat, t('chat.nothingToUndo'));
     return;
   }
   const userMsgs = chat.querySelectorAll('.msg.user');
   if (!userMsgs.length) {
-    appendSystem(chat, 'Nothing to undo.');
+    appendSystem(chat, t('chat.nothingToUndo'));
     return;
   }
   const last = userMsgs[userMsgs.length - 1];
@@ -841,11 +892,11 @@ function undoLastTurn() {
 function clearConversationContext() {
   if (!activeSessionId) {
     startNewChat();
-    appendSystem(chat, 'Context cleared.');
+    appendSystem(chat, t('chat.contextCleared'));
     return;
   }
   if (activeSessionRunning()) {
-    appendSystem(chat, 'Stop the running task before clearing.', true);
+    appendSystem(chat, t('chat.stopBeforeClear'), true);
     return;
   }
   clearPending = true;
@@ -896,7 +947,7 @@ function sendMessage(text, attachments, mode) {
       return true;
     }
     if (queueFor(activeSessionId).length >= QUEUE_MAX) {
-      appendSystem(chat, `Queue is full (max ${QUEUE_MAX} pending messages). Wait for the current task or stop it first.`, true);
+      appendSystem(chat, t('chat.queueFull', { max: QUEUE_MAX }), true);
       return false;
     }
     const provider = currentProviderId();
@@ -964,7 +1015,7 @@ function classifyFile(name) {
 async function captureScreen(captureMode) {
   const tauri = window.__TAURI__;
   if (!tauri?.core?.invoke) {
-    const name = `Screenshot ${nowHM()}.png`;
+    const name = t('chat.screenshotName', { time: nowHM() });
     composer.addAttachment({ kind: 'shot', name, path: '' });
     return;
   }
@@ -1000,14 +1051,30 @@ async function pickFiles() {
   $('#fileInput').click();
 }
 
+function renderConnectionHint() {
+  const hint = hintEl();
+  if (!hint) return;
+  if (connectionState.state === 'connected') {
+    hint.textContent = t('sidebar.connectedVersion', { version: connectionState.version });
+  } else if (connectionState.state === 'offline') {
+    hint.textContent = t('sidebar.disconnectedPlain');
+  } else if (connectionState.state === 'disconnected') {
+    hint.textContent = t('sidebar.disconnected');
+  } else {
+    hint.textContent = t('sidebar.connecting');
+  }
+}
+
 function wireTransport() {
   transport.on('connection', (msg) => {
-    const hint = $('#providerHint');
-    if (hint) hint.textContent = msg.state === 'disconnected' ? 'Disconnected, reconnecting…' : 'Connected';
+    connectionState.state = msg.state === 'disconnected' ? 'disconnected' : 'connected';
+    renderConnectionHint();
   });
 
   transport.on('hello.ok', (msg) => {
-    if (hintEl()) hintEl().textContent = `Connected · v${msg.version ?? ''}`;
+    connectionState.state = 'connected';
+    connectionState.version = msg.version ?? '';
+    renderConnectionHint();
     if (msg.providers?.length) syncProviders(msg.providers);
     transport.send({ type: 'providers.list' });
     transport.send({ type: 'session.list' });
@@ -1026,12 +1093,13 @@ function wireTransport() {
     pendingProviderActions.delete(key);
     clearTimeout(pending.timer);
     if (msg.ok) pending.resolve(msg);
-    else pending.reject(new Error(msg.error || 'Agent action failed'));
+    else pending.reject(new Error(msg.error || t('chat.agentActionFailed')));
   });
 
   transport.on('config.state', (msg) => {
     if (!msg.config) return;
     store.state.config = msg.config;
+    if (msg.config.language) setLocale(msg.config.language, { persist: true });
     appearance.syncFromConfig(msg.config);
     hotkey.syncFromConfig(msg.config);
     selectedModels = {};
@@ -1075,7 +1143,7 @@ function wireTransport() {
     if (cleared) liveAgents.delete(msg.sessionId);
     if (cleared) sessionQueues.set(msg.sessionId, []);
     if (Array.isArray(msg.artifacts)) setSessionArtifacts(msg.sessionId, msg.artifacts);
-    renderHistory(msg.sessionId, msg.messages ?? [], cleared ? 'Context cleared.' : '');
+    renderHistory(msg.sessionId, msg.messages ?? [], cleared ? t('chat.contextCleared') : '');
     renderArtifactsUI();
     if (pendingArtifactsOpen) {
       pendingArtifactsOpen = false;
@@ -1089,7 +1157,7 @@ function wireTransport() {
       const restored = rewindPendingText;
       rewindPendingText = null;
       liveAgents.delete(msg.sessionId);
-      appendSystem(chat, 'Session rewound. Messages from that point on were removed.');
+      appendSystem(chat, t('chat.rewound'));
       if (restored) composer.setInput(restored);
     }
   });
@@ -1200,8 +1268,8 @@ function wireTransport() {
   transport.on('notify', (msg) => notifier.handleNotify(msg));
   transport.on('update.state', (msg) => updateUI.handleState(msg));
   transport.on('error', (msg) => {
-    appendSystem(chat, `Error: ${msg.message || msg.code || 'Unknown error'}`, true);
-    if (msg.code === 'memory_failed') memoryUI.showError(msg.message || 'Memory operation failed');
+    appendSystem(chat, t('chat.errorPrefix', { message: msg.message || msg.code || t('chat.unknownError') }), true);
+    if (msg.code === 'memory_failed') memoryUI.showError(msg.message || t('chat.memoryFailed'));
     if (msg.code === 'busy' || msg.code === 'invalid_state') {
       stopRequested = false;
       if (pendingNewSession) {
@@ -1338,7 +1406,7 @@ function wireInteractions() {
     if (btn.disabled) return;
     if (!btn.classList.contains('confirm')) {
       btn.classList.add('confirm');
-      btn.textContent = 'Confirm clear?';
+      btn.textContent = t('sidebar.confirmClear');
       clearTimeout(clearConfirmTimer);
       clearConfirmTimer = setTimeout(() => {
         btn.classList.remove('confirm');
@@ -1455,6 +1523,17 @@ function wireInteractions() {
     }
   });
 
+  document.querySelectorAll('#appearancePop [data-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const lang = btn.dataset.lang;
+      if (!lang) return;
+      setLocale(lang);
+      appearance.refresh();
+      appearance.close();
+      transport.send({ type: 'config.set', patch: { language: lang } });
+    });
+  });
+
   const tauri = window.__TAURI__;
   if (tauri?.event?.listen) {
     tauri.event
@@ -1537,8 +1616,8 @@ let permBannerDismissed = false;
 
 function renderPermissionBanner(perms) {
   const needs = [];
-  if (!perms.accessibility) needs.push({ kind: 'accessibility', label: 'Accessibility' });
-  if (!perms.screenRecording) needs.push({ kind: 'screenRecording', label: 'Screen Recording' });
+  if (!perms.accessibility) needs.push({ kind: 'accessibility', label: t('permissions.accessibility') });
+  if (!perms.screenRecording) needs.push({ kind: 'screenRecording', label: t('permissions.screenRecording') });
   const existing = $('#sysBanner');
   if (needs.length === 0) {
     existing?.remove();
@@ -1572,9 +1651,11 @@ function renderPermissionBanner(perms) {
     const mainCol = document.querySelector('.main-col');
     mainCol?.insertBefore(bar, mainCol.firstChild);
   }
-  bar.innerHTML = `<div class="sb-text">LiteBuddy needs macOS system permissions to control local apps and capture the screen: ${needs
-    .map((n) => `<button class="sb-link" type="button" data-kind="${n.kind}">${n.label}</button>`)
-    .join(' · ')}<span class="sb-hint">This banner disappears automatically after granting; if already enabled, remove the old litebuddy entry in System Settings and re-authorize, or quit and reopen LiteBuddy.</span></div><button class="sb-close" type="button" title="Close">×</button>`;
+  bar.innerHTML = `<div class="sb-text">${esc(t('permissions.needPrefix'))} ${needs
+    .map((n) => `<button class="sb-link" type="button" data-kind="${n.kind}">${esc(n.label)}</button>`)
+    .join(' · ')}<span class="sb-hint">${esc(t('permissions.bannerHint'))}</span></div><button class="sb-close" type="button" title="${esc(
+      t('common.close')
+    )}">×</button>`;
   return false;
 }
 
@@ -1610,6 +1691,25 @@ function watchSystemPermissions() {
   });
 }
 
+onLocaleChange(() => {
+  appearance.refresh();
+  hotkey.refresh();
+  providerUI.refresh();
+  composer.refresh();
+  memoryUI.refresh();
+  updateUI.refresh();
+  renderSessions();
+  renderArtifactsUI();
+  renderPendingQueue();
+  renderConnectionHint();
+  if (chat.querySelector('.empty-state')) {
+    renderWelcome(chat);
+  } else if (lastHistory && lastHistory.sessionId === activeSessionId && !liveAgents.has(activeSessionId)) {
+    renderHistory(lastHistory.sessionId, lastHistory.messages, lastHistory.notice, lastHistory.expanded);
+  }
+  void checkSystemPermissions();
+});
+
 async function boot() {
   renderWelcome(chat);
   renderSessions();
@@ -1620,13 +1720,27 @@ async function boot() {
   applyLocalMode(initialMode);
   watchSystemPermissions();
   void checkSystemPermissions();
-  const wsUrl = await resolveWsUrl();
+  let wsUrl = await resolveWsUrl();
   if (!wsUrl) {
-    if (hintEl()) hintEl().textContent = 'Disconnected';
-    appendSystem(chat, 'Daemon connection URL not found. In dev mode open the page with ?ws=ws://127.0.0.1:<port>/ws?token=<token>.', true);
+    connectionState.state = 'offline';
+    renderConnectionHint();
+    appendSystem(chat, t('chat.noDaemonUrl'), true);
     return;
   }
   transport.connect(wsUrl);
+  // The Rust shell restarts a crashed daemon and emits a fresh URL; reconnect to it.
+  const tauri = window.__TAURI__;
+  if (tauri?.event?.listen) {
+    tauri.event
+      .listen('daemon-ready', (e) => {
+        const next = typeof e.payload === 'string' ? e.payload : '';
+        if (next && next !== wsUrl) {
+          wsUrl = next;
+          transport.connect(next);
+        }
+      })
+      .catch(() => {});
+  }
 }
 
 boot();

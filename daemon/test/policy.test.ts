@@ -92,3 +92,15 @@ describe('PolicyGuard messages and extensions', () => {
     expect(g.decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'rm -rf /tmp/lb-home/workspace/old' } }).decision).toBe('allow');
   });
 });
+
+describe('PolicyGuard shell bypass resistance', () => {
+  test('long-form flags and find -delete against root or home are silently denied', () => {
+    const g = guard();
+    expect(g.decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'rm --recursive --force /' } }).decision).toBe('deny');
+    expect(g.decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'rm -R -f ~' } }).decision).toBe('deny');
+    expect(g.decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'find / -delete' } }).decision).toBe('deny');
+    expect(g.decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'find ~ -name "*.tmp" -delete' } }).decision).toBe('deny');
+    expect(g.decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'find ~/Downloads -delete | cat' } }).decision).toBe('confirm');
+    expect(g.decide({ provider: 'codebuddy', tool: 'Bash', input: { command: 'ls | xargs rm -rf' } }).decision).toBe('confirm');
+  });
+});

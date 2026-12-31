@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import type { RunState } from './session-store';
 
-export const VERSION = '0.1.10';
+export const VERSION = '1.0.0';
+/** Bump when the WebSocket message contract changes incompatibly. */
+export const PROTOCOL_VERSION = 1;
 
 export type ProviderId = string;
 export type StepCode = 'think' | 'fs' | 'web' | 'cpu' | 'brw' | 'shot' | 'sh';
@@ -138,8 +140,12 @@ export interface UpdateState {
   error?: string;
 }
 
+export type Language = 'en' | 'zh';
+
 export interface Config {
   appearance: Appearance;
+  /** UI language: English (default) or Simplified Chinese. */
+  language?: Language;
   defaultProvider: ProviderId;
   /** Record run trajectories under ~/.litebuddy/traces/ for model post-training (default off). */
   trace?: boolean;
@@ -177,6 +183,7 @@ const MemoryCategorySchema = z.enum(['profile', 'preference', 'decision', 'workf
 
 const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello'), token: z.string() }),
+  z.object({ type: z.literal('ping') }),
   z.object({
     type: z.literal('chat.send'),
     sessionId: z.string().optional(),
@@ -229,6 +236,7 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
     patch: z
       .object({
         appearance: z.enum(['system', 'light', 'dark']).optional(),
+        language: z.enum(['en', 'zh']).optional(),
         defaultProvider: z.string().optional(),
         trace: z.boolean().optional(),
         hotkey: z.string().min(1).max(64).optional(),
@@ -258,7 +266,8 @@ export type ClientMsg = z.infer<typeof ClientMsgSchema>;
 /* ---------- daemon → client ---------- */
 
 export type ServerMsg =
-  | { type: 'hello.ok'; version: string; providers: ProviderDetect[] }
+  | { type: 'hello.ok'; version: string; protocolVersion?: number; providers: ProviderDetect[] }
+  | { type: 'pong' }
   | { type: 'error'; code: string; message: string }
   | { type: 'session.state'; sessionId: string; provider: ProviderId; title: string; running: boolean; runState: RunState }
   | { type: 'run.start'; sessionId: string; provider: ProviderId }
