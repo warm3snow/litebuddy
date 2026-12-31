@@ -40,6 +40,8 @@ initI18n();
 
 let currentAgent = null;
 let activeSessionId = null;
+let renderedSessionId = null;
+let pendingResumeId = null;
 let selectedProvider = null;
 let selectedModels = {};
 let launcher = null;
@@ -625,6 +627,9 @@ const liveControl = {
 
 function startNewChat() {
   lastHistory = null;
+  renderedSessionId = null;
+  pendingResumeId = null;
+  chat.dataset.sessionId = '';
   setArtifactsOpen(false);
   hideArtNudge();
   detachActiveAgent();
@@ -650,8 +655,11 @@ function startNewChat() {
 function openSessionById(id, force = false) {
   if (!id) return;
   lastHistory = null;
+  renderedSessionId = null;
+  chat.dataset.sessionId = '';
   if (activeSessionId === id && !force) {
     renderSessions();
+    syncChatToActiveSession();
     return;
   }
   setArtifactsOpen(false);
@@ -670,6 +678,7 @@ function openSessionById(id, force = false) {
   renderPendingQueue();
   syncComposerBusy();
   chat.innerHTML = `<div class="sys-msg">${esc(t('chat.loading'))}</div>`;
+  pendingResumeId = id;
   transport.send({ type: 'session.resume', id });
 }
 
@@ -682,7 +691,7 @@ function stopActiveRun() {
   transport.send({ type: 'run.cancel', sessionId: activeSessionId });
 }
 
-function requestRewind(userIndex, text = '') {
+function requestRewind(userIndex, text = '', messageId = null) {
   if (!activeSessionId) return;
   if (activeSessionRunning()) {
     appendSystem(chat, t('chat.stopBeforeRewind'), true);
@@ -690,7 +699,21 @@ function requestRewind(userIndex, text = '') {
   }
   rewindPending = true;
   rewindPendingText = typeof text === 'string' ? text : '';
-  transport.send({ type: 'session.rewind', sessionId: activeSessionId, beforeUserIndex: userIndex });
+  const payload = { type: 'session.rewind', sessionId: activeSessionId, beforeUserIndex: userIndex };
+  if (messageId) payload.messageId = messageId;
+  transport.send(payload);
+}
+
+function resyncActiveHistory() {
+  if (!activeSessionId) return;
+  pendingResumeId = activeSessionId;
+  transport.send({ type: 'session.resume', id: activeSessionId });
+}
+
+function syncChatToActiveSession() {
+  if (!activeSessionId || renderedSessionId === activeSessionId || pendingResumeId === activeSessionId) return;
+  if (currentAgent || liveAgents.has(activeSessionId) || chat.querySelector('.run')) return;
+  resyncActiveHistory();
 }
 
 function activeSessionRunState() {
@@ -714,6 +737,8 @@ const HISTORY_PAGE_SIZE = 60;
 function renderHistory(sessionId, messages, notice = '', expanded = false) {
   if (activeSessionId !== sessionId) return;
   lastHistory = { sessionId, messages, notice, expanded };
+  renderedSessionId = sessionId;
+  chat.dataset.sessionId = sessionId;
   currentAgent = null;
   const live = liveAgents.get(sessionId) || null;
   chat.innerHTML = '';
@@ -733,7 +758,8 @@ function renderHistory(sessionId, messages, notice = '', expanded = false) {
   for (const m of visible) {
     if (m.role === 'user') {
       const idx = userIndex++;
-      appendUser(chat, m.content, [], { onRewind: () => requestRewind(idx, m.content) });
+      const el = appendUser(chat, m.content, [], { onRewind: () => requestRewind(idx, m.content, m.id) });
+      if (m.id) el.dataset.messageId = String(m.id);
     } else {
       const wrap = document.createElement('div');
       wrap.className = 'msg agent';
@@ -886,7 +912,8 @@ function undoLastTurn() {
   }
   const last = userMsgs[userMsgs.length - 1];
   const text = last.querySelector('.bubble')?.textContent ?? '';
-  requestRewind(userMsgs.length - 1, text);
+  const messageId = last.dataset.messageId ? Number(last.dataset.messageId) : null;
+  requestRewind(userMsgs.length - 1, text, messageId);
 }
 
 function clearConversationContext() {
@@ -1076,6 +1103,13 @@ function wireTransport() {
     connectionState.version = msg.version ?? '';
     renderConnectionHint();
     if (msg.providers?.length) syncProviders(msg.providers);
+    if (activeSessionId) {
+      liveAgents.clear();
+      currentAgent = null;
+      renderedSessionId = null;
+      pendingResumeId = activeSessionId;
+      transport.send({ type: 'session.resume', id: activeSessionId });
+    }
     transport.send({ type: 'providers.list' });
     transport.send({ type: 'session.list' });
     transport.send({ type: 'config.get' });
@@ -1127,6 +1161,9 @@ function wireTransport() {
       store.state.activeSessionId = null;
       pendingNewSession = false;
       currentAgent = null;
+      renderedSessionId = null;
+      pendingResumeId = null;
+      chat.dataset.sessionId = '';
       clearPending = false;
       renderWelcome(chat);
     }
@@ -1134,10 +1171,15 @@ function wireTransport() {
     renderArtifactsUI();
     renderPendingQueue();
     syncComposerBusy();
+    syncChatToActiveSession();
   });
 
   transport.on('session.messages', (msg) => {
-    if (msg.sessionId !== activeSessionId) return;
+    if (msg.sessionId !== activeSessionId) {
+      syncChatToActiveSession();
+      return;
+    }
+    if (pendingResumeId === msg.sessionId) pendingResumeId = null;
     const cleared = clearPending;
     clearPending = false;
     if (cleared) liveAgents.delete(msg.sessionId);
@@ -1206,6 +1248,14 @@ function wireTransport() {
     followBottom(chat);
   });
 
+  transport.on('user.message', (msg) => {
+    if (msg.sessionId !== activeSessionId && !(!activeSessionId && pendingNewSession)) return;
+    const match = Array.from(chat.querySelectorAll('.msg.user'))
+      .reverse()
+      .find((el) => !el.dataset.messageId && (el.querySelector('.bubble')?.textContent ?? '') === msg.content);
+    if (match) match.dataset.messageId = String(msg.id);
+  });
+
   transport.on('memory.state', (msg) => {
     store.state.memory = {
       soul: msg.soul ?? '',
@@ -1225,6 +1275,7 @@ function wireTransport() {
     if (!activeSessionId && pendingNewSession && msg.running) adoptPendingSession(msg.sessionId);
     if (msg.sessionId === activeSessionId) syncComposerBusy();
     renderSessions();
+    syncChatToActiveSession();
   });
 
   transport.on('run.start', (msg) => {
@@ -1270,18 +1321,20 @@ function wireTransport() {
   transport.on('error', (msg) => {
     appendSystem(chat, t('chat.errorPrefix', { message: msg.message || msg.code || t('chat.unknownError') }), true);
     if (msg.code === 'memory_failed') memoryUI.showError(msg.message || t('chat.memoryFailed'));
-    if (msg.code === 'busy' || msg.code === 'invalid_state') {
+    if (msg.code === 'busy' || msg.code === 'invalid_state' || msg.code === 'provider_unavailable' || msg.code === 'too_many_runs') {
       stopRequested = false;
       if (pendingNewSession) {
         pendingNewSession = false;
         syncComposerBusy();
       }
       if (activeSessionId) markSessionRunning(activeSessionId, false);
+      resyncActiveHistory();
     }
     if (msg.code === 'rewind_failed' || msg.code === 'rewind_busy' || msg.code === 'session_not_found') {
       rewindPending = false;
       rewindPendingText = null;
       clearPending = false;
+      if (msg.code === 'rewind_failed') resyncActiveHistory();
     }
     if (msg.code === 'clear_busy' || msg.code === 'clear_failed') {
       clearPending = false;

@@ -267,6 +267,19 @@ out({ type: 'result', subtype: 'success', is_error: false, result: 'ALL DONE' })
     expect(turns[2].text).toContain('third question');
   });
 
+  test('user.message broadcasts persisted ids and rewind resolves by messageId even with a stale index', async () => {
+    const { manager, store, msgs } = setup();
+    const sid = await manager.send({ text: 'first question', provider: 'fake' });
+    await manager.send({ text: 'second question', sessionId: sid });
+    const userEvents = msgs.filter((m): m is Extract<ServerMsg, { type: 'user.message' }> => m.type === 'user.message' && m.sessionId === sid);
+    expect(userEvents.map((m) => m.content)).toEqual(['first question', 'second question']);
+    expect(userEvents.map((m) => m.id)).toEqual([store.messages(sid)[0].id, store.messages(sid)[2].id]);
+
+    expect(store.rewindToUser(sid, 9, userEvents[1].id)).toBe(true);
+    expect(store.messages(sid).map((m) => m.content)).toEqual(['first question', '<p>DONE</p>']);
+    expect(store.rewindToUser(sid, 0, 99999)).toBe(false);
+  });
+
   test('clear drops history, detaches the native session and starts a fresh provider session on next send', async () => {
     const { manager, store, turns } = setup();
     const sid = await manager.send({ text: 'old question', provider: 'fake' });

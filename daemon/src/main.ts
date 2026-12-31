@@ -200,7 +200,8 @@ const ARTIFACT_CACHE_TTL_MS = 5000;
 
 function sessionHistoryMsg(sessionId: string): ServerMsg {
   const rows = store.messages(sessionId);
-  const msgs: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }> = rows.map((m) => ({
+  const msgs: Array<{ id: number; role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }> = rows.map((m) => ({
+    id: m.id,
     role: m.role,
     content: m.content,
     createdAt: m.createdAt,
@@ -292,7 +293,7 @@ server = startServer({
           server?.send(ws, { type: 'error', code: 'session_not_found', message: 'Session not found' });
         } else if (sessions.isRunning(s.id)) {
           server?.send(ws, { type: 'error', code: 'rewind_busy', message: 'Stop the running task before rewinding' });
-        } else if (!store.rewindToUser(s.id, msg.beforeUserIndex)) {
+        } else if (!store.rewindToUser(s.id, msg.beforeUserIndex, msg.messageId)) {
           server?.send(ws, { type: 'error', code: 'rewind_failed', message: 'Message not found; nothing was rewound' });
         } else {
           if (loadConfig().trace) appendTraceSignal({ kind: 'rewind', sessionId: s.id, beforeUserIndex: msg.beforeUserIndex });

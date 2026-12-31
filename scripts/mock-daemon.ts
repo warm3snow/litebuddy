@@ -30,7 +30,15 @@ let config: Config = {
   artifactsHotkey: 'Alt+Shift+A',
 };
 const sessions: SessionSummary[] = [];
-const sessionMessages = new Map<string, Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }>>();
+interface MockMessage {
+  id: number;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: number;
+  trace?: RunTrace;
+}
+const sessionMessages = new Map<string, MockMessage[]>();
+let nextMockMessageId = 1;
 const sessionArtifacts = new Map<string, Artifact[]>();
 function mergeSessionArtifacts(sid: string, items: Artifact[]) {
   if (!items.length) return;
@@ -51,6 +59,13 @@ function messagesFor(sid: string) {
     sessionMessages.set(sid, list);
   }
   return list;
+}
+
+function pushMessage(sid: string, role: 'user' | 'assistant', content: string, trace?: RunTrace): number {
+  const id = nextMockMessageId++;
+  messagesFor(sid).push({ id, role, content, createdAt: Date.now(), ...(trace ? { trace } : {}) });
+  if (role === 'user') srv.broadcast({ type: 'user.message', sessionId: sid, id, content });
+  return id;
 }
 let memorySoul = '# LiteBuddy\n\nI am LiteBuddy: understand the goal first, then get things done.\n';
 let memoryEntries: MemoryEntry[] = [];
@@ -295,7 +310,7 @@ const srv = startServer({
         for (let i = 0; i < list.length; i++) {
           if (list[i].role !== 'user') continue;
           seen++;
-          if (seen === msg.beforeUserIndex) {
+          if (msg.messageId !== undefined ? list[i].id === msg.messageId : seen === msg.beforeUserIndex) {
             cut = i;
             break;
           }
@@ -316,7 +331,7 @@ const srv = startServer({
         const s = sessions.find((x) => x.id === msg.sessionId);
         if (s) {
           s.running = false;
-          messagesFor(s.id).push({ role: 'assistant', content: 'Cancelled', createdAt: Date.now() });
+          pushMessage(s.id, 'assistant', 'Cancelled');
         }
         srv.broadcast({ type: 'step.update', sessionId: msg.sessionId, id: `slow-${msg.sessionId}`, status: 'error', meta: 'Cancelled' });
         srv.broadcast({ type: 'run.end', sessionId: msg.sessionId, ok: false, durationMs: 300, steps: 1, error: 'Cancelled' });
@@ -388,12 +403,7 @@ function finish(ws: ClientSocket, sid: string, steps: number, ok = true, assista
   }
   srv.broadcast({ type: 'run.end', sessionId: sid, ok, durationMs: trace?.durationMs ?? 1200, steps });
   if (assistantContent) {
-    messagesFor(sid).push({
-      role: 'assistant',
-      content: assistantContent,
-      createdAt: Date.now(),
-      ...(trace ? { trace } : {}),
-    });
+    pushMessage(sid, 'assistant', assistantContent, trace);
   }
   const s = sessions.find((x) => x.id === sid);
   srv.broadcast({ type: 'notify', kind: 'done', sessionId: sid, taskTitle: s?.title || '', title: 'Task complete', body: `Completed ${steps} steps`, ...(turnArtifacts.length ? { artifactCount: turnArtifacts.length } : {}) });
@@ -408,7 +418,7 @@ async function runChat(ws: ClientSocket, msg: Extract<ClientMsg, { type: 'chat.s
     sessions.unshift({ id: sid, provider: msg.provider ?? 'codebuddy', title: msg.text.slice(0, 24) || 'New chat', running: true, createdAt: Date.now() });
   }
   const provider = msg.provider ?? sessions.find((s) => s.id === sid)?.provider ?? 'codebuddy';
-  messagesFor(sid).push({ role: 'user', content: msg.text, createdAt: Date.now() });
+  pushMessage(sid, 'user', msg.text);
   let turnArtifacts: Artifact[] = [];
   if (/generate.*(file|report)|artifact/i.test(msg.text)) {
     const home = process.env.HOME || '/Users/demo';

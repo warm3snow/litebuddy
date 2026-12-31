@@ -370,6 +370,12 @@ await page.waitForFunction(() => document.querySelector('.run-head .run-status')
 await page.locator('.session').filter({ hasText: 'Parallel hello' }).first().click();
 await page.waitForFunction(() => document.querySelector('.run-head .run-status')?.textContent?.includes('Done'));
 assert(!(await page.locator('#sendBtn').evaluate((el) => el.classList.contains('stop'))), 'idle session composer is not busy after parallel runs');
+await page.locator('.session').filter({ hasText: 'Parallel slow task' }).first().click();
+await page.waitForFunction(() => document.querySelector('.chat')?.dataset.sessionId === document.querySelector('.session.active')?.dataset.id);
+assert((await page.locator('.chat').innerText()).includes('Parallel slow task'), 'chat matches the selected session');
+await page.locator('.session').filter({ hasText: 'Parallel hello' }).first().click();
+await page.waitForFunction(() => document.querySelector('.chat')?.dataset.sessionId === document.querySelector('.session.active')?.dataset.id);
+assert((await page.locator('.chat').innerText()).includes('Parallel hello'), 'chat matches the session after switching back');
 await page.click('#expandBtn');
 await page.waitForFunction(() => document.body.dataset.mode === 'panel');
 
@@ -566,6 +572,25 @@ const rewoundText = await page.locator('.chat').innerText();
 assert(rewoundText.includes('Rewind keep'), 'earlier messages remain after rewind');
 assert(!rewoundText.includes('Rewind drop'), 'later messages removed after rewind');
 assert((await page.inputValue('#input')) === 'Rewind drop', 'rewind restores the removed message into the composer');
+
+// Rewind after a cancelled run uses the persisted message id instead of a DOM-derived index
+await page.keyboard.press('Meta+n');
+await page.waitForSelector('.empty-state');
+await page.fill('#input', 'Rewind before cancel');
+await page.click('#sendBtn');
+await page.waitForFunction(() => document.querySelectorAll('.run-head .run-status').length === 1 && document.querySelector('.run-head .run-status')?.textContent?.startsWith('Done'));
+await page.fill('#input', 'streaming task to cancel');
+await page.click('#sendBtn');
+await page.waitForSelector('.send-btn.stop');
+await page.click('#sendBtn');
+await page.waitForFunction(() => Array.from(document.querySelectorAll('.run-head .run-status')).at(-1)?.textContent?.startsWith('Stopped'));
+assert((await page.locator('.msg.user').count()) === 2, 'both user messages are shown after cancellation');
+assert((await page.locator('.msg.user[data-message-id]').count()) === 2, 'user messages carry persisted ids');
+await page.locator('.msg.user .rewind-btn').last().click();
+await page.locator('.msg.user .rewind-btn').last().click();
+await page.waitForFunction(() => document.querySelectorAll('.msg.user').length === 1 && document.querySelector('.chat')?.textContent?.includes('Session rewound'));
+assert((await page.locator('.chat').innerText()).includes('Rewind before cancel'), 'earlier message survives rewinding a cancelled run');
+assert(!(await page.locator('.chat').innerText()).includes('streaming task to cancel'), 'cancelled user message is removed');
 
 // Long-term memory stays in the background: panel only edits SOUL.md and shows Dream status
 await page.click('#memoryBtn');

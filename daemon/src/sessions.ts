@@ -181,6 +181,11 @@ export class SessionManager {
     this.opts.broadcast(this.queueMsg(sessionId));
   }
 
+  private recordUserMessage(sessionId: string, text: string): void {
+    const id = this.opts.store.addMessage(sessionId, 'user', text);
+    this.opts.broadcast({ type: 'user.message', sessionId, id, content: text });
+  }
+
   removeQueued(sessionId: string, id: string): boolean {
     const queue = this.queues.get(sessionId);
     if (!queue?.length) return false;
@@ -262,7 +267,7 @@ export class SessionManager {
       session.language = detectResponseLanguage(firstUserMessage);
       this.opts.store.setLanguage(sid, session.language);
     }
-    this.opts.store.addMessage(sid, 'user', req.text);
+    this.recordUserMessage(sid, req.text);
 
     await this.execute(sid, session, provider, providerId, req.text, attachments, priorMessages, req.model);
     return sid;
@@ -343,7 +348,7 @@ export class SessionManager {
       ...(item.attachments.length ? { attachments: item.attachments.map((a) => ({ kind: a.kind, name: a.name })) } : {}),
       live: false,
     });
-    this.opts.store.addMessage(sid, 'user', item.text);
+    this.recordUserMessage(sid, item.text);
     void this.execute(sid, session, provider, session.provider, item.text, item.attachments, priorMessages, item.model).catch((err) => {
       this.opts.broadcast({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err) });
     });
@@ -691,7 +696,10 @@ export class SessionManager {
       finishThinking();
       broadcast({ type: 'run.end', sessionId: sid, ok, durationMs, steps: stepCount, error });
       if (sessionExists) {
-        for (const seg of midSegments) this.opts.store.addMessage(sid, seg.role, seg.content);
+        for (const seg of midSegments) {
+          if (seg.role === 'user') this.recordUserMessage(sid, seg.content);
+          else this.opts.store.addMessage(sid, seg.role, seg.content);
+        }
         this.opts.store.addMessage(sid, 'assistant', ok ? lastHtml : error || '', collectTrace(durationMs, ok));
         broadcast({
           type: 'session.state',
@@ -730,7 +738,10 @@ export class SessionManager {
           running: false,
           runState: 'idle',
         });
-        for (const seg of midSegments) this.opts.store.addMessage(sid, seg.role, seg.content);
+        for (const seg of midSegments) {
+          if (seg.role === 'user') this.recordUserMessage(sid, seg.content);
+          else this.opts.store.addMessage(sid, seg.role, seg.content);
+        }
         this.opts.store.addMessage(sid, 'assistant', message, collectTrace(durationMs, false));
         this.opts.notifier.notify({ kind: 'error', sessionId: sid, taskTitle: session.title, title: 'Task failed', body: message.slice(0, 200) });
       }

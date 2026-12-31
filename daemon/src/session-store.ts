@@ -163,14 +163,15 @@ export class SessionStore {
     return interrupted;
   }
 
-  addMessage(sessionId: string, role: 'user' | 'assistant', content: string, trace?: RunTrace): void {
+  addMessage(sessionId: string, role: 'user' | 'assistant', content: string, trace?: RunTrace): number {
     const exists = this.db.query('SELECT 1 AS ok FROM sessions WHERE id = ?').get(sessionId);
-    if (!exists) return;
+    if (!exists) return 0;
     const now = Date.now();
-    this.db
+    const result = this.db
       .query('INSERT INTO messages (session_id, role, content, trace, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(sessionId, role, content, trace ? JSON.stringify(trace) : null, now);
     this.db.query('UPDATE sessions SET updated_at = ? WHERE id = ?').run(now, sessionId);
+    return Number(result.lastInsertRowid);
   }
 
   messages(sessionId: string): MessageRow[] {
@@ -206,17 +207,23 @@ export class SessionStore {
   }
 
   /** Remove the given user message and everything after it, and detach the provider-native session. */
-  rewindToUser(sessionId: string, beforeUserIndex: number): boolean {
+  rewindToUser(sessionId: string, beforeUserIndex: number, messageId?: number): boolean {
     if (!this.get(sessionId)) return false;
     const users = this.db
       .query("SELECT id FROM messages WHERE session_id = ? AND role = 'user' ORDER BY id ASC")
       .all(sessionId) as Array<{ id: number }>;
-    if (!Number.isInteger(beforeUserIndex) || beforeUserIndex < 0 || beforeUserIndex >= users.length) return false;
-    const targetId = users[beforeUserIndex].id;
+    let index = -1;
+    if (messageId !== undefined) {
+      index = users.findIndex((u) => u.id === messageId);
+    } else if (Number.isInteger(beforeUserIndex) && beforeUserIndex >= 0 && beforeUserIndex < users.length) {
+      index = beforeUserIndex;
+    }
+    if (index < 0) return false;
+    const targetId = users[index].id;
     this.db.transaction(() => {
       this.db.query('DELETE FROM messages WHERE session_id = ? AND id >= ?').run(sessionId, targetId);
       this.db.query('UPDATE sessions SET native_session_id = NULL WHERE id = ?').run(sessionId);
-      if (beforeUserIndex === 0) {
+      if (index === 0) {
         this.db.query('UPDATE sessions SET language = NULL, fresh = 1 WHERE id = ?').run(sessionId);
       }
     })();

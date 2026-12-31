@@ -199,7 +199,7 @@ const ClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session.create'), provider: z.string().optional() }),
   z.object({ type: z.literal('session.resume'), id: z.string() }),
   z.object({ type: z.literal('session.continue'), sessionId: z.string().min(1) }),
-  z.object({ type: z.literal('session.rewind'), sessionId: z.string().min(1), beforeUserIndex: z.number().int().min(0) }),
+  z.object({ type: z.literal('session.rewind'), sessionId: z.string().min(1), beforeUserIndex: z.number().int().min(0), messageId: z.number().int().positive().optional() }),
   z.object({ type: z.literal('session.clear'), sessionId: z.string().min(1) }),
   z.object({ type: z.literal('session.queue.remove'), sessionId: z.string().min(1), id: z.string().min(1) }),
   z.object({ type: z.literal('session.delete'), id: z.string() }),
@@ -287,7 +287,8 @@ export type ServerMsg =
   | { type: 'providers.state'; providers: ProviderDetect[] }
   | { type: 'providers.action'; action: 'install' | 'refresh_login'; id: string; ok: boolean; error?: string }
   | { type: 'sessions.state'; sessions: SessionSummary[] }
-  | { type: 'session.messages'; sessionId: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }>; artifacts?: Artifact[] }
+  | { type: 'session.messages'; sessionId: string; messages: Array<{ id: number; role: 'user' | 'assistant'; content: string; createdAt: number; trace?: RunTrace }>; artifacts?: Artifact[] }
+  | { type: 'user.message'; sessionId: string; id: number; content: string }
   | { type: 'session.queue'; sessionId: string; items: QueueItem[]; max: number }
   | { type: 'queue.delivered'; sessionId: string; id: string; mode: QueueMode; text: string; attachments?: Array<{ kind: Attachment['kind']; name: string }>; live?: boolean }
   | { type: 'artifacts'; sessionId: string; items: Artifact[] }

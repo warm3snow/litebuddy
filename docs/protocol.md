@@ -32,7 +32,7 @@ All messages are JSON objects with a `type` discriminator. Invalid client messag
 | `session.create` | `provider?` | Create an empty session |
 | `session.resume` | `id` | Load a session's messages and artifacts |
 | `session.continue` | `sessionId` | Continue an interrupted run |
-| `session.rewind` | `sessionId`, `beforeUserIndex` | Rewind to before a user message |
+| `session.rewind` | `sessionId`, `beforeUserIndex`, `messageId?` | Rewind to before a user message (by stable `messageId` when available, otherwise by index) |
 | `session.clear` | `sessionId` | Clear conversation context |
 | `session.queue.remove` | `sessionId`, `id` | Remove a queued follow-up |
 | `session.delete` | `id` | Delete one session |
@@ -60,7 +60,8 @@ All messages are JSON objects with a `type` discriminator. Invalid client messag
 | `error` | `code`, `message` | Protocol / run / action error |
 | `session.state` | `sessionId`, `provider`, `title`, `running`, `runState` | Session summary changed |
 | `sessions.state` | `sessions: SessionSummary[]` | Full session list, sorted by latest activity |
-| `session.messages` | `sessionId`, `messages`, `artifacts?` | Session history (with optional traces) and session artifacts |
+| `session.messages` | `sessionId`, `messages`, `artifacts?` | Session history (with message `id`, optional traces) and session artifacts |
+| `user.message` | `sessionId`, `id`, `content` | Persisted user message id, used to tag optimistic UI bubbles for rewind |
 | `session.queue` | `sessionId`, `items`, `max` | Queue snapshot |
 | `queue.delivered` | `sessionId`, `id`, `mode`, `text`, `attachments?`, `live?` | Queued/steer message delivered |
 | `run.start` | `sessionId`, `provider` | Run started |
