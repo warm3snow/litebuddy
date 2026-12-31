@@ -126,11 +126,13 @@ describe('litebuddy-mcp stdio (integration)', () => {
       expect((denied.result as { isError?: boolean }).isError).toBe(true);
       expect((denied.result as { content: Array<{ text: string }> }).content[0].text).toContain('Test denied');
 
-      send({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'computer_list_windows', arguments: {} } });
-      const ok = await next();
-      expect((ok.result as { isError?: boolean }).isError).toBeUndefined();
-      const text = (ok.result as { content: Array<{ text: string }> }).content[0].text;
-      expect(Array.isArray(JSON.parse(text))).toBe(true);
+      if (process.platform === 'darwin') {
+        send({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'computer_list_windows', arguments: {} } });
+        const ok = await next();
+        expect((ok.result as { isError?: boolean }).isError).toBeUndefined();
+        const text = (ok.result as { content: Array<{ text: string }> }).content[0].text;
+        expect(Array.isArray(JSON.parse(text))).toBe(true);
+      }
 
       expect(seen.every((s) => s.token === 'tok-1')).toBe(true);
       expect(seen.map((s) => s.tool)).toContain('computer_open_app');

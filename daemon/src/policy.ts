@@ -1,8 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { ProviderId } from './protocol';
-import { dataDir } from './paths';
+import { dataDir, homeDir } from './paths';
 
 export type ToolKind = 'shell' | 'fsWrite' | 'fsRead' | 'web' | 'computer' | 'browser' | 'other';
 
@@ -142,7 +141,7 @@ export class PolicyGuard {
   private readonly extraDeny: RegExp[];
 
   constructor(opts: PolicyOptions = {}) {
-    this.home = opts.home ?? homedir();
+    this.home = opts.home ?? homeDir();
     this.realHome = resolveRealPath(this.home);
     this.lbHome = resolve(opts.litebuddyHome ?? dataDir());
     this.realLbHome = resolveRealPath(this.lbHome);

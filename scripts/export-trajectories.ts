@@ -637,7 +637,15 @@ function buildEpisodes(runs: RunFile[], opts: Options, stats: { skippedReplayed:
   }
   const episodes: EpisodeBuild[] = [];
   for (const [sessionId, list] of bySession) {
-    list.sort((a, b) => Number(a.header.startedAt ?? 0) - Number(b.header.startedAt ?? 0) || String(a.header.runId).localeCompare(String(b.header.runId)));
+    list.sort((a, b) => {
+      const byTime = Number(a.header.startedAt ?? 0) - Number(b.header.startedAt ?? 0);
+      if (byTime) return byTime;
+      const byReplay = Number(Boolean(a.header.replayed)) - Number(Boolean(b.header.replayed));
+      if (byReplay) return byReplay;
+      const byRound = Number(a.header.round ?? 0) - Number(b.header.round ?? 0);
+      if (byRound) return byRound;
+      return String(a.header.runId).localeCompare(String(b.header.runId));
+    });
     let ep: EpisodeBuild | null = null;
     let prevNative: string | null = null;
     let prevProvider: string | null = null;

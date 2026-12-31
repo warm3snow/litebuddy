@@ -55,6 +55,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - name: Stage daemon placeholder
+        run: |
+          mkdir -p app/src-tauri/resources/bin
+          touch app/src-tauri/resources/bin/litebuddy-daemon
+          chmod +x app/src-tauri/resources/bin/litebuddy-daemon
       - name: Cargo check
         run: cd app/src-tauri && cargo check
 
