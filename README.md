@@ -127,10 +127,10 @@ Pick the package for your system from [Releases](https://github.com/warm3snow/li
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple Silicon / arm64) | `litebuddy-1.0.1-macos-arm64.dmg` |
-| macOS (Intel / x86_64) | `litebuddy-1.0.1-macos-x64.dmg` |
-| Linux (x86_64) | `litebuddy-1.0.1-linux-x64.deb` or `litebuddy-1.0.1-linux-x64.AppImage` |
-| Windows (x86_64) | `litebuddy-1.0.1-windows-x64-setup.exe` |
+| macOS (Apple Silicon / arm64) | `litebuddy-1.0.2-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litebuddy-1.0.2-macos-x64.dmg` |
+| Linux (x86_64) | `litebuddy-1.0.2-linux-x64.deb` or `litebuddy-1.0.2-linux-x64.AppImage` |
+| Windows (x86_64) | `litebuddy-1.0.2-windows-x64-setup.exe` |
 
 1. Install the package (on macOS, drag litebuddy into Applications; ad-hoc signed, so right-click → Open the first time if Gatekeeper asks).
 2. On macOS, grant **Accessibility**, **Screen Recording**, and **Notifications** in System Settings → Privacy & Security.

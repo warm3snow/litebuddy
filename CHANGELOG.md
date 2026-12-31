@@ -5,6 +5,20 @@ All notable changes to litebuddy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-12-31
+
+### Fixed
+
+- **Hook approvals bind to the litebuddy session** — generated hook scripts now receive the litebuddy session id as an argument and send it as `X-LB-Session`; the hook server lets that header override the provider-native `session_id`, so approval cards and responses target the correct litebuddy session instead of a CLI-internal id.
+
+### Release artifacts
+
+- `litebuddy-1.0.2-macos-arm64.dmg`
+- `litebuddy-1.0.2-macos-x64.dmg`
+- `litebuddy-1.0.2-linux-x64.deb`
+- `litebuddy-1.0.2-linux-x64.AppImage`
+- `litebuddy-1.0.2-windows-x64-setup.exe`
+
 ## [1.0.1] - 2026-12-31
 
 ### Fixed
