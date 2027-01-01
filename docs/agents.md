@@ -92,7 +92,7 @@ If the CLI does not speak ACP, it can still be added as a native provider under 
 
 ## Troubleshooting
 
-- **Agent shows Not installed** — make sure its executable is on `PATH` or in a common directory (`/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, ...). Open **More agents** in the agent picker to download it automatically when a package is known, or install it with its official CLI and restart the app after changing `PATH`.
+- **Agent shows Not installed** — make sure its executable is on `PATH` or in a common directory (`/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, nvm/fnm/mise/asdf shims, ...). litebuddy reads the login shell `PATH` at startup, so entries added in `.zshrc`/`.bashrc` are picked up; restart the app after changing them. Open **More agents** in the agent picker to download it automatically when a package is known.
 - **Run fails with a login/authentication error** — open **More agents**, click **Sign in** to run the official login command in Terminal, then click **Recheck**. ACP does not complete interactive login for you.
 - **Selected model is ignored** — ACP agents decide whether they support `session/set_model`; when unsupported, use the agent's default model or set it in the CLI.
 - **A long tool call has no confirmation card** — only tools the agent sends through `session/request_permission` reach litebuddy's policy. Agents that auto-approve everything internally bypass that prompt.

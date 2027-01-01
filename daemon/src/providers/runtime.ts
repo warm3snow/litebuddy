@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { augmentedEnv, findExecutable, readVersion } from '../bin-path';
+import { augmentedEnv, findExecutable, readVersion, resolveShellPath } from '../bin-path';
 import { paths } from '../paths';
 import { readJson, writeJsonAtomic } from '../store';
 import type { ProviderDetect } from '../protocol';
@@ -344,6 +344,7 @@ export async function detectProvidersFast(): Promise<ProviderDetect[]> {
   if (fastPending) return fastPending;
   const previous = new Map((detectionCache ?? []).map((p) => [p.id, p]));
   const run = (async () => {
+    await resolveShellPath();
     const detected = await Promise.all(
       listProviders().map(async (provider) => {
         const base = await provider.detect();
@@ -378,6 +379,7 @@ export async function detectProviders(fresh = false): Promise<ProviderDetect[]> 
     return detectProviders(true);
   }
   const run = (async () => {
+    await resolveShellPath();
     const bases = await Promise.all(
       listProviders().map(async (provider) => ({ provider, detection: await provider.detect() }))
     );
