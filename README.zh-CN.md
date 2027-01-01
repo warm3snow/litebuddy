@@ -127,10 +127,10 @@ ACP 智能体通过 MCP 继承 litebuddy 的浏览器 / 电脑 / 文件工具，
 
 | 平台 | 文件 |
 | --- | --- |
-| macOS（Apple Silicon / arm64） | `litebuddy-1.0.2-macos-arm64.dmg` |
-| macOS（Intel / x86_64） | `litebuddy-1.0.2-macos-x64.dmg` |
-| Linux（x86_64） | `litebuddy-1.0.2-linux-x64.deb` 或 `litebuddy-1.0.2-linux-x64.AppImage` |
-| Windows（x86_64） | `litebuddy-1.0.2-windows-x64-setup.exe` |
+| macOS（Apple Silicon / arm64） | `litebuddy-1.0.3-macos-arm64.dmg` |
+| macOS（Intel / x86_64） | `litebuddy-1.0.3-macos-x64.dmg` |
+| Linux（x86_64） | `litebuddy-1.0.3-linux-x64.deb` 或 `litebuddy-1.0.3-linux-x64.AppImage` |
+| Windows（x86_64） | `litebuddy-1.0.3-windows-x64-setup.exe` |
 
 1. 安装对应包（macOS 上把 litebuddy 拖进「应用程序」；采用 ad-hoc 签名，首次打开若 Gatekeeper 拦截请右键 → 打开）。
 2. macOS 上在「系统设置 → 隐私与安全性」中授予 **辅助功能（Accessibility）**、**屏幕录制** 和 **通知** 权限。

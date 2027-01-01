@@ -5,6 +5,20 @@ All notable changes to litebuddy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2027-01-01
+
+### Fixed
+
+- **Local agent runtime detection on fresh installs** — the daemon now reads the login shell `PATH` (`$SHELL -ilc`, with timeout and fallback) before scanning for agents and inherits it for spawned CLIs, so runtimes installed via nvm/fnm/mise/asdf/pnpm or custom shell entries are found even when the app launches with a minimal GUI `PATH`. Expanded the fallback common directories with version-manager shims and agent-specific install locations (`~/.claude/local`, `~/.opencode/bin`, `~/.qoder/entry`, `~/.grok/bin`, `~/.minimax-code/bin`, `~/Library/pnpm`, Linuxbrew, `/snap/bin`), and made `PATH` splitting platform-aware.
+
+### Release artifacts
+
+- `litebuddy-1.0.3-macos-arm64.dmg`
+- `litebuddy-1.0.3-macos-x64.dmg`
+- `litebuddy-1.0.3-linux-x64.deb`
+- `litebuddy-1.0.3-linux-x64.AppImage`
+- `litebuddy-1.0.3-windows-x64-setup.exe`
+
 ## [1.0.2] - 2026-12-31
 
 ### Fixed
